@@ -44,10 +44,13 @@ final class InlineCopyCache {
     static final class Preview {
         final Bitmap bitmap;
         final boolean fromMe;
+        /** Conversation generation in which the module last confirmed this copy. */
+        final long confirmed;
 
-        Preview(Bitmap bitmap, boolean fromMe) {
+        Preview(Bitmap bitmap, boolean fromMe, long confirmed) {
             this.bitmap = bitmap;
             this.fromMe = fromMe;
+            this.confirmed = confirmed;
         }
     }
 
@@ -97,9 +100,10 @@ final class InlineCopyCache {
         return PREVIEWS.get(message(account, thread, messageKey));
     }
 
-    static void remember(ImportRequest selection, Bitmap bitmap) {
+    /** The module just answered this exact lookup with a copy, during conversation {@code generation}. */
+    static void remember(ImportRequest selection, Bitmap bitmap, long generation) {
         PREVIEWS.put(message(selection.accountKey, selection.threadKey, selection.messageKey),
-                new Preview(bitmap, selection.fromMe));
+                new Preview(bitmap, selection.fromMe, generation));
         Index index = INDEXES.get(conversation(selection.accountKey, selection.threadKey));
         if (index != null) index.keys.put(selection.messageKey, selection.fromMe);
     }
@@ -149,7 +153,7 @@ final class InlineCopyCache {
                     Map<String, Boolean> keys = load(app, account, thread);
                     if (keys == null) return;
                     INDEXES.put(scope, new Index(keys, generation));
-                    prefetch(app, account, thread, keys);
+                    prefetch(app, account, thread, keys, generation);
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_index", "result=" + failure.getClass().getSimpleName());
                 } finally {
@@ -192,7 +196,8 @@ final class InlineCopyCache {
         return index;
     }
 
-    private static void prefetch(Context context, String account, String thread, Map<String, Boolean> keys) {
+    private static void prefetch(Context context, String account, String thread, Map<String, Boolean> keys,
+                                 long generation) {
         List<String> newest = new ArrayList<>(PREFETCH);
         List<Boolean> directions = new ArrayList<>(PREFETCH);
         synchronized (keys) {
@@ -211,7 +216,7 @@ final class InlineCopyCache {
                     if (preview(account, thread, selection.messageKey) != null) return;
                     try {
                         Bitmap bitmap = fetchPreview(context, selection);
-                        if (bitmap != null) remember(selection, bitmap);
+                        if (bitmap != null) remember(selection, bitmap, generation);
                     } catch (RuntimeException failure) {
                         DirectTrace.summary("inline_prefetch", "result=" + failure.getClass().getSimpleName());
                     }

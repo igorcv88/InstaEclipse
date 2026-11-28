@@ -30,6 +30,8 @@ Garantias mantidas:
 
 - O índice é só uma dica. O que a linha mostra vem da busca exata do módulo para aquela mensagem e direção. Dica errada é corrigida por essa busca: o espaço neutro sai e a bolha nativa volta.
 - A reabertura da conversa (nova geração em `CurrentConversation`) recarrega o índice e descarta da memória as cópias que foram para a lixeira ou se perderam.
+- Miniatura em memória não é autorização permanente: a cada abertura da conversa o módulo confirma a cópia de cada bolha exibida a partir do cache, e a cópia que saiu (lixeira, perda) é retirada da bolha.
+- Espaço neutro nunca fica preso: se a busca for recusada (fila cheia) ou falhar, a bolha nativa volta.
 - Restauração compare-and-restore inalterada. Bitmaps compartilhados não são mais reciclados manualmente (o GC libera).
 
 Limites conhecidos:

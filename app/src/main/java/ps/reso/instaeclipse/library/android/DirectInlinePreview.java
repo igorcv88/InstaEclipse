@@ -49,6 +49,8 @@ final class DirectInlinePreview {
         boolean visual;
         /** An ephemeral row: hide the native glyphs while the copy is shown. */
         boolean ephemeral;
+        /** The overlay shows the copy itself, not the placeholder. */
+        boolean photo;
     }
 
     private DirectInlinePreview() {}
@@ -254,6 +256,10 @@ final class DirectInlinePreview {
         int height;
         android.graphics.drawable.Drawable photo;
         View.OnAttachStateChangeListener attachment;
+
+        boolean showsCopy() {
+            return applied && photo instanceof RoundedPhoto;
+        }
     }
 
     private final Map<ViewGroup, ComposeBinding> composeBindings = new WeakHashMap<>();
@@ -285,15 +291,22 @@ final class DirectInlinePreview {
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.preview(requested.accountKey, requested.threadKey,
                 requested.messageKey);
-        if (cached != null && (eitherDirection || cached.fromMe == requested.fromMe)) {
-            applyCompose(row, activity, foreground, direction(requested, cached.fromMe), binding, cached.bitmap);
-            return;
-        }
+        // Always: refreshes the index once per conversation open, even when every row hits the cache.
         Boolean indexed = InlineCopyCache.indexed(activity, requested.accountKey, requested.threadKey,
-                foreground.generation, requested.messageKey, true);
-        boolean expected = indexed != null && (eitherDirection || indexed == requested.fromMe);
-        // The index says which direction holds the copy: ask that one first.
-        ImportRequest first = expected ? direction(requested, indexed) : requested;
+                foreground.generation, requested.messageKey, cached == null);
+        ImportRequest first;
+        boolean expected;
+        if (cached != null && (eitherDirection || cached.fromMe == requested.fromMe)) {
+            first = direction(requested, cached.fromMe);
+            if (!binding.applied) applyCompose(row, activity, foreground, first, binding, cached.bitmap);
+            // A cached bitmap is no lasting permission: the module confirms the copy once per open.
+            if (cached.confirmed == foreground.generation) return;
+            expected = true;
+        } else {
+            expected = indexed != null && (eitherDirection || indexed == requested.fromMe);
+            // The index says which direction holds the copy: ask that one first.
+            first = expected ? direction(requested, indexed) : requested;
+        }
         // Known copy, preview not decoded yet: hide the pill now so it never flashes.
         if (expected && !binding.applied) applyCompose(row, activity, foreground, first, binding, null);
         try {
@@ -319,7 +332,7 @@ final class DirectInlinePreview {
                         });
                         return;
                     }
-                    InlineCopyCache.remember(chosen, found);
+                    InlineCopyCache.remember(chosen, found, foreground.generation);
                     activity.runOnUiThread(() -> {
                         // A detach bumps the generation; a row not attached yet may take the copy
                         // now (a placeholder would otherwise stay, as attach skips applied rows).
@@ -328,16 +341,28 @@ final class DirectInlinePreview {
                                 || !CurrentConversation.revalidate(activity, foreground)) {
                             return;
                         }
+                        // Confirmed what is already shown: nothing to redraw.
+                        if (binding.showsCopy() && chosen.fromMe == first.fromMe) return;
                         // Placeholder out and photo in within one UI message: no frame between them.
                         restoreCompose(row, binding);
                         applyCompose(row, activity, foreground, chosen, binding, found);
                     });
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_compose", "result=" + failure.getClass().getSimpleName());
+                    activity.runOnUiThread(() -> dropComposePlaceholder(row, binding, generation));
                 }
             });
         } catch (RejectedExecutionException busy) {
             DirectTrace.summary("inline_compose", "result=queue_full");
+            dropComposePlaceholder(row, binding, generation);
+        }
+    }
+
+    /** A lookup that cannot finish must not leave the pill hidden behind an empty placeholder. */
+    private void dropComposePlaceholder(ViewGroup row, ComposeBinding binding, int generation) {
+        if (composeBindings.get(row) == binding && binding.generation == generation
+                && binding.applied && !binding.showsCopy()) {
+            restoreCompose(row, binding);
         }
     }
 
@@ -739,17 +764,21 @@ final class DirectInlinePreview {
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.preview(selection.accountKey, selection.threadKey,
                 selection.messageKey);
-        if (cached != null && cached.fromMe == selection.fromMe) {
-            // Same frame as the native bind: the bubble is never drawn first.
-            if (binding.overlay != null) removeOverlay(frame, binding);
-            apply(frame, activity, foreground, selection, binding, cached.bitmap);
-            return;
-        }
-        // Every row starts the conversation index (and its prefetch); only ephemeral rows, whose
-        // native bubble looks nothing like the copy, wait for it and use a placeholder.
+        boolean hit = cached != null && cached.fromMe == selection.fromMe;
+        // Every row starts (or refreshes, once per conversation open) the index and its prefetch,
+        // cache hit or not; only ephemeral rows, whose native bubble looks nothing like the copy,
+        // wait for it and use a placeholder.
         Boolean indexed = InlineCopyCache.indexed(activity, selection.accountKey, selection.threadKey,
-                foreground.generation, selection.messageKey, binding.ephemeral);
-        if (binding.ephemeral && binding.overlay == null && Boolean.valueOf(selection.fromMe).equals(indexed)) {
+                foreground.generation, selection.messageKey, binding.ephemeral && !hit);
+        if (hit) {
+            // Same frame as the native bind: the bubble is never drawn first.
+            if (!binding.photo) {
+                if (binding.overlay != null) removeOverlay(frame, binding);
+                apply(frame, activity, foreground, selection, binding, cached.bitmap);
+            }
+            // A cached bitmap is no lasting permission: the module confirms the copy once per open.
+            if (cached.confirmed == foreground.generation) return;
+        } else if (binding.ephemeral && binding.overlay == null && Boolean.valueOf(selection.fromMe).equals(indexed)) {
             // Known copy, preview not decoded yet: the pill is hidden now instead of flashing.
             apply(frame, activity, foreground, selection, binding, null);
         }
@@ -766,7 +795,7 @@ final class DirectInlinePreview {
                         });
                         return;
                     }
-                    InlineCopyCache.remember(selection, thumbnail);
+                    InlineCopyCache.remember(selection, thumbnail, foreground.generation);
                     activity.runOnUiThread(() -> {
                         // A detach bumps the generation; a row not attached yet may take the copy
                         // now (a placeholder would otherwise stay, as attach skips applied rows).
@@ -775,16 +804,28 @@ final class DirectInlinePreview {
                                 || !CurrentConversation.revalidate(activity, foreground)) {
                             return;
                         }
+                        // Confirmed what is already shown: nothing to redraw.
+                        if (binding.photo) return;
                         // Placeholder out and photo in within one UI message: no frame between them.
                         if (binding.overlay != null) removeOverlay(frame, binding);
                         apply(frame, activity, foreground, selection, binding, thumbnail);
                     });
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_preview", "result=" + failure.getClass().getSimpleName());
+                    activity.runOnUiThread(() -> dropPlaceholder(frame, binding, generation));
                 }
             });
         } catch (RejectedExecutionException busy) {
             DirectTrace.summary("inline_preview", "result=queue_full");
+            dropPlaceholder(frame, binding, generation);
+        }
+    }
+
+    /** A lookup that cannot finish must not leave the bubble hidden behind an empty placeholder. */
+    private void dropPlaceholder(FrameLayout frame, Binding binding, int generation) {
+        if (current(frame) == binding && binding.generation == generation
+                && binding.overlay != null && !binding.photo) {
+            removeOverlay(frame, binding);
         }
     }
 
@@ -834,6 +875,7 @@ final class DirectInlinePreview {
         overlay.setClickable(true);
         frame.addView(overlay, params);
         binding.overlay = overlay;
+        binding.photo = thumbnail != null;
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                 binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
                 (thumbnail == null ? "result=placeholder" : "result=applied") + " from_me=" + selection.fromMe);
@@ -860,6 +902,7 @@ final class DirectInlinePreview {
         frame.removeView(binding.overlay);
         binding.overlay.setImageDrawable(null);
         binding.overlay = null;
+        binding.photo = false;
     }
 
     private Binding current(FrameLayout frame) {

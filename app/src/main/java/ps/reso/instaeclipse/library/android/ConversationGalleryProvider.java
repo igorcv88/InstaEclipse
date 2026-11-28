@@ -142,7 +142,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
             result.putBooleanArray(INDEX_FROM_ME, fromMe);
             DirectTrace.summary("inline_index", "result=ok count=" + keys.size());
             return result;
-        } catch (RuntimeException failure) {
+        } catch (IOException | RuntimeException failure) {
             DirectTrace.summary("inline_index", "result=" + failure.getClass().getSimpleName());
             return null;
         }

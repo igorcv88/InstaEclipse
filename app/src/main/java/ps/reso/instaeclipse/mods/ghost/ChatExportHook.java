@@ -359,6 +359,61 @@ public class ChatExportHook {
         }).start();
     }
 
+    /**
+     * The offline mirror's page: the whole conversation from stored JSON, with the export's own
+     * bubbles and styles. {@code media} gives each message's {src, kind} (a local copy, or the CDN
+     * URL, which only loads online), or null.
+     */
+    public static String offlinePage(String title, List<JSONObject> msgs, String selfId,
+                                     Map<String, String> names, java.util.function.Function<JSONObject, String[]> media) {
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
+        SimpleDateFormat daySep = new SimpleDateFormat("EEEE, d MMM yyyy", Locale.getDefault());
+        Map<String, JSONObject> byId = new HashMap<>();
+        for (JSONObject j : msgs) {
+            String id = j.optString("item_id", "");
+            if (!id.isEmpty()) byId.put(id, j);
+        }
+        StringBuilder body = new StringBuilder();
+        long lastDay = -1;
+        for (JSONObject j : msgs) {
+            String uid = j.optString("user_id", "");
+            String who = names.getOrDefault(uid, uid);
+            long ts = timestampMs(j);
+            if (ts > 0) {
+                long day = (ts + java.util.TimeZone.getDefault().getOffset(ts)) / 86400000L;
+                if (day != lastDay) {
+                    lastDay = day;
+                    body.append("<div class=date-sep><span>").append(esc(daySep.format(new Date(ts)))).append("</span></div>");
+                }
+            }
+            boolean self = selfId != null && selfId.equals(uid);
+            body.append(messageHtml(j, self, who, ts, repliedInJson(j, byId), names, media.apply(j), fmt));
+        }
+        return "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\"><title>"
+                + esc(title) + "</title><style>" + CHAT_CSS + "</style></head><body><div class=wrap><div class=head><h1>"
+                + esc(title) + "</h1><div class=sub>" + msgs.size() + " messages</div></div>" + body
+                + "</div><script>window.scrollTo(0,document.body.scrollHeight)</script></body></html>";
+    }
+
+    /** The replied-to message from the stored JSON alone (no live model offline). */
+    private static JSONObject repliedInJson(JSONObject j, Map<String, JSONObject> byId) {
+        Object replied = j.opt("replied_to_message");
+        if (replied instanceof JSONObject r) {
+            JSONObject known = byId.get(r.optString("item_id", ""));
+            return known != null ? known : r;
+        }
+        for (String key : new String[]{"replied_to_item_id", "replied_to_message_id"}) {
+            JSONObject known = byId.get(j.optString(key, ""));
+            if (known != null) return known;
+        }
+        return null;
+    }
+
+    /** {url, kind, ext} of a message's main media, or null (same rules as the export). */
+    public static String[] mediaOf(JSONObject j) {
+        return mediaForMessage(j, j.optString("item_type", ""));
+    }
+
     /** Downloads a URL straight into {@code out}. Returns false (leaving {@code out} to the caller) on any error. */
     private static boolean httpGet(String url, OutputStream out) {
         HttpURLConnection conn = null;
@@ -944,6 +999,18 @@ public class ChatExportHook {
             if (!id.isEmpty() && !id.equals(me) && names.containsKey(id)) senders.add(id);
         }
         return senders.size() == 1 && me != null ? names.get(senders.iterator().next()) : null;
+    }
+
+    /** user id → username of the thread's participants, from Instagram's live store; null if unknown. */
+    public static Map<String, String> participantsOf(String threadId) {
+        Object store = findStore(threadId);
+        if (store == null) return null;
+        String self = selfId;
+        try {
+            return participants(store);
+        } finally {
+            if (selfId == null) selfId = self;
+        }
     }
 
     /** user id → username for every User reachable from the store (also finds {@link #selfId}). */

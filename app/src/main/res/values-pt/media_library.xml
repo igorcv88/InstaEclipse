@@ -67,6 +67,16 @@
     <string name="media_library_pending_import">Retomar importação do Direct</string>
     <string name="media_library_no_pending_import">Nenhuma importação do Direct pausada.</string>
     <string name="media_library_consolidation_toggle">Guardar automaticamente as mídias do Direct</string>
+    <string name="media_library_seen_after_keep_toggle">Enviar visto da visualização única depois de guardar</string>
+    <string name="mirror_toggle">Guardar conversas inteiras offline</string>
+    <string name="mirror_title">Conversas salvas</string>
+    <string name="mirror_open">Conversa salva (offline)</string>
+    <string name="mirror_load_all">Salvar a conversa inteira agora</string>
+    <string name="mirror_empty">Nenhuma conversa salva ainda. Ligue a opção e abra uma conversa no Instagram.</string>
+    <string name="mirror_thread_empty">Nada salvo desta conversa ainda.</string>
+    <string name="mirror_count">%1$d mensagens</string>
+    <string name="mirror_loading_all">Rolando até a primeira mensagem para salvar a conversa inteira…</string>
+    <string name="mirror_loaded_all">Conversa carregada. As páginas novas são salvas conforme chegam.</string>
     <string name="media_library_consolidate_thread">Guardar mídias desta conversa</string>
     <string name="media_library_consolidate_account">Guardar mídias de todas as conversas em cache</string>
     <string name="media_library_consolidate_title">Guardar mídias do Direct</string>

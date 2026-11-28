@@ -36,6 +36,8 @@ public final class ConversationGalleryProvider extends ContentProvider {
     /** Separate, off by default: consolidation of conventional Direct media from Instagram's cache. */
     static final String INLINE_METHOD = "inline_preview";
     static final String INLINE_BYTES = "preview";
+    /** The kept copy is a view-once or replayable item. */
+    static final String INLINE_VIEW_ONCE = "view_once";
     /** One conversation's messages with an inline copy: parallel KEYS and FROM_ME arrays. */
     static final String INDEX_METHOD = "inline_index";
     static final String INDEX_KEYS = "keys";
@@ -68,6 +70,8 @@ public final class ConversationGalleryProvider extends ContentProvider {
         if (caller == null) throw new SecurityException("Unsupported media library caller");
         if (DirectOfferContract.METHOD.equals(method)) return offer(context, caller, extras);
         if (INDEX_METHOD.equals(method)) return index(context, caller, extras);
+        if (MirrorContract.METHOD.equals(method)) return mirror(context, extras);
+        if ("mirror_open".equals(method)) return mirrorToken(context, caller, extras);
         boolean preview = INLINE_METHOD.equals(method);
         if ((!preview && !"gallery".equals(method)) || extras == null || !enabled(context)) return null;
         String account = extras.getString(ACCOUNT);
@@ -112,6 +116,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
             }
             Bundle result = new Bundle();
             result.putByteArray(INLINE_BYTES, encoded);
+            result.putBoolean(INLINE_VIEW_ONCE, copy.viewOnce);
             DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey, "inline_lookup",
                     "result=preview from_me=" + scope.fromMe);
             return result;
@@ -120,6 +125,52 @@ public final class ConversationGalleryProvider extends ContentProvider {
                     "inline_lookup", "result=" + failure.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /** One-use capability to open one saved conversation; works with the library switch off. */
+    private static Bundle mirrorToken(Context context, String caller, Bundle extras) {
+        if (extras == null || !MessageMirrorRuntime.enabled(context)) return null;
+        String account = extras.getString(ACCOUNT);
+        String thread = extras.getString(THREAD);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return null;
+        Bundle result = new Bundle();
+        result.putString(TOKEN, GalleryAccess.issue(new GalleryAccess.Grant(caller, account, thread, null,
+                false, SystemClock.elapsedRealtime())));
+        return result;
+    }
+
+    /** One page of one thread for the offline mirror. Idempotent per item id; never deletes. */
+    private static Bundle mirror(Context context, Bundle extras) {
+        Bundle reply = new Bundle();
+        reply.putBoolean(MirrorContract.ACCEPTED, false);
+        if (extras == null || !MessageMirrorRuntime.enabled(context)) return reply;
+        String account = extras.getString(ACCOUNT);
+        String thread = extras.getString(THREAD);
+        java.util.ArrayList<String> items = extras.getStringArrayList(MirrorContract.ITEMS);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || items == null
+                || items.size() > ps.reso.instaeclipse.library.core.MessageMirror.MAX_BATCH) return reply;
+        java.util.List<ps.reso.instaeclipse.library.core.MirrorMessage> messages = new java.util.ArrayList<>(items.size());
+        for (String json : items) {
+            ps.reso.instaeclipse.library.core.MirrorMessage m =
+                    ps.reso.instaeclipse.library.core.MirrorMessage.parse(account, thread, json);
+            if (m != null) messages.add(m);
+        }
+        try {
+            ps.reso.instaeclipse.library.core.MessageMirror store = MessageMirrorRuntime.get(context);
+            ps.reso.instaeclipse.library.core.MessageMirror.Upsert result = store.upsert(account, thread, messages);
+            String title = extras.getString(MirrorContract.TITLE);
+            String participants = extras.getString(MirrorContract.PARTICIPANTS);
+            if (title != null || participants != null) store.describeThread(account, thread, title, participants);
+            reply.putBoolean(MirrorContract.ACCEPTED, true);
+            reply.putInt(MirrorContract.INSERTED, result.inserted);
+            reply.putInt(MirrorContract.UPDATED, result.updated);
+            DirectTrace.summary("mirror_offer", "items=" + items.size() + " inserted=" + result.inserted
+                    + " updated=" + result.updated + " unchanged=" + result.unchanged
+                    + " refused=" + (items.size() - messages.size() + result.refused));
+        } catch (IOException | RuntimeException failure) {
+            DirectTrace.summary("mirror_offer", "result=" + failure.getClass().getSimpleName());
+        }
+        return reply;
     }
 
     /** Keys only, no bytes: which bubbles of the open conversation the rows can replace. */

@@ -15,7 +15,13 @@ public final class ConversationGalleryEntry extends Activity {
         super.onCreate(savedState);
         GalleryAccess.Grant grant = GalleryAccess.redeem(
                 getIntent().getStringExtra(ConversationGalleryProvider.TOKEN), SystemClock.elapsedRealtime());
-        if (grant != null && ConversationGalleryProvider.enabled(this)) {
+        if (grant != null && grant.messageKey == null
+                && getIntent().getBooleanExtra(ps.reso.instaeclipse.library.android.MirrorContract.OPEN_MIRROR, false)
+                && ps.reso.instaeclipse.library.android.MessageMirrorRuntime.enabled(this)) {
+            startActivity(new Intent(this, MirrorThreadActivity.class)
+                    .putExtra(ConversationGalleryProvider.ACCOUNT, grant.accountKey)
+                    .putExtra(ConversationGalleryProvider.THREAD, grant.threadKey));
+        } else if (grant != null && ConversationGalleryProvider.enabled(this)) {
             startActivity(new Intent(this, MediaLibraryActivity.class)
                     .putExtra(ConversationGalleryProvider.PACKAGE, grant.packageName)
                     .putExtra(ConversationGalleryProvider.ACCOUNT, grant.accountKey)

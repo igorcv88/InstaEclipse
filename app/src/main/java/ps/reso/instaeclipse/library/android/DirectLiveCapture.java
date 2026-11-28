@@ -117,6 +117,7 @@ public final class DirectLiveCapture {
             hostContext = app != null ? app : context;
             sessionClass = session;
             messageContextClass = contextArg;
+            DirectMirrorCapture.install(hostContext, DirectLiveCapture::json);
             worker = startWorker();
             int hooked = 0;
             // Every Direct row, whatever its type or builder, starts from an X.01Fo wrapping the
@@ -196,7 +197,7 @@ public final class DirectLiveCapture {
     };
 
     private static void handle(java.lang.reflect.Member method, Object[] args) {
-        if (!FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+        if (!mediaEnabled() && !DirectMirrorCapture.enabled()) return;
         try {
             Object session = null, context = null;
             for (Object arg : args) {
@@ -215,8 +216,9 @@ public final class DirectLiveCapture {
                 ModuleLog.line("(IE|MediaLibrary) live capture saw a row type=" + name
                         + " via=" + method.getDeclaringClass().getName() + "." + method.getName());
             }
-            if (!isMediaType(name)) return;
             String thread = threadFromMetadata(rowMetadata.get(context));
+            mirror(model, (String) sessionUser.get(session), thread);
+            if (!mediaEnabled() || !isMediaType(name)) return;
             captureScoped(model, (String) sessionUser.get(session), thread, name, method instanceof java.lang.reflect.Constructor<?> ? "constructor" : "builder");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             ModuleLog.line("(IE|MediaLibrary) live capture skipped a row: " + failure);
@@ -275,7 +277,7 @@ public final class DirectLiveCapture {
         XposedBridge.hookMethod(responseMethod, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 JitGuard.tick(param.method);
-                if (param.hasThrowable() || !FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+                if (param.hasThrowable() || !captureEnabled()) return;
                 try {
                     Object result = param.getResult();
                     if (result == null || responseError.get(result) != null) return;
@@ -318,7 +320,7 @@ public final class DirectLiveCapture {
             XposedBridge.hookMethod(batch, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     JitGuard.tick(param.method);
-                    if (param.hasThrowable() || !FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+                    if (param.hasThrowable() || !captureEnabled()) return;
                     try {
                         if (!(param.args[4] instanceof List<?> items)) return;
                         String thread = threadFromMetadata(param.args[2]);
@@ -400,15 +402,16 @@ public final class DirectLiveCapture {
                                           String source, String details) {
         int queued = 0;
         try {
-            if (!FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+            if (!captureEnabled()) return;
             for (Object model : items) {
                 if (!rowModel.getType().isInstance(model)) {
                     discard(source + "_non_message_model");
                     continue;
                 }
                 try {
+                    mirror(model, account, thread);
                     String type = modelType(model);
-                    if (isMediaType(type) && captureScoped(model, account, thread, type, source)) queued++;
+                    if (mediaEnabled() && isMediaType(type) && captureScoped(model, account, thread, type, source)) queued++;
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     discard("page_item_" + failure.getClass().getSimpleName());
                 }
@@ -420,6 +423,40 @@ public final class DirectLiveCapture {
         } finally {
             pendingPages.decrementAndGet();
         }
+    }
+
+    private static boolean mediaEnabled() {
+        return FeatureFlags.directMediaLibrary && FeatureFlags.directMediaConsolidation;
+    }
+
+    private static boolean captureEnabled() {
+        return mediaEnabled() || DirectMirrorCapture.enabled();
+    }
+
+    /** Offers any message model, of any type, to the offline mirror. */
+    private static void mirror(Object model, String account, String sourceThread) {
+        if (!DirectMirrorCapture.enabled() || !ImportRequest.validKey(account)) return;
+        try {
+            String id = (String) serverId.invoke(model);
+            Object key = threadKey.get(model);
+            String modelThread = key == null ? null : (String) threadId.get(key);
+            if (ImportRequest.validKey(modelThread) && ImportRequest.validKey(sourceThread)
+                    && !modelThread.equals(sourceThread)) return;
+            String thread = ImportRequest.validKey(modelThread) ? modelThread : sourceThread;
+            if (!ImportRequest.validKey(id) || !ImportRequest.validKey(thread)) return;
+            DirectMirrorCapture.offer(model, account, thread, id);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            discard("mirror_" + failure.getClass().getSimpleName());
+        }
+    }
+
+    /** Instagram's own JSON for one message model (the same JSON direct.db stores). */
+    static String json(Object model) throws ReflectiveOperationException {
+        StringWriter json = new StringWriter();
+        Object generator = newGenerator.invoke(jsonFactory, json);
+        serialize.invoke(null, generator, model);
+        generator.getClass().getMethod("close").invoke(generator);
+        return json.toString();
     }
 
     private static boolean capture(Object model, String id, String account, String thread, String type,

@@ -98,3 +98,96 @@ Fazer A em fases; não fazer C; só considerar B depois de A estável e com evid
 Estimativa de espaço: JSON de mensagem de texto ~0,5–1,5 KB; 100 mil mensagens ≈ 50–150 MB sem compressão. Guardar campos extraídos e o JSON comprimido reduz em várias vezes.
 
 O que não se consegue sem B: abrir a conversa **dentro** da tela do Instagram sem paginação. A experiência offline completa fica na tela do módulo, a partir de um botão no cabeçalho da conversa (já existe `ThreadHeaderMenu`).
+
+## 4. Respostas do corpus 454 (2026-11-28, sessão local)
+
+Fonte: `apk-454-corpus`, jadx 1.5.7 por dex. Correção ao roteiro: o reporter está em `classes.dex`
+(`X.05hc`), não em `classes12.dex`. As interfaces da fila (`0ZAc`, `0ZbD`, `0NFR`) estão em `classes12`.
+
+### 4.1 O reporter não é uma chamada direta: é o processador de uma mutação persistente
+
+`X.04zk` (registro de mutações) liga cada tipo a um processador:
+
+```java
+new C05AF(C05hb.A00, new C05AA(C05hc.A01), new C05AA(c05gs), "send_visual_item_seen_marker");        // raven
+new C05AF(C05hf.A00, new C05AA(C05hg.A01), new C05AA(c05gs), "send_voice_item_seen_marker");         // voz
+new C05AF(C05hj.A00, new C05AA(C05hk.A01), new C05AA(c05gs), "send_permanent_media_item_seen_marker");
+```
+
+`X.05hc.H1k(X.02qt, X.0ZbD, X.0B0Y)` (o método que `GhostViewOnceHook` intercepta):
+
+- `02qt`: saco de telemetria da tentativa (`HAS_MQTT_TIMEOUT_FAILURE`). Não é a sessão.
+- `0ZbD`: callback de conclusão criado pelo despachante (`X.0955`, sucesso `0BQ8` / falha `0BQA`).
+- `0B0Y`: a mutação, convertida para `X.0Ccr`. A sessão é campo do processador (`A00`), não parâmetro.
+- `0Ccr.A00` é `X.0AG9 extends X.0A8H`: `A04` = id da conversa, `A02` = id do item, `A03` = client_context.
+  Só ids. O modelo da mensagem (`01hK`/`02jG`) não entra no processador.
+
+Chave de fila (`X.0BPc.BMl`): `"secondary-" + thread_id`, a mesma de `send_thread_seen_marker`.
+A fila é gravada no `direct.db` (`X.04JB.A01` → `DirectSQLiteDiskIO`).
+
+### 4.2 Quem enfileira e se acontece com `view_mode=permanent`
+
+`DirectVisualMessageViewerController.A0C` (classes19), ao exibir o item no visualizador:
+
+```java
+if (06wD.areEqual(userSession.userId, c0s2r.A0L) || (r2 = ...CpC(threadKey, itemId)) == null) return;  // não envia do próprio
+if (!c0s2r.A0S || r2.A28(...)) {
+    hashSet.add(itemId);                         // uma vez por abertura do visualizador
+    r14.A00++; r11.A11 = true;                   // contagem e "visto" locais, gravados no direct.db
+    02ur.A0E(((0DKm) r11).A0V == 01iJ.A0o);      // 01iJ.A0o = EXPIRING_MEDIA ("raven_media")
+    ...
+    0AG9 m = new 0AG9(threadKey.A00, r2.A0o(), r2.A0n(), 0S8Z.A00());
+    r5 = new 0Ccr(...); r5.A00 = m;
+    04yx.A0T.A01(userSession).A0E(r5);          // MutationManager.dispatch
+}
+```
+
+Não há teste de `view_mode` nesse caminho; o mesmo controlador trata `"permanent"` (ramo do player em
+`A0F`) e `once`/`replayable` (`A0Z`). O `GhostPermanentViewHook` reescreve só `view_mode`; o tipo continua
+`raven_media`. Conclusão: com Visualização única ilimitada, a mutação **continua sendo enfileirada** ao abrir.
+Em modo replay (`A1F`) a mutação é `05vv` (`send_visual_item_replayed_marker`, `.../item_replayed/`).
+Confirmação em aparelho ainda recomendada (log no hook de `05hc.H1k`).
+
+### 4.3 Corpo e outras rotas
+
+`05hc.H1k`: `POST direct_v2/visual_threads/{thread_id}/item_seen/` com `item_ids="[item_id]"`,
+`original_message_client_context=client_context` (opcional) e `target_item_type=raven_media`.
+
+Outras rotas de "visto"/consumo:
+
+| Mutação | Rota | Observação |
+|---|---|---|
+| `send_permanent_media_item_seen_marker` (`05hk`, `09SI`) | `visual_threads/{t}/visual_items/{i}/seen/` com `thread_id`, `item_id`, `mutation_token`, `client_context` | Nenhum construtor de `09SI` fora do desserializador nos dex lidos (1, 2, 4, 5, 9, 12, 19) |
+| `send_visual_item_replayed_marker` (`05vx`) | `visual_threads/{t}/item_replayed/` | Repetição |
+| `mark_ephemeral_item_ranges_viewed` (`05yr`) | GraphQL `xig_direct_mark_ephemeral_item_ranges_viewed` | **Não passa por `/mark_ephemeral_item_ranges_viewed`**: o filtro de URL do `IGNetworkInterceptor` não pega; quem bloqueia é o hook de `GhostEphemeralKeepHook` |
+| `send_thread_seen_marker` (`05gq`) | GraphQL `xig_direct_item_seen` | Visto normal; fora do escopo |
+
+### 4.4 Depois do "visto"
+
+No cliente, o estado local muda **na abertura**, antes e independentemente do envio: `02jG.A00++`,
+`01hK.A11 = true`, gravação no `direct.db`. O que o servidor devolve na sincronização seguinte não está no
+cliente; precisa de teste com conta própria.
+
+Efeito colateral do bloqueio atual: `GhostViewOnceHook` faz `setResult(null)` em `H1k` sem chamar o callback
+`0ZbD`. A mutação fica em "executing" na fila `secondary-{thread}` e continua gravada no `direct.db`, então é
+redespachada a cada início do processo. Duas consequências a confirmar em aparelho: (a) desligar a opção
+envia de uma vez todos os "vistos" acumulados; (b) mutações posteriores da mesma fila (visto normal da
+conversa) podem esperar atrás da que nunca termina.
+
+Consequência para o desenho: o envio depois de guardar pode **deixar passar a mutação que o próprio
+Instagram já enfileirou** para aquele item (liberação pontual em `H1k` + `ViewOnceReadPolicy`), em vez de
+construir `0Ccr` à mão. Os argumentos certos já estão na fila.
+
+### 4.5 Histórico: tipos e cobertura de páginas
+
+- `X.01iJ` tem 128 tipos em 454 (`text`, `link`, `media`, `raven_media`, `visual_media`, `voice_media`,
+  `reaction`, `action_log`, `reel_share`, `xma_*`, `clip`, `story_share`, `encrypted`, `opaque_message`, ...).
+  O espelho deve guardar o nome bruto do tipo e o JSON, não um enum próprio.
+- `X.01Fo` é criado em `X.01CY.A02` (`DirectMessageRowDataGenerator.toMessageRowData`), chamado por
+  `X.01CN.A02` (`DirectThreadDataViewModel.snapshotMessagesAndConvertToMessageRows`) para **toda a lista
+  da conversa em memória** (`0Ezo.A04`), não só para as linhas visíveis. Páginas antigas, do servidor ou do
+  cache, passam por `01Fo` quando entram no snapshot da conversa aberta.
+- Páginas do servidor também passam por `X.0AYL.A0x` (REST, 20 itens, cursores), já observado por
+  `installNativePageCapture`. Mensagens que chegam com a conversa fechada só passam por `01Fo` ao abrir.
+- Tipos `encrypted`/`opaque_message` indicam conversas com criptografia de ponta a ponta, cujo conteúdo
+  pode não vir em `01hK`. Não investigado.

@@ -262,6 +262,40 @@ public final class MediaLibrary {
         return copy;
     }
 
+    /** A message of one conversation that {@link #inlineCopy} would answer, with its direction. */
+    public static final class InlineKey {
+        public final String messageKey;
+        public final boolean fromMe;
+
+        InlineKey(String messageKey, boolean fromMe) {
+            this.messageKey = messageKey;
+            this.fromMe = fromMe;
+        }
+    }
+
+    /**
+     * Every message of one conversation that {@link #inlineCopy} answers, newest first, in one
+     * query: exactly one copy outside the trash for the (message, direction) identity, and that
+     * copy available. Lets the Direct rows know before the first frame which bubbles have a copy.
+     */
+    public List<InlineKey> inlineIndex(String packageName, String accountKey, String threadKey, int limit) {
+        Long account = findAccount(packageName, accountKey);
+        if (account == null || threadKey == null || threadKey.isEmpty() || limit <= 0) {
+            return java.util.Collections.emptyList();
+        }
+        List<InlineKey> keys = new ArrayList<>();
+        for (Map<String, Object> row : sql.query("SELECT i.message_key AS message_key, i.from_me AS from_me, "
+                + "COUNT(*) AS copies, SUM(CASE WHEN b.state='ok' THEN 1 ELSE 0 END) AS available, "
+                + "MAX(i.message_timestamp) AS newest FROM items i JOIN blobs b ON b.sha256 = i.sha256 "
+                + "WHERE i.account_id=? AND i.thread_key=? AND i.trashed_at=0 AND i.message_key IS NOT NULL "
+                + "GROUP BY i.message_key, i.from_me HAVING COUNT(*)=1 "
+                + "AND SUM(CASE WHEN b.state='ok' THEN 1 ELSE 0 END)=1 "
+                + "ORDER BY newest DESC LIMIT ?", account, threadKey, limit)) {
+            keys.add(new InlineKey(Sql.Rows.getString(row, "message_key"), Sql.Rows.getLong(row, "from_me") != 0));
+        }
+        return keys;
+    }
+
     /**
      * Resolves the existing carousel keys under the exact parent. Conflicting copies hide only
      * their own part. A part key itself is never treated as a parent.

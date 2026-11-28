@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
@@ -278,41 +276,60 @@ final class DirectInlinePreview {
             }
         };
         row.addOnAttachStateChangeListener(binding.attachment);
-        row.post(() -> {
-            if (composeBindings.get(row) == binding && row.isAttachedToWindow()) {
-                loadCompose(row, activity, foreground, selection, eitherDirection, binding);
-            }
-        });
+        // In the bind itself: a cached copy is drawn in the row's very first frame.
+        loadCompose(row, activity, foreground, selection, eitherDirection, binding);
     }
 
     private void loadCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
                              ImportRequest requested, boolean eitherDirection, ComposeBinding binding) {
         int generation = ++binding.generation;
+        InlineCopyCache.Preview cached = InlineCopyCache.preview(requested.accountKey, requested.threadKey,
+                requested.messageKey);
+        if (cached != null && (eitherDirection || cached.fromMe == requested.fromMe)) {
+            applyCompose(row, activity, foreground, direction(requested, cached.fromMe), binding, cached.bitmap);
+            return;
+        }
+        Boolean indexed = InlineCopyCache.indexed(activity, requested.accountKey, requested.threadKey,
+                foreground.generation, requested.messageKey, true);
+        boolean expected = indexed != null && (eitherDirection || indexed == requested.fromMe);
+        // The index says which direction holds the copy: ask that one first.
+        ImportRequest first = expected ? direction(requested, indexed) : requested;
+        // Known copy, preview not decoded yet: hide the pill now so it never flashes.
+        if (expected && !binding.applied) applyCompose(row, activity, foreground, first, binding, null);
         try {
             READS.execute(() -> {
                 try {
-                    ImportRequest selection = requested;
-                    Bitmap thumbnail = thumbnail(activity, selection);
+                    ImportRequest selection = first;
+                    Bitmap thumbnail = InlineCopyCache.fetchPreview(activity, selection);
                     if (thumbnail == null && eitherDirection) {
                         // A message id has one sender: at most one direction can hold its copy.
-                        selection = ImportRequest.forMessage(requested.packageName, requested.accountKey,
-                                requested.threadKey, requested.messageKey, !requested.fromMe);
-                        thumbnail = thumbnail(activity, selection);
+                        selection = direction(requested, !first.fromMe);
+                        thumbnail = InlineCopyCache.fetchPreview(activity, selection);
                     }
                     ImportRequest chosen = selection;
                     Bitmap found = thumbnail;
                     if (found == null) {
+                        InlineCopyCache.forget(requested);
                         DirectTrace.event(requested.accountKey, requested.threadKey, requested.messageKey,
                                 "inline_compose", "result=no_copy");
+                        activity.runOnUiThread(() -> {
+                            if (composeBindings.get(row) == binding && binding.generation == generation) {
+                                restoreCompose(row, binding);
+                            }
+                        });
                         return;
                     }
+                    InlineCopyCache.remember(chosen, found);
                     activity.runOnUiThread(() -> {
+                        // A detach bumps the generation; a row not attached yet may take the copy
+                        // now (a placeholder would otherwise stay, as attach skips applied rows).
                         if (composeBindings.get(row) != binding || binding.generation != generation
-                                || binding.applied || !row.isAttachedToWindow() || !FeatureFlags.directMediaLibrary
+                                || !FeatureFlags.directMediaLibrary
                                 || !CurrentConversation.revalidate(activity, foreground)) {
-                            found.recycle();
                             return;
                         }
+                        // Placeholder out and photo in within one UI message: no frame between them.
+                        restoreCompose(row, binding);
                         applyCompose(row, activity, foreground, chosen, binding, found);
                     });
                 } catch (RuntimeException failure) {
@@ -324,29 +341,31 @@ final class DirectInlinePreview {
         }
     }
 
-    private static Bitmap thumbnail(Activity activity, ImportRequest selection) {
-        Bundle scope = new Bundle();
-        scope.putString(ConversationGalleryProvider.ACCOUNT, selection.accountKey);
-        scope.putString(ConversationGalleryProvider.THREAD, selection.threadKey);
-        scope.putString(ConversationGalleryProvider.MESSAGE, selection.messageKey);
-        scope.putBoolean(ConversationGalleryProvider.FROM_ME, selection.fromMe);
-        Bundle result = activity.getContentResolver().call(ConversationGalleryProvider.URI,
-                ConversationGalleryProvider.INLINE_METHOD, null, scope);
-        byte[] bytes = result == null ? null : result.getByteArray(ConversationGalleryProvider.INLINE_BYTES);
-        return bytes == null ? null : BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+    private static ImportRequest direction(ImportRequest requested, boolean fromMe) {
+        return fromMe == requested.fromMe ? requested : ImportRequest.forMessage(requested.packageName,
+                requested.accountKey, requested.threadKey, requested.messageKey, fromMe);
     }
 
     private void applyCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
                               ImportRequest selection, ComposeBinding binding, Bitmap thumbnail) {
         float dp = row.getResources().getDisplayMetrics().density;
         int width = Math.round(240 * dp);
-        int height = Math.round(width * (float) thumbnail.getHeight() / Math.max(1, thumbnail.getWidth()));
+        int height = thumbnail == null ? width
+                : Math.round(width * (float) thumbnail.getHeight() / Math.max(1, thumbnail.getWidth()));
         height = Math.max(Math.round(140 * dp), Math.min(Math.round(340 * dp), height));
         int gap = Math.round(4 * dp);
         int rowWidth = row.getWidth() > 0 ? row.getWidth() : row.getResources().getDisplayMetrics().widthPixels;
         // Same edges as the native bubbles: 48dp after the sender avatar, 8dp from the right edge.
         int left = selection.fromMe ? rowWidth - Math.round(8 * dp) - width : Math.round(48 * dp);
-        RoundedPhoto photo = new RoundedPhoto(thumbnail, 18 * dp);
+        android.graphics.drawable.Drawable photo;
+        if (thumbnail != null) {
+            photo = new RoundedPhoto(thumbnail, 18 * dp);
+        } else {
+            android.graphics.drawable.GradientDrawable placeholder = new android.graphics.drawable.GradientDrawable();
+            placeholder.setCornerRadius(18 * dp);
+            placeholder.setColor(PLACEHOLDER);
+            photo = placeholder;
+        }
         photo.setBounds(left, gap, left + width, gap + height);
 
         binding.content = row.getChildCount() > 0 ? row.getChildAt(0) : null;
@@ -363,6 +382,11 @@ final class DirectInlinePreview {
         row.getOverlay().add(photo);
         binding.photo = photo;
         binding.applied = true;
+        if (thumbnail == null) {
+            DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
+                    "result=placeholder from_me=" + selection.fromMe);
+            return;
+        }
         android.graphics.Rect bounds = photo.getBounds();
         row.setOnTouchListener(new View.OnTouchListener() {
             float downX, downY;
@@ -389,6 +413,9 @@ final class DirectInlinePreview {
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
                 "result=applied from_me=" + selection.fromMe);
     }
+
+    /** Neutral bubble shown while a copy the index announced is still being decoded. */
+    private static final int PLACEHOLDER = 0x33808080;
 
     private void clearCompose(ViewGroup row) {
         ComposeBinding binding = composeBindings.remove(row);
@@ -589,6 +616,7 @@ final class DirectInlinePreview {
                     }
                     binding.hidden = natives.toArray(new View[0]);
                     binding.hiddenVisibility = new int[binding.hidden.length];
+                    start(container, activity, foreground, selection, binding);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary(stage, "result=" + failure.getClass().getSimpleName());
                 }
@@ -671,7 +699,7 @@ final class DirectInlinePreview {
                     }
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
-                    request(container, activity, foreground, selection);
+                    start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
                 }
@@ -684,7 +712,8 @@ final class DirectInlinePreview {
         Binding binding = new Binding();
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
-                if (current(frame) == binding) load(frame, activity, foreground, selection, binding);
+                // Applied in the bind already (cache hit or placeholder): nothing to redo.
+                if (current(frame) == binding && binding.overlay == null) load(frame, activity, foreground, selection, binding);
             }
 
             @Override public void onViewDetachedFromWindow(View view) {
@@ -694,79 +723,61 @@ final class DirectInlinePreview {
             }
         };
         bindings.put(frame, new WeakReference<>(binding));
-        frame.addOnAttachStateChangeListener(binding.attachment);
-        // Loaded after the caller finished configuring the binding (visual rows set it up first).
-        frame.post(() -> {
-            if (current(frame) == binding && frame.isAttachedToWindow()) load(frame, activity, foreground, selection, binding);
-        });
         return binding;
+    }
+
+    /** After the caller configured the binding (visual rows set it up first), inside the bind. */
+    private void start(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
+                       ImportRequest selection, Binding binding) {
+        if (current(frame) != binding) return;
+        frame.addOnAttachStateChangeListener(binding.attachment);
+        load(frame, activity, foreground, selection, binding);
     }
 
     private void load(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
                       ImportRequest selection, Binding binding) {
         int generation = ++binding.generation;
-        Bundle scope = new Bundle();
-        scope.putString(ConversationGalleryProvider.ACCOUNT, selection.accountKey);
-        scope.putString(ConversationGalleryProvider.THREAD, selection.threadKey);
-        scope.putString(ConversationGalleryProvider.MESSAGE, selection.messageKey);
-        scope.putBoolean(ConversationGalleryProvider.FROM_ME, selection.fromMe);
+        InlineCopyCache.Preview cached = InlineCopyCache.preview(selection.accountKey, selection.threadKey,
+                selection.messageKey);
+        if (cached != null && cached.fromMe == selection.fromMe) {
+            // Same frame as the native bind: the bubble is never drawn first.
+            if (binding.overlay != null) removeOverlay(frame, binding);
+            apply(frame, activity, foreground, selection, binding, cached.bitmap);
+            return;
+        }
+        // Every row starts the conversation index (and its prefetch); only ephemeral rows, whose
+        // native bubble looks nothing like the copy, wait for it and use a placeholder.
+        Boolean indexed = InlineCopyCache.indexed(activity, selection.accountKey, selection.threadKey,
+                foreground.generation, selection.messageKey, binding.ephemeral);
+        if (binding.ephemeral && binding.overlay == null && Boolean.valueOf(selection.fromMe).equals(indexed)) {
+            // Known copy, preview not decoded yet: the pill is hidden now instead of flashing.
+            apply(frame, activity, foreground, selection, binding, null);
+        }
         try {
             READS.execute(() -> {
                 try {
-                    Bundle result = activity.getContentResolver().call(ConversationGalleryProvider.URI,
-                            ConversationGalleryProvider.INLINE_METHOD, null, scope);
-                    byte[] bytes = result == null ? null : result.getByteArray(ConversationGalleryProvider.INLINE_BYTES);
-                    if (bytes == null) return;
-                    Bitmap thumbnail = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                    if (thumbnail == null) return;
+                    Bitmap thumbnail = InlineCopyCache.fetchPreview(activity, selection);
+                    if (thumbnail == null) {
+                        InlineCopyCache.forget(selection);
+                        activity.runOnUiThread(() -> {
+                            if (current(frame) == binding && binding.generation == generation) {
+                                removeOverlay(frame, binding);
+                            }
+                        });
+                        return;
+                    }
+                    InlineCopyCache.remember(selection, thumbnail);
                     activity.runOnUiThread(() -> {
+                        // A detach bumps the generation; a row not attached yet may take the copy
+                        // now (a placeholder would otherwise stay, as attach skips applied rows).
                         if (current(frame) != binding || binding.generation != generation
-                                || !frame.isAttachedToWindow()
                                 || !FeatureFlags.directMediaLibrary
                                 || !CurrentConversation.revalidate(activity, foreground)) {
-                            thumbnail.recycle();
                             return;
                         }
-                        ImageView overlay = new ImageView(frame.getContext());
-                        overlay.setImageBitmap(thumbnail);
-                        overlay.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                        overlay.setContentDescription(I18n.t(activity, R.string.media_library_title));
-                        // A tap anywhere on the bubble opens this message's own copy in the viewer.
-                        overlay.setOnClickListener(view -> DirectGalleryLauncher.open(activity, selection,
-                                () -> current(frame) == binding && FeatureFlags.directMediaLibrary
-                                        && CurrentConversation.revalidate(activity, foreground), true));
-                        FrameLayout.LayoutParams params;
-                        if (binding.ephemeral) {
-                            // An ephemeral bubble (pill or tile) becomes a photo bubble: 240dp wide,
-                            // aspect kept between 140dp and 340dp tall. The native views are hidden,
-                            // so the wrap-content container takes the copy's size.
-                            float dp = frame.getResources().getDisplayMetrics().density;
-                            int width = Math.round(240 * dp);
-                            int height = Math.round(width * (float) thumbnail.getHeight() / Math.max(1, thumbnail.getWidth()));
-                            height = Math.max(Math.round(140 * dp), Math.min(Math.round(340 * dp), height));
-                            params = new FrameLayout.LayoutParams(width, height);
-                            overlay.setClipToOutline(true);
-                            overlay.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 18 * dp);
-                                }
-                            });
-                        } else {
-                            params = new FrameLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-                        }
-                        if (binding.ephemeral && binding.hidden != null) {
-                            for (int i = 0; i < binding.hidden.length; i++) {
-                                binding.hiddenVisibility[i] = binding.hidden[i].getVisibility();
-                                binding.hidden[i].setVisibility(View.GONE);
-                            }
-                        }
-                        overlay.setClickable(true);
-                        frame.addView(overlay, params);
-                        binding.overlay = overlay;
-                        DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
-                                binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
-                                "result=applied from_me=" + selection.fromMe);
+                        // Placeholder out and photo in within one UI message: no frame between them.
+                        if (binding.overlay != null) removeOverlay(frame, binding);
+                        apply(frame, activity, foreground, selection, binding, thumbnail);
                     });
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_preview", "result=" + failure.getClass().getSimpleName());
@@ -775,6 +786,57 @@ final class DirectInlinePreview {
         } catch (RejectedExecutionException busy) {
             DirectTrace.summary("inline_preview", "result=queue_full");
         }
+    }
+
+    /** Puts the copy (or, with no bitmap yet, a neutral placeholder) over the bubble. Main thread. */
+    private void apply(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
+                       ImportRequest selection, Binding binding, Bitmap thumbnail) {
+        if (!FeatureFlags.directMediaLibrary || !CurrentConversation.revalidate(activity, foreground)) return;
+        ImageView overlay = new ImageView(frame.getContext());
+        overlay.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        overlay.setContentDescription(I18n.t(activity, R.string.media_library_title));
+        if (thumbnail != null) {
+            overlay.setImageBitmap(thumbnail);
+            // A tap anywhere on the bubble opens this message's own copy in the viewer.
+            overlay.setOnClickListener(view -> DirectGalleryLauncher.open(activity, selection,
+                    () -> current(frame) == binding && FeatureFlags.directMediaLibrary
+                            && CurrentConversation.revalidate(activity, foreground), true));
+        } else {
+            overlay.setBackgroundColor(PLACEHOLDER);
+        }
+        FrameLayout.LayoutParams params;
+        if (binding.ephemeral) {
+            // An ephemeral bubble (pill or tile) becomes a photo bubble: 240dp wide,
+            // aspect kept between 140dp and 340dp tall. The native views are hidden,
+            // so the wrap-content container takes the copy's size.
+            float dp = frame.getResources().getDisplayMetrics().density;
+            int width = Math.round(240 * dp);
+            int height = thumbnail == null ? width
+                    : Math.round(width * (float) thumbnail.getHeight() / Math.max(1, thumbnail.getWidth()));
+            height = Math.max(Math.round(140 * dp), Math.min(Math.round(340 * dp), height));
+            params = new FrameLayout.LayoutParams(width, height);
+            overlay.setClipToOutline(true);
+            overlay.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), 18 * dp);
+                }
+            });
+        } else {
+            params = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        if (binding.ephemeral && binding.hidden != null) {
+            for (int i = 0; i < binding.hidden.length; i++) {
+                binding.hiddenVisibility[i] = binding.hidden[i].getVisibility();
+                binding.hidden[i].setVisibility(View.GONE);
+            }
+        }
+        overlay.setClickable(true);
+        frame.addView(overlay, params);
+        binding.overlay = overlay;
+        DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
+                (thumbnail == null ? "result=placeholder" : "result=applied") + " from_me=" + selection.fromMe);
     }
 
     private void clear(FrameLayout frame) {

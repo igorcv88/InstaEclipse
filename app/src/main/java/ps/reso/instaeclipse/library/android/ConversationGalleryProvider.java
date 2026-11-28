@@ -36,6 +36,15 @@ public final class ConversationGalleryProvider extends ContentProvider {
     /** Separate, off by default: consolidation of conventional Direct media from Instagram's cache. */
     static final String INLINE_METHOD = "inline_preview";
     static final String INLINE_BYTES = "preview";
+    /** One conversation's messages with an inline copy: parallel KEYS and FROM_ME arrays. */
+    static final String INDEX_METHOD = "inline_index";
+    static final String INDEX_KEYS = "keys";
+    static final String INDEX_FROM_ME = "from_me";
+    static final int INDEX_LIMIT = 2000;
+    /** Encoded previews by content hash: a preview is never regenerated from the file while cached. */
+    private static final android.util.LruCache<String, byte[]> PREVIEWS = new android.util.LruCache<String, byte[]>(8 << 20) {
+        @Override protected int sizeOf(String key, byte[] value) { return value.length; }
+    };
     private static final int PREVIEW_SIZE = 256;
     private static final int MAX_PREVIEW_BYTES = 128 * 1024;
 
@@ -58,6 +67,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
         String caller = IpcSecurity.supportedCallerPackage(context, Binder.getCallingUid());
         if (caller == null) throw new SecurityException("Unsupported media library caller");
         if (DirectOfferContract.METHOD.equals(method)) return offer(context, caller, extras);
+        if (INDEX_METHOD.equals(method)) return index(context, caller, extras);
         boolean preview = INLINE_METHOD.equals(method);
         if ((!preview && !"gallery".equals(method)) || extras == null || !enabled(context)) return null;
         String account = extras.getString(ACCOUNT);
@@ -86,23 +96,54 @@ public final class ConversationGalleryProvider extends ContentProvider {
                         "inline_lookup", "result=no_eligible_copy from_me=" + scope.fromMe);
                 return null;
             }
-            Bitmap thumbnail = thumbnail(library.fileOf(copy), "video".equals(copy.mediaKind));
-            if (thumbnail == null) return null;
-            try {
-                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                if (!thumbnail.compress(Bitmap.CompressFormat.JPEG, 85, bytes)
-                        || bytes.size() > MAX_PREVIEW_BYTES) return null;
-                Bundle result = new Bundle();
-                result.putByteArray(INLINE_BYTES, bytes.toByteArray());
-                DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey, "inline_lookup",
-                        "result=preview from_me=" + scope.fromMe);
-                return result;
-            } finally {
-                thumbnail.recycle();
+            byte[] encoded = copy.sha256 == null ? null : PREVIEWS.get(copy.sha256);
+            if (encoded == null) {
+                Bitmap thumbnail = thumbnail(library.fileOf(copy), "video".equals(copy.mediaKind));
+                if (thumbnail == null) return null;
+                try {
+                    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                    if (!thumbnail.compress(Bitmap.CompressFormat.JPEG, 85, bytes)
+                            || bytes.size() > MAX_PREVIEW_BYTES) return null;
+                    encoded = bytes.toByteArray();
+                } finally {
+                    thumbnail.recycle();
+                }
+                if (copy.sha256 != null) PREVIEWS.put(copy.sha256, encoded);
             }
+            Bundle result = new Bundle();
+            result.putByteArray(INLINE_BYTES, encoded);
+            DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey, "inline_lookup",
+                    "result=preview from_me=" + scope.fromMe);
+            return result;
         } catch (IOException | RuntimeException failure) {
             DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey,
                     "inline_lookup", "result=" + failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Keys only, no bytes: which bubbles of the open conversation the rows can replace. */
+    private static Bundle index(Context context, String caller, Bundle extras) {
+        if (extras == null || !enabled(context)) return null;
+        String account = extras.getString(ACCOUNT);
+        String thread = extras.getString(THREAD);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return null;
+        try {
+            java.util.List<MediaLibrary.InlineKey> keys = MediaLibraryRuntime.get(context)
+                    .inlineIndex(caller, account, thread, INDEX_LIMIT);
+            java.util.ArrayList<String> messages = new java.util.ArrayList<>(keys.size());
+            boolean[] fromMe = new boolean[keys.size()];
+            for (int i = 0; i < keys.size(); i++) {
+                messages.add(keys.get(i).messageKey);
+                fromMe[i] = keys.get(i).fromMe;
+            }
+            Bundle result = new Bundle();
+            result.putStringArrayList(INDEX_KEYS, messages);
+            result.putBooleanArray(INDEX_FROM_ME, fromMe);
+            DirectTrace.summary("inline_index", "result=ok count=" + keys.size());
+            return result;
+        } catch (RuntimeException failure) {
+            DirectTrace.summary("inline_index", "result=" + failure.getClass().getSimpleName());
             return null;
         }
     }

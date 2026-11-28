@@ -101,7 +101,10 @@ public class GhostViewOnceHook {
                     param.setResult(null);
                     return;
                 }
-                if (FeatureFlags.isGhostViewOnce) param.setResult(null);
+                if (FeatureFlags.isGhostViewOnce && param.method instanceof Method m
+                        && ViewOnceSeenAfterKeep.holdReporter(param.thisObject, m, param.args)) {
+                    param.setResult(null);
+                }
             }
         };
     }

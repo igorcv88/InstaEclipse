@@ -237,6 +237,10 @@ final class InlineCopyCache {
         Bundle result = context.getContentResolver().call(ConversationGalleryProvider.URI,
                 ConversationGalleryProvider.INLINE_METHOD, null, scope);
         byte[] bytes = result == null ? null : result.getByteArray(ConversationGalleryProvider.INLINE_BYTES);
+        if (bytes != null && result.getBoolean(ConversationGalleryProvider.INLINE_VIEW_ONCE, false)) {
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(
+                    selection.accountKey, selection.threadKey, selection.messageKey);
+        }
         return bytes == null ? null : BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
     }
 }

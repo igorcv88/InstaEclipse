@@ -437,6 +437,8 @@ final class DirectInlinePreview {
         });
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
                 "result=applied from_me=" + selection.fromMe);
+        ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
+                selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
     }
 
     /** Neutral bubble shown while a copy the index announced is still being decoded. */
@@ -879,6 +881,10 @@ final class DirectInlinePreview {
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                 binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
                 (thumbnail == null ? "result=placeholder" : "result=applied") + " from_me=" + selection.fromMe);
+        if (thumbnail != null) {
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
+                    selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
+        }
     }
 
     private void clear(FrameLayout frame) {

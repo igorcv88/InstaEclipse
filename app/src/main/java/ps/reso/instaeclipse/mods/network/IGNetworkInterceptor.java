@@ -269,7 +269,9 @@ public class IGNetworkInterceptor {
                                         // Plain /direct_v2/threads/.../item_seen/ is also used for
                                         // ordinary DM reading and must not be discarded.
                                         shouldDrop |= ps.reso.instaeclipse.mods.ghost.ViewOnceReadPolicy
-                                                .blocksPath(uri.getPath());
+                                                .blocksPath(uri.getPath())
+                                                && !ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep
+                                                .releasesPath(uri.getPath());
                                     }
                                     if (FeatureFlags.isGhostStory) {
                                         // Version-agnostic: getPath() excludes the ?reel=... query, so it

@@ -421,7 +421,7 @@ public class SettingsManager {
         FeatureFlags.bulkUnsend = prefs.getBoolean("bulkUnsend", false);
         FeatureFlags.directMediaLibrary = prefs.getBoolean("directMediaLibrary", false);
         FeatureFlags.directMediaConsolidation = prefs.getBoolean("directMediaConsolidation", false);
-        FeatureFlags.viewOnceSeenAfterKeep = prefs.getBoolean("viewOnceSeenAfterKeep", true);
+        FeatureFlags.viewOnceSeenAfterKeep = prefs.getBoolean("viewOnceSeenAfterKeep", false);
         FeatureFlags.directMessageMirror = prefs.getBoolean("directMessageMirror", false);
         FeatureFlags.chatExport = prefs.getBoolean("chatExport", false);
         FeatureFlags.voiceMessagesList = prefs.getBoolean("voiceMessagesList", false);

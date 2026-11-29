@@ -9,31 +9,40 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
+import ps.reso.instaeclipse.utils.ghost.ReadReceiptWhitelist;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
 
 /**
- * Instagram process. Sends a received view-once item's "seen" once its copy is in the library and
- * the bubble shows it. Instagram 454 queues that seen as a persisted mutation when its viewer opens
- * the item; {@link GhostViewOnceHook} holds the reporter call and this class lets it run for that
- * item only. Nothing is built by hand: the call is Instagram's own, with Instagram's own arguments.
+ * Instagram process. Ghost view-once and "send Seen after keeping" at Instagram 454's visual seen
+ * processor {@code X.05hc.H1k(telemetry, callback, mutation)}.
  *
- * <p>Limit: an item never opened in Instagram has no queued mutation, so nothing is sent for it.</p>
+ * <p>Holding: the processor is skipped and Instagram's callback is told "done", exactly as the
+ * normal-seen executor hook does. Without that the dispatcher keeps the mutation "executing" at the
+ * head of the queue {@code secondary-<thread>}, which also carries the normal thread seen and
+ * reactions: every later read of that conversation then never reaches the server.</p>
+ *
+ * <p>Sending (option on, copy kept and shown): Instagram's own call runs, with its callback wrapped;
+ * the item is recorded as sent only when that callback reports success. A call that was held before
+ * the release is replayed with the module's own callback. Nothing is built by hand.</p>
  */
 public final class ViewOnceSeenAfterKeep {
     private static final String PREFS = "ie_view_once_seen_after_keep";
     private static final SeenAfterKeepPolicy POLICY = new SeenAfterKeepPolicy();
+    /** Held processor calls by key: {method, processor, telemetry, callbackInterface, mutation}. */
     private static final Map<String, Object[]> HELD = new ConcurrentHashMap<>();
-    private static final ExecutorService SENDER = Executors.newSingleThreadExecutor();
+    private static final ScheduledExecutorService SENDER = Executors.newSingleThreadScheduledExecutor(
+            task -> new Thread(task, "ie-seen-after-keep"));
     private static volatile boolean restored;
 
     private ViewOnceSeenAfterKeep() {}
 
-    private static boolean enabled() {
+    static boolean enabled() {
         return FeatureFlags.viewOnceSeenAfterKeep && FeatureFlags.isGhostViewOnce;
     }
 
@@ -42,7 +51,9 @@ public final class ViewOnceSeenAfterKeep {
         POLICY.noteViewOnce(SeenAfterKeepPolicy.key(account, thread, item));
     }
 
-    /** The bubble shows the kept copy with a real thumbnail. Main thread. */
+    /**
+     * The bubble shows the module-confirmed copy and the frame holding it was committed. Main thread.
+     */
     public static void onCopyShown(String account, String thread, String item, boolean fromMe) {
         restore();
         String key = SeenAfterKeepPolicy.key(account, thread, item);
@@ -50,47 +61,79 @@ public final class ViewOnceSeenAfterKeep {
         persist();
         Object[] call = HELD.remove(key);
         if (call == null) {
-            ModuleLog.line("(InstaEclipse | SeenAfterKeep): released " + item + ", waiting for Instagram's call");
+            log("released " + alias(key) + " waiting_for_instagram_call");
             return;
         }
-        SENDER.execute(() -> invoke(key, call));
+        SENDER.execute(() -> replay(key, call));
     }
 
     /**
-     * Before the visual seen reporter {@code H1k(telemetry, callback, mutation)}.
-     * @return true when the call must be skipped (held for a later release).
+     * Before the visual seen processor. Returns true when the call must be skipped; then Instagram's
+     * callback was already completed (or nothing could be done about it and that is logged).
      */
-    static boolean holdReporter(Object processor, Method method, Object[] args) {
+    static boolean onReporter(Object processor, Method method, Object[] args) {
         restore();
         String[] ids = identify(processor, args);
         String key = ids == null ? null : SeenAfterKeepPolicy.key(ids[0], ids[1], ids[2]);
-        if (POLICY.onReporter(key, enabled()) == SeenAfterKeepPolicy.Decision.SEND) {
-            HELD.remove(key);
-            POLICY.markSent(key, ids[1], System.currentTimeMillis());
-            persist();
-            ModuleLog.line("(InstaEclipse | SeenAfterKeep): sending seen for " + ids[2]);
+        boolean whitelisted = ids != null && ReadReceiptWhitelist.isAllowed(ids[1]);
+        SeenAfterKeepPolicy.Decision decision = POLICY.onReporter(key, enabled(), whitelisted, System.currentTimeMillis());
+        Class<?> iface = method.getParameterTypes().length == 3 ? method.getParameterTypes()[1] : null;
+        if (decision == SeenAfterKeepPolicy.Decision.PASS_THROUGH) {
+            log("pass_through whitelist " + alias(key));
             return false;
         }
-        if (key != null && !POLICY.wasSent(key)) {
-            if (HELD.size() > 256) HELD.clear();
-            HELD.put(key, new Object[] {method, processor, args.clone()});
+        if (decision == SeenAfterKeepPolicy.Decision.SEND) {
+            Object wrapped = MutationCallbacks.observing(MutationCallbacks.interfaceOf(args[1], iface), args[1], null,
+                    success -> delivered(key, success, null));
+            if (wrapped != null) args[1] = wrapped;
+            HELD.remove(key);
+            log("dispatch " + alias(key) + " observed=" + (wrapped != null) + " source=instagram");
+            return false;
         }
+        boolean acknowledged = MutationCallbacks.acknowledge(args[1], iface);
+        if (key != null && enabled() && !POLICY.wasConfirmed(key)) {
+            if (HELD.size() > 256) { java.util.Iterator<String> it = HELD.keySet().iterator(); it.next(); it.remove(); }
+            HELD.put(key, new Object[] {method, processor, args[0], iface, args[2]});
+        }
+        log("held " + alias(key) + " queue_acknowledged=" + acknowledged
+                + (acknowledged ? "" : " queue_stall_risk"));
         return true;
     }
 
-    /** Network filter: one visual seen request per sent item may pass. */
+    /** Network filter: a visual seen of a thread passes only while one of its released items is in flight. */
     public static boolean releasesPath(String path) {
-        return POLICY.consumeNetwork(path, System.currentTimeMillis());
+        boolean allowed = POLICY.networkAllows(path, enabled(), System.currentTimeMillis());
+        if (SeenAfterKeepPolicy.seenThread(path) != null) log("network visual_seen allowed=" + allowed);
+        return allowed;
     }
 
-    private static void invoke(String key, Object[] call) {
+    private static void replay(String key, Object[] call) {
+        if (!enabled()) return;
+        if (POLICY.onReporter(key, true, false, System.currentTimeMillis()) != SeenAfterKeepPolicy.Decision.SEND) return;
         try {
             Method method = (Method) call[0];
+            Class<?> iface = (Class<?>) call[3];
+            Object callback = MutationCallbacks.observing(iface, null, call[2], success -> delivered(key, success, call));
+            if (callback == null) {
+                POLICY.onDelivered(key, false, System.currentTimeMillis());
+                log("replay " + alias(key) + " result=no_callback_shape");
+                return;
+            }
             method.setAccessible(true);
-            method.invoke(call[1], (Object[]) call[2]);
-        } catch (Throwable failure) {
-            ModuleLog.line("(InstaEclipse | SeenAfterKeep): ⚠️ send failed for " + key + ": " + failure);
+            log("dispatch " + alias(key) + " source=replay");
+            method.invoke(call[1], call[2], callback, call[4]);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            log("replay " + alias(key) + " result=" + failure.getClass().getSimpleName());
+            delivered(key, false, call);
         }
+    }
+
+    private static void delivered(String key, boolean success, Object[] call) {
+        boolean retry = POLICY.onDelivered(key, success, System.currentTimeMillis());
+        persist();
+        log("delivery " + alias(key) + " result=" + (success ? "confirmed" : "failed") + " retry=" + retry);
+        // Instagram's own call (no held call) is retried by Instagram's queue itself.
+        if (retry && call != null) SENDER.schedule(() -> replay(key, call), 30, TimeUnit.SECONDS);
     }
 
     /** account (processor's UserSession), thread and item ids (mutation's seen marker), or null. */
@@ -117,6 +160,16 @@ public final class ViewOnceSeenAfterKeep {
         return f;
     }
 
+    private static void log(String message) {
+        ModuleLog.line("(InstaEclipse | SeenAfterKeep): " + message);
+    }
+
+    /** Short stable alias of a key: logs never carry account, thread or item ids. */
+    private static String alias(String key) {
+        if (key == null) return "unidentified";
+        return Integer.toHexString(key.hashCode() * 0x9E3779B1);
+    }
+
     private static SharedPreferences prefs() {
         Context app = AndroidAppHelper.currentApplication();
         return app == null ? null : app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -127,14 +180,18 @@ public final class ViewOnceSeenAfterKeep {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
         restored = true;
-        POLICY.restore(split(prefs.getString("released", "")), split(prefs.getString("sent", "")));
+        // "sent" of builds up to 6ed3cf34 was written before delivery: not trusted as confirmed.
+        java.util.Set<String> released = split(prefs.getString("released", ""));
+        released.addAll(split(prefs.getString("sent", "")));
+        POLICY.restore(released, split(prefs.getString("confirmed", "")));
     }
 
     private static void persist() {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
         prefs.edit().putString("released", String.join("\n", POLICY.releasedKeys()))
-                .putString("sent", String.join("\n", POLICY.sentKeys())).apply();
+                .putString("confirmed", String.join("\n", POLICY.confirmedKeys()))
+                .remove("sent").apply();
     }
 
     private static java.util.Set<String> split(String value) {

@@ -268,8 +268,12 @@ public class IGNetworkInterceptor {
                                         // Limit visual-media seen suppression to visual_threads.
                                         // Plain /direct_v2/threads/.../item_seen/ is also used for
                                         // ordinary DM reading and must not be discarded.
+                                        // Both passes of one request (chain entry, then startRequest)
+                                        // get the same answer: releasesPath never consumes a token.
                                         shouldDrop |= ps.reso.instaeclipse.mods.ghost.ViewOnceReadPolicy
                                                 .blocksPath(uri.getPath())
+                                                && !ps.reso.instaeclipse.utils.ghost.ReadReceiptWhitelist
+                                                .pathMentionsAllowed(uri.getPath())
                                                 && !ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep
                                                 .releasesPath(uri.getPath());
                                     }

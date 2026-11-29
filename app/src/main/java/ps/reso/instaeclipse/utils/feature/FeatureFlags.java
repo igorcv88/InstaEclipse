@@ -96,7 +96,7 @@ public class FeatureFlags {
     /** Separate from the shortcut and off by default: consolidate conventional media from the local Direct cache. */
     public static volatile boolean directMediaConsolidation;
     /** On by default: send a received view-once's seen once its kept copy replaces the bubble. */
-    public static volatile boolean viewOnceSeenAfterKeep = true;
+    public static volatile boolean viewOnceSeenAfterKeep = false;
     /** Off by default: keep every Direct message in the module's offline mirror. */
     public static volatile boolean directMessageMirror;
     public static volatile boolean chatExport = false; // header button: export the open chat to HTML (#225)

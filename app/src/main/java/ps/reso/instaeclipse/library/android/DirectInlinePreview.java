@@ -300,7 +300,11 @@ final class DirectInlinePreview {
             first = direction(requested, cached.fromMe);
             if (!binding.applied) applyCompose(row, activity, foreground, first, binding, cached.bitmap);
             // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.generation) return;
+            if (cached.confirmed == foreground.generation) {
+                ImportRequest shown = first;
+                reportPresented(row, shown, () -> composeBindings.get(row) == binding && binding.showsCopy());
+                return;
+            }
             expected = true;
         } else {
             expected = indexed != null && (eitherDirection || indexed == requested.fromMe);
@@ -342,10 +346,14 @@ final class DirectInlinePreview {
                             return;
                         }
                         // Confirmed what is already shown: nothing to redraw.
-                        if (binding.showsCopy() && chosen.fromMe == first.fromMe) return;
-                        // Placeholder out and photo in within one UI message: no frame between them.
-                        restoreCompose(row, binding);
-                        applyCompose(row, activity, foreground, chosen, binding, found);
+                        if (!binding.showsCopy() || chosen.fromMe != first.fromMe) {
+                            // Placeholder out and photo in within one UI message: no frame between them.
+                            restoreCompose(row, binding);
+                            applyCompose(row, activity, foreground, chosen, binding, found);
+                        }
+                        if (binding.showsCopy()) {
+                            reportPresented(row, chosen, () -> composeBindings.get(row) == binding && binding.showsCopy());
+                        }
                     });
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_compose", "result=" + failure.getClass().getSimpleName());
@@ -437,8 +445,31 @@ final class DirectInlinePreview {
         });
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
                 "result=applied from_me=" + selection.fromMe);
-        ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
-                selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
+    }
+
+    /**
+     * The module confirmed this copy during the current conversation open and the row shows it:
+     * once the frame holding it is committed (and the row is still showing that copy), the copy
+     * counts as presented. A bitmap drawn from memory before that confirmation never counts.
+     */
+    private static void reportPresented(View row, ImportRequest selection, java.util.function.BooleanSupplier stillShown) {
+        Runnable check = () -> {
+            if (!stillShown.getAsBoolean() || !row.isAttachedToWindow() || !row.isShown()) {
+                DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                        "inline_presented", "result=not_visible");
+                return;
+            }
+            DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                    "inline_presented", "result=frame_committed from_me=" + selection.fromMe);
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
+                    selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
+        };
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            row.getViewTreeObserver().registerFrameCommitCallback(check);
+            row.invalidate();
+        } else {
+            row.postOnAnimation(check);
+        }
     }
 
     /** Neutral bubble shown while a copy the index announced is still being decoded. */
@@ -779,7 +810,10 @@ final class DirectInlinePreview {
                 apply(frame, activity, foreground, selection, binding, cached.bitmap);
             }
             // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.generation) return;
+            if (cached.confirmed == foreground.generation) {
+                reportPresented(frame, selection, () -> current(frame) == binding && binding.photo);
+                return;
+            }
         } else if (binding.ephemeral && binding.overlay == null && Boolean.valueOf(selection.fromMe).equals(indexed)) {
             // Known copy, preview not decoded yet: the pill is hidden now instead of flashing.
             apply(frame, activity, foreground, selection, binding, null);
@@ -807,10 +841,14 @@ final class DirectInlinePreview {
                             return;
                         }
                         // Confirmed what is already shown: nothing to redraw.
-                        if (binding.photo) return;
-                        // Placeholder out and photo in within one UI message: no frame between them.
-                        if (binding.overlay != null) removeOverlay(frame, binding);
-                        apply(frame, activity, foreground, selection, binding, thumbnail);
+                        if (!binding.photo) {
+                            // Placeholder out and photo in within one UI message: no frame between them.
+                            if (binding.overlay != null) removeOverlay(frame, binding);
+                            apply(frame, activity, foreground, selection, binding, thumbnail);
+                        }
+                        if (binding.photo) {
+                            reportPresented(frame, selection, () -> current(frame) == binding && binding.photo);
+                        }
                     });
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_preview", "result=" + failure.getClass().getSimpleName());
@@ -881,10 +919,6 @@ final class DirectInlinePreview {
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                 binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
                 (thumbnail == null ? "result=placeholder" : "result=applied") + " from_me=" + selection.fromMe);
-        if (thumbnail != null) {
-            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
-                    selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
-        }
     }
 
     private void clear(FrameLayout frame) {

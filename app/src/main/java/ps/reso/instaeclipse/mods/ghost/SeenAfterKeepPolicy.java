@@ -11,39 +11,57 @@ import java.util.Set;
 
 /**
  * Decides when a received view-once item's "seen" may reach the sender: only after the library
- * holds its copy and the bubble shows that copy (a real thumbnail, never the placeholder), and
- * only once per (account, thread, item). Pure state, no Android: the hook layer persists it.
+ * holds its copy and the bubble shows that copy (confirmed by the module in this conversation open
+ * and drawn in a committed frame), and only for that exact (account, thread, item). Pure state, no
+ * Android: the hook layer persists it.
  *
- * <p>Instagram 454 queues the seen as a persisted mutation ({@code send_visual_item_seen_marker})
- * when the viewer opens the item. The reporter hook holds it; this policy says when to let it go.</p>
+ * <p>States per item: released (persisted) → in flight (memory only) → confirmed (persisted, only
+ * when Instagram's mutation callback reported success, i.e. the server answered the request). A
+ * failure or a process death leaves the item released, so it can still be sent; retries are bounded.
+ * The network filter passes a thread's {@code visual_threads/{t}/item_seen/} request only while one
+ * of that thread's released items is in flight and the option is on; it never consumes a token, so
+ * the two interceptor passes of one request are both allowed.</p>
  */
 public final class SeenAfterKeepPolicy {
-    public enum Decision { BLOCK, SEND }
+    public enum Decision {
+        /** Do not send: Instagram's queue is acknowledged locally and the call may be kept. */
+        HOLD,
+        /** Released item: let Instagram's call run and observe its outcome. */
+        SEND,
+        /** Read-receipt whitelist: behave as without Ghost view-once. */
+        PASS_THROUGH
+    }
 
-    static final int LIMIT = 2000;
-    static final long NETWORK_WINDOW_MS = 60_000L;
+    static final int LIMIT = 10_000;
+    static final int MAX_ATTEMPTS = 5;
+    static final long IN_FLIGHT_MS = 120_000L;
 
     private final Set<String> viewOnce = new LinkedHashSet<>();
-    /** Released by a shown copy, not yet sent. Persisted: the mutation returns after a restart. */
     private final Set<String> released = new LinkedHashSet<>();
-    /** Sent once; never again. Persisted. */
-    private final Set<String> sent = new LinkedHashSet<>();
-    /** Thread id -> network releases left and their deadline. */
-    private final Map<String, long[]> network = new HashMap<>();
+    private final Set<String> confirmed = new LinkedHashSet<>();
+    /** Key → deadline of its in-flight request. */
+    private final Map<String, Long> inFlight = new HashMap<>();
+    private final Map<String, Integer> attempts = new HashMap<>();
 
     public static String key(String account, String thread, String item) {
         if (!valid(account) || !valid(thread) || !valid(item)) return null;
         return account + "|" + thread + "|" + item;
     }
 
+    static String threadOf(String key) {
+        if (key == null) return null;
+        int a = key.indexOf('|'), b = key.indexOf('|', a + 1);
+        return a < 0 || b < 0 ? null : key.substring(a + 1, b);
+    }
+
     private static boolean valid(String part) {
         return part != null && !part.isEmpty() && part.length() <= 128 && part.indexOf('|') < 0;
     }
 
-    public synchronized void restore(Collection<String> releasedKeys, Collection<String> sentKeys) {
+    public synchronized void restore(Collection<String> releasedKeys, Collection<String> confirmedKeys) {
         if (releasedKeys != null) for (String k : releasedKeys) add(released, k);
-        if (sentKeys != null) for (String k : sentKeys) add(sent, k);
-        released.removeAll(sent);
+        if (confirmedKeys != null) for (String k : confirmedKeys) add(confirmed, k);
+        released.removeAll(confirmed);
     }
 
     /** The module answered that its copy of this message is a view-once (or replayable) item. */
@@ -52,47 +70,57 @@ public final class SeenAfterKeepPolicy {
     }
 
     /**
-     * The bubble now shows the kept copy with a real thumbnail.
-     * @return true when this call released the item (the caller sends any held reporter call).
+     * The bubble now shows the module-confirmed copy in a committed frame.
+     * @return true when the item is (now or already) released and not yet confirmed.
      */
     public synchronized boolean onCopyShown(String key, boolean fromMe, boolean enabled) {
-        if (!enabled || fromMe || key == null || !viewOnce.contains(key) || sent.contains(key)) return false;
-        if (released.contains(key)) return true;
+        if (!enabled || fromMe || key == null || !viewOnce.contains(key) || confirmed.contains(key)) return false;
         add(released, key);
         return true;
     }
 
     /** Instagram's visual seen reporter is about to run for this item. */
-    public synchronized Decision onReporter(String key, boolean enabled) {
-        if (!enabled || key == null || !released.contains(key) || sent.contains(key)) return Decision.BLOCK;
+    public synchronized Decision onReporter(String key, boolean enabled, boolean whitelisted, long nowMs) {
+        if (whitelisted) return Decision.PASS_THROUGH;
+        if (!enabled || key == null || !released.contains(key) || confirmed.contains(key)) return Decision.HOLD;
+        Integer tried = attempts.get(key);
+        if (tried != null && tried >= MAX_ATTEMPTS) return Decision.HOLD;
+        attempts.put(key, tried == null ? 1 : tried + 1);
+        inFlight.put(key, nowMs + IN_FLIGHT_MS);
         return Decision.SEND;
     }
 
-    /** The reporter ran for a released item; its request may pass the network filter once. */
-    public synchronized void markSent(String key, String thread, long nowMs) {
-        if (key == null) return;
-        released.remove(key);
-        add(sent, key);
-        if (thread != null) {
-            long[] slot = network.get(thread);
-            if (slot == null || slot[1] < nowMs) slot = new long[] {0, 0};
-            slot[0]++;
-            slot[1] = nowMs + NETWORK_WINDOW_MS;
-            network.put(thread, slot);
-        }
-    }
-
-    /** True for a visual seen request of a thread with a pending release; consumes it. */
-    public synchronized boolean consumeNetwork(String path, long nowMs) {
-        String thread = seenThread(path);
-        if (thread == null) return false;
-        long[] slot = network.get(thread);
-        if (slot == null || slot[1] < nowMs || slot[0] <= 0) {
-            network.remove(thread);
+    /**
+     * Instagram's callback for an item this policy sent.
+     * @return true when a failed item may be tried again.
+     */
+    public synchronized boolean onDelivered(String key, boolean success, long nowMs) {
+        if (key == null) return false;
+        inFlight.remove(key);
+        if (success) {
+            released.remove(key);
+            add(confirmed, key);
+            attempts.remove(key);
             return false;
         }
-        if (--slot[0] <= 0) network.remove(thread);
-        return true;
+        Integer tried = attempts.get(key);
+        return released.contains(key) && (tried == null || tried < MAX_ATTEMPTS);
+    }
+
+    /** True for a visual seen request of a thread that has a released item in flight. */
+    public synchronized boolean networkAllows(String path, boolean enabled, long nowMs) {
+        if (!enabled) return false;
+        String thread = seenThread(path);
+        if (thread == null) return false;
+        for (Iterator<Map.Entry<String, Long>> it = inFlight.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<String, Long> e = it.next();
+            if (e.getValue() < nowMs) {
+                it.remove();
+                continue;
+            }
+            if (thread.equals(threadOf(e.getKey()))) return true;
+        }
+        return false;
     }
 
     /** Thread id of {@code /direct_v2/visual_threads/{id}/item_seen/}, else null. */
@@ -107,11 +135,13 @@ public final class SeenAfterKeepPolicy {
         return path.substring(start, end);
     }
 
-    public synchronized boolean wasSent(String key) { return sent.contains(key); }
+    public synchronized boolean wasConfirmed(String key) { return confirmed.contains(key); }
+
+    public synchronized boolean isReleased(String key) { return released.contains(key); }
 
     public synchronized List<String> releasedKeys() { return new ArrayList<>(released); }
 
-    public synchronized List<String> sentKeys() { return new ArrayList<>(sent); }
+    public synchronized List<String> confirmedKeys() { return new ArrayList<>(confirmed); }
 
     private static void add(Set<String> set, String key) {
         if (key == null) return;

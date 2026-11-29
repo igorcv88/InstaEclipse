@@ -2758,7 +2758,7 @@ public class FeaturesFragment extends Fragment {
 
     /** Switches that are on until the user turns them off. */
     private static boolean defaultOn(String prefKey) {
-        return "downloaderUseOriginal".equals(prefKey) || "viewOnceSeenAfterKeep".equals(prefKey);
+        return "downloaderUseOriginal".equals(prefKey);
     }
 
     // =========================================================

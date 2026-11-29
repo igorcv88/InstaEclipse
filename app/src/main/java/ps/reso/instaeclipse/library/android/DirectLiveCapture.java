@@ -18,6 +18,7 @@ import ps.reso.instaeclipse.library.core.DirectConsolidation;
 import ps.reso.instaeclipse.library.core.DirectLiveOfferQueue;
 import ps.reso.instaeclipse.library.core.DirectStoreRow;
 import ps.reso.instaeclipse.library.core.ImportRequest;
+import ps.reso.instaeclipse.library.core.NativePages;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
@@ -161,6 +162,7 @@ public final class DirectLiveCapture {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
                 discard("page_hook_" + mismatch.getClass().getSimpleName());
             }
+            DirectNativeHistory.install(hostContext, loader);
             try {
                 installRowBatchCapture(loader);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
@@ -262,33 +264,58 @@ public final class DirectLiveCapture {
         return capture(model, id, account, thread, type, observer);
     }
 
-    /** Observes Instagram's own thread response before any row must be built. */
+    /**
+     * Observes Instagram's own thread page responses before any row must be built.
+     *
+     * <p>454 evidence (classes3/5/18 bytecode): every thread page, first load and older pages, over
+     * GraphQL ({@code X.08IJ}, query IGDirectGetThreadAndPaginatedMessageListQuery with
+     * prev_cursor_item_id) or REST ({@code X.0AYL}, direct_v2/threads/%s/ with cursor and
+     * direction), is handed to the static sink {@code X.04rC.A06(07iS, 02Qh, 04rC, 02Qx, 0Ir8,
+     * String, String, String, List, Function0, boolean)}. The first device runs used GraphQL, so
+     * the old observer on the REST-only {@code X.0AYL.A0x} never ran (0 native_page events).</p>
+     */
     private static void installNativePageCapture(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> fetch = Class.forName("X.0AYL", false, loader);
+        Class<?> sink = Class.forName("X.04rC", false, loader);
+        Class<?> operation = Class.forName("X.02Qx", false, loader);
         Class<?> response = Class.forName("X.0Ir8", false, loader);
-        Method responseMethod = findNoArg(fetch, "A0x", response);
-        Method requestThread = findNoArg(fetch, "Dpk", String.class);
-        Field requestSession = field(fetch.getSuperclass(), "A04", SESSION);
+        Method pageSink = null;
+        for (Method m : sink.getDeclaredMethods()) {
+            Class<?>[] t = m.getParameterTypes();
+            if (m.getName().equals("A06") && Modifier.isStatic(m.getModifiers()) && t.length == 11
+                    && t[2] == sink && t[3] == operation && t[4] == response && t[5] == String.class
+                    && t[8] == List.class) {
+                if (pageSink != null) throw new NoSuchMethodException("X.04rC.A06 ambiguous");
+                pageSink = m;
+            }
+        }
+        if (pageSink == null) throw new NoSuchMethodException("X.04rC.A06(.., 0Ir8, ..)");
+        Method operationThread = findNoArg(operation, "Dpk", String.class);
+        Field sinkSession = field(sink, "A08", SESSION);
         Field responseError = field(response, "A04", "com.instagram.realtimeclient.DirectApiError");
         Field responsePage = field(response, "A02", "X.0R7T");
         Field pageItems = field(responsePage.getType(), "A00", List.class.getName());
         Field moreBefore = field(responsePage.getType(), "A08", "boolean");
         Field oldestCursor = field(responsePage.getType(), "A05", String.class.getName());
-        XposedBridge.hookMethod(responseMethod, new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
+        XposedBridge.hookMethod(pageSink, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
                 JitGuard.tick(param.method);
                 // Installed is not exercised: every call and every early exit is traced.
-                DirectTrace.summary("page_hook", "observer=native_page stage=reached");
-                if (param.hasThrowable()) { DirectTrace.summary("page_hook", "observer=native_page result=threw"); return; }
+                String op = param.args[3] == null ? "null" : param.args[3].getClass().getName();
+                String reason = param.args[1] instanceof Enum<?> e ? e.name() : "?";
+                DirectTrace.summary("page_hook", "observer=native_page stage=reached op=" + op + " reason=" + reason);
                 if (!captureEnabled()) return;
+                if (DirectNativeHistory.answering()) {
+                    DirectTrace.summary("page_hook", "observer=native_page result=local_page_not_reoffered");
+                    return;
+                }
                 try {
-                    Object result = param.getResult();
+                    Object result = param.args[4];
                     if (result == null || responseError.get(result) != null) {
                         DirectTrace.summary("page_hook", "observer=native_page result=" + (result == null ? "no_result" : "api_error"));
                         return;
                     }
-                    String thread = (String) requestThread.invoke(param.thisObject);
-                    Object session = requestSession.get(param.thisObject);
+                    String thread = param.args[3] == null ? null : (String) operationThread.invoke(param.args[3]);
+                    Object session = param.args[2] == null ? null : sinkSession.get(param.args[2]);
                     String account = session == null ? null : (String) sessionUser.get(session);
                     Object page = responsePage.get(result);
                     if (page == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) {
@@ -300,17 +327,20 @@ public final class DirectLiveCapture {
                         DirectTrace.summary("page_hook", "observer=native_page result=no_items");
                         return;
                     }
-
                     String cursor = (String) oldestCursor.get(page);
                     boolean hasCursor = cursor != null && !cursor.isEmpty();
-                    enqueuePage(items, account, thread, "native_page",
-                            " has_older=" + moreBefore.getBoolean(page) + " has_cursor=" + hasCursor);
+                    boolean older = moreBefore.getBoolean(page);
+                    // Copy now: Instagram may merge the list into its store after this call.
+                    List<?> snapshot = new ArrayList<>(items);
+                    NativePages.record(account, thread, snapshot.size(), older);
+                    enqueuePage(snapshot, account, thread, "native_page",
+                            " reason=" + reason + " has_older=" + older + " has_cursor=" + hasCursor);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     discard("page_observer_" + failure.getClass().getSimpleName());
                 }
             }
         });
-        ModuleLog.line("(IE|MediaLibrary) 454 native thread page observer installed");
+        ModuleLog.line("(IE|MediaLibrary) 454 native thread page sink observer installed (X.04rC.A06)");
     }
 
     /**
@@ -405,7 +435,9 @@ public final class DirectLiveCapture {
             DirectTrace.summary("page_summary", "observer=" + source + " result=dropped_too_large items=" + items.size());
             return;
         }
-        if (pendingPages.incrementAndGet() > 8) {
+        // A native page is not repeated (Instagram merges it and moves on): never dropped for room.
+        boolean nativePage = "native_page".equals(source);
+        if (pendingPages.incrementAndGet() > (nativePage ? 64 : 8)) {
             pendingPages.decrementAndGet();
             // Row batches are whole snapshots rebuilt on every change: the next one carries the
             // same messages. A native page is not repeated: say so, it is a real coverage gap.

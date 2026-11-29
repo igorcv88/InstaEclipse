@@ -99,6 +99,8 @@ public class FeatureFlags {
     public static volatile boolean viewOnceSeenAfterKeep = false;
     /** Off by default: keep every Direct message in the module's offline mirror. */
     public static volatile boolean directMessageMirror;
+    /** Experimental: an older page Instagram cannot fetch (offline) is answered from the mirror. */
+    public static volatile boolean directMirrorNativeHistory;
     public static volatile boolean chatExport = false; // header button: export the open chat to HTML (#225)
     public static volatile boolean voiceMessagesList = false; // "Voice messages" on the chat details page (#307)
     public static volatile boolean jumpToFirstMessage = false; // header button: scroll a DM to its first message (#244)

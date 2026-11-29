@@ -101,4 +101,5 @@
     <string name="mirror_not_local">Não guardado neste aparelho</string>
     <string name="mirror_unsent">desfeita</string>
     <string name="mirror_edited">editada</string>
+    <string name="mirror_native_toggle">Experimental: mostrar mensagens antigas salvas na conversa quando o Instagram não consegue carregá-las (offline)</string>
 </resources>

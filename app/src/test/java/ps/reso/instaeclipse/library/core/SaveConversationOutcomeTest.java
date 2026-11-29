@@ -56,4 +56,14 @@ public class SaveConversationOutcomeTest {
         assertEquals(SaveConversationOutcome.Result.SAVED_WITH_GAPS,
                 SaveConversationOutcome.of(SaveConversationOutcome.Scroll.TOP_REACHED, q.stats("1", "9")).result);
     }
+
+    @Test public void serverSaidStartCompletesAStalledScrollButNotAUserStop() {
+        MirrorOfferQueue q = queueWith(0, 3);
+        assertEquals(SaveConversationOutcome.Result.SAVED, SaveConversationOutcome.of(
+                SaveConversationOutcome.Scroll.STALLED, q.stats("1", "9"), true).result);
+        assertEquals(SaveConversationOutcome.Result.INTERRUPTED, SaveConversationOutcome.of(
+                SaveConversationOutcome.Scroll.STOPPED_BY_USER, q.stats("1", "9"), true).result);
+        assertEquals(SaveConversationOutcome.Result.INTERRUPTED, SaveConversationOutcome.of(
+                SaveConversationOutcome.Scroll.STALLED, q.stats("1", "9"), false).result);
+    }
 }

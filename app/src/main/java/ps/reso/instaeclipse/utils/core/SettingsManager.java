@@ -423,6 +423,7 @@ public class SettingsManager {
         FeatureFlags.directMediaConsolidation = prefs.getBoolean("directMediaConsolidation", false);
         FeatureFlags.viewOnceSeenAfterKeep = prefs.getBoolean("viewOnceSeenAfterKeep", false);
         FeatureFlags.directMessageMirror = prefs.getBoolean("directMessageMirror", false);
+        FeatureFlags.directMirrorNativeHistory = prefs.getBoolean("directMirrorNativeHistory", false);
         FeatureFlags.chatExport = prefs.getBoolean("chatExport", false);
         FeatureFlags.voiceMessagesList = prefs.getBoolean("voiceMessagesList", false);
         FeatureFlags.hideTabHome = prefs.getBoolean("hideTabHome", false);

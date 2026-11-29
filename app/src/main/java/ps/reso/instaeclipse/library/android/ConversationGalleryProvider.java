@@ -81,6 +81,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
         if (INDEX_METHOD.equals(method)) return index(context, caller, extras);
         if (MirrorContract.METHOD.equals(method)) return mirror(context, extras);
         if (MirrorContract.UNSENT_METHOD.equals(method)) return mirrorUnsent(context, extras);
+        if (MirrorContract.PAGE_METHOD.equals(method)) return mirrorPage(context, extras);
         if ("mirror_open".equals(method)) return mirrorToken(context, caller, extras);
         boolean preview = INLINE_METHOD.equals(method);
         if ((!preview && !"gallery".equals(method)) || extras == null || !enabled(context)) return null;
@@ -150,6 +151,37 @@ public final class ConversationGalleryProvider extends ContentProvider {
     }
 
     /** One page of one thread for the offline mirror. Idempotent per item id; never deletes. */
+    /** Binder transactions are capped at 1 MB per process: a local page stays well below. */
+    private static final int PAGE_CHARS = 200_000;
+
+    private static Bundle mirrorPage(Context context, Bundle extras) {
+        Bundle reply = new Bundle();
+        if (extras == null || !MessageMirrorRuntime.enabled(context)) return reply;
+        String account = extras.getString(ACCOUNT), thread = extras.getString(THREAD);
+        String before = extras.getString(MirrorContract.ITEM);
+        int limit = Math.max(1, Math.min(extras.getInt(MirrorContract.LIMIT, 20), 50));
+        try {
+            ps.reso.instaeclipse.library.core.MessageMirror.LocalPage page =
+                    MessageMirrorRuntime.get(context).pageBefore(account, thread, before, limit);
+            java.util.ArrayList<String> items = new java.util.ArrayList<>();
+            int chars = 0;
+            boolean cut = false;
+            for (ps.reso.instaeclipse.library.core.MessageMirror.Row r : page.rows) {
+                if (chars + r.json.length() > PAGE_CHARS && !items.isEmpty()) { cut = true; break; }
+                items.add(r.json);
+                chars += r.json.length();
+            }
+            reply.putStringArrayList(MirrorContract.ITEMS, items);
+            reply.putBoolean(MirrorContract.BOUNDARY_KNOWN, page.boundaryKnown);
+            reply.putBoolean(MirrorContract.MORE, page.more || cut);
+            DirectTrace.summary("mirror_page", "stage=answered boundary_known=" + page.boundaryKnown
+                    + " items=" + items.size() + " more=" + (page.more || cut));
+        } catch (IOException | RuntimeException failure) {
+            DirectTrace.summary("mirror_page", "result=" + failure.getClass().getSimpleName());
+        }
+        return reply;
+    }
+
     private static Bundle mirrorUnsent(Context context, Bundle extras) {
         Bundle reply = new Bundle();
         if (extras == null || !MessageMirrorRuntime.enabled(context)) return reply;

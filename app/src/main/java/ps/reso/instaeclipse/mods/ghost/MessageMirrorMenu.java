@@ -17,6 +17,7 @@ import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.library.android.ConversationGalleryProvider;
 import ps.reso.instaeclipse.library.android.DirectMirrorCapture;
 import ps.reso.instaeclipse.library.core.MirrorOfferQueue;
+import ps.reso.instaeclipse.library.core.NativePages;
 import ps.reso.instaeclipse.library.core.SaveConversationOutcome;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.library.android.MirrorContract;
@@ -109,15 +110,17 @@ final class MessageMirrorMenu {
         if (scroll == SaveConversationOutcome.Scroll.STOPPED_BY_USER) return;
         DirectMirrorCapture.flushSoon();
         MirrorOfferQueue.Stats now = DirectMirrorCapture.stats(conversation.accountId, conversation.threadId).since(before);
+        NativePages.Coverage pages = NativePages.coverage(conversation.accountId, conversation.threadId);
         boolean waiting = now.pending > 0 && SystemClock.uptimeMillis() - started < SETTLE_MS
-                && scroll == SaveConversationOutcome.Scroll.TOP_REACHED;
+                && (scroll == SaveConversationOutcome.Scroll.TOP_REACHED || pages.reachedStart);
         if (waiting && !a.isDestroyed()) {
             new Handler(Looper.getMainLooper()).postDelayed(
                     () -> settle(a, conversation, before, scroll, started), 500);
             return;
         }
-        SaveConversationOutcome outcome = SaveConversationOutcome.of(scroll, now);
-        ModuleLog.line("(IE|Mirror) save_whole scroll=" + scroll + " result=" + outcome.result
+        SaveConversationOutcome outcome = SaveConversationOutcome.of(scroll, now, pages.reachedStart);
+        ModuleLog.line("(IE|Mirror) save_whole scroll=" + scroll + " native_pages=" + pages.pages
+                + " server_start=" + pages.reachedStart + " result=" + outcome.result
                 + " stored=" + outcome.stored + " pending=" + outcome.pending + " rejected=" + outcome.rejected
                 + " overflow=" + outcome.overflow);
         if (a.isDestroyed()) return;

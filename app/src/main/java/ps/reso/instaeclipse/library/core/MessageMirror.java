@@ -238,6 +238,50 @@ public final class MessageMirror {
         return rows;
     }
 
+    /** A page answered from the mirror in place of a page Instagram could not fetch. */
+    public static final class LocalPage {
+        /** Newest first; never a message the other side unsent (it would come back as live). */
+        public final List<Row> rows;
+        /** False: the boundary message is not stored here, so nothing can be said about what is older. */
+        public final boolean boundaryKnown;
+        /** More stored messages exist beyond this page. */
+        public final boolean more;
+        LocalPage(List<Row> rows, boolean boundaryKnown, boolean more) {
+            this.rows = rows; this.boundaryKnown = boundaryKnown; this.more = more;
+        }
+    }
+
+    /**
+     * The stored messages just older than {@code beforeItemId} (the oldest message Instagram holds),
+     * for answering Instagram's own "older page" request from local storage. The boundary must be a
+     * stored message of this exact account and thread: paging never starts from a guess.
+     */
+    public LocalPage pageBefore(String accountKey, String threadKey, String beforeItemId, int limit) {
+        if (!ImportRequest.validKey(accountKey) || !ImportRequest.validKey(threadKey)
+                || !ImportRequest.validKey(beforeItemId)) return new LocalPage(new ArrayList<>(), false, false);
+        List<Map<String, Object>> at = sql.query("SELECT timestamp_us FROM messages WHERE account_key=?"
+                + " AND thread_key=? AND item_id=?", accountKey, threadKey, beforeItemId);
+        Object ts = at.isEmpty() ? null : at.get(0).get("timestamp_us");
+        if (!(ts instanceof Number) || ((Number) ts).longValue() <= 0) return new LocalPage(new ArrayList<>(), false, false);
+        int wanted = Math.max(1, Math.min(limit, 200));
+        Cursor cursor = new Cursor(((Number) ts).longValue(), beforeItemId);
+        List<Row> rows = new ArrayList<>();
+        // Unsent rows are skipped, not counted: read until one eligible row beyond the page is
+        // known (more = true) or the start of the conversation is reached.
+        while (rows.size() <= wanted) {
+            List<Row> batch = olderPage(accountKey, threadKey, cursor, wanted + 1);
+            for (Row r : batch) {
+                if (r.unsentAt <= 0 && r.json != null && r.timestampMicros > 0) rows.add(r);
+                if (rows.size() > wanted) break;
+            }
+            if (batch.size() < wanted + 1) break;
+            cursor = Cursor.of(batch.get(batch.size() - 1));
+        }
+        boolean more = rows.size() > wanted;
+        if (more) rows = new ArrayList<>(rows.subList(0, wanted));
+        return new LocalPage(rows, true, more);
+    }
+
     /** The query plan of {@link #olderPage}, for the index test. */
     String explainOlderPage() {
         StringBuilder plan = new StringBuilder();

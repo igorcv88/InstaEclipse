@@ -43,8 +43,19 @@ public final class SaveConversationOutcome {
     }
 
     public static SaveConversationOutcome of(Scroll scroll, MirrorOfferQueue.Stats stats) {
+        return of(scroll, stats, false);
+    }
+
+    /**
+     * {@code serverSaidStart}: a native page of this conversation reported nothing older. That is
+     * the server's own word, stronger than a list that stopped moving, so a stalled or timed-out
+     * scroll still counts as having reached the start. A user stop never does.
+     */
+    public static SaveConversationOutcome of(Scroll scroll, MirrorOfferQueue.Stats stats, boolean serverSaidStart) {
+        boolean start = scroll == Scroll.TOP_REACHED
+                || (serverSaidStart && (scroll == Scroll.STALLED || scroll == Scroll.TIMEOUT));
         Result result;
-        if (scroll != Scroll.TOP_REACHED) result = Result.INTERRUPTED;
+        if (!start) result = Result.INTERRUPTED;
         else if (stats.pending > 0) result = Result.PENDING;
         else if (stats.overflow > 0 || stats.rejected > 0) result = Result.SAVED_WITH_GAPS;
         else result = Result.SAVED;

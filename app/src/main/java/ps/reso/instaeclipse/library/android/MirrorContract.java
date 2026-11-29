@@ -24,5 +24,14 @@ public final class MirrorContract {
     public static final String ITEM = "mirror_item";
     public static final String MARKED = "mirror_marked";
 
+    /**
+     * Stored messages older than {@link #ITEM} in (ACCOUNT, THREAD), newest first, as {@link #ITEMS};
+     * {@link #BOUNDARY_KNOWN} false when that message is not stored, {@link #MORE} when older remain.
+     */
+    public static final String PAGE_METHOD = "mirror_page";
+    public static final String LIMIT = "mirror_limit";
+    public static final String BOUNDARY_KNOWN = "mirror_boundary_known";
+    public static final String MORE = "mirror_more";
+
     private MirrorContract() {}
 }

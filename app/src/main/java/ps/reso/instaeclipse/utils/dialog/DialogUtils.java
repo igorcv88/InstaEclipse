@@ -2934,6 +2934,7 @@ public class DialogUtils {
                 flagSwitch(context, R.drawable.ic_eye, A_MEDIA, R.string.media_library_seen_after_keep_toggle,
                         "viewOnceSeenAfterKeep"),
                 flagSwitch(context, R.drawable.ic_folder, A_MEDIA, R.string.mirror_toggle, "directMessageMirror"),
+                flagSwitch(context, R.drawable.ic_folder, A_MEDIA, R.string.mirror_native_toggle, "directMirrorNativeHistory"),
                 flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_voice, "enableVoiceDownload"),
                 flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_stickers, "enableStickerDownload"),
                 flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_dm_media, "enableDmMediaDownload"),

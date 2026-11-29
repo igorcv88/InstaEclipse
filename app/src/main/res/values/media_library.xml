@@ -101,4 +101,5 @@
     <string name="mirror_not_local">Not stored on this device</string>
     <string name="mirror_unsent">unsent</string>
     <string name="mirror_edited">edited</string>
+    <string name="mirror_native_toggle">Experimental: show saved older messages in the conversation when Instagram cannot load them (offline)</string>
 </resources>

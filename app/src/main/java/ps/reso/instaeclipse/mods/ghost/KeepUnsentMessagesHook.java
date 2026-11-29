@@ -286,6 +286,8 @@ public class KeepUnsentMessagesHook {
                 if (selected != null) {
                     String thread = CurrentConversation.threadIdOfKey(param.args[0]);
                     logMessage(selected.message, thread, selected.identity(), selected.accountId + ":" + thread + ":" + selected.identity());
+                    ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
+                            selected.accountId, thread, selected.identity());
                     if (FeatureFlags.keepUnsentInChat && retentionReady
                             && retained.protect(selected.threadEntry, param.thisObject, selected.accountId,
                             thread, selected.identity(), selected.senderId, selected.message)) {

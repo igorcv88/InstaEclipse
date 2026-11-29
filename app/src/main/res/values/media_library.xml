@@ -92,4 +92,13 @@
     <string name="media_library_coverage_pause">Pause</string>
     <string name="media_library_coverage_action">Direct coverage</string>
     <string name="media_library_consolidate_truncated">The scan reached its read limit. Part of the cache was not read; a new scan starts over and stops at the same limit.</string>
+    <string name="mirror_save_saved">Reached the first message. %1$d messages of this run are stored offline.</string>
+    <string name="mirror_save_gaps">Reached the first message. %1$d stored; %2$d could not be kept (see the log).</string>
+    <string name="mirror_save_pending">Reached the first message. %1$d stored, %2$d still waiting for the library. They are kept and retried.</string>
+    <string name="mirror_save_interrupted">Stopped before the first message (slow or failed page). %1$d messages stored so far; run it again to continue.</string>
+    <string name="mirror_delete">Delete this saved conversation</string>
+    <string name="mirror_deleted">Saved conversation deleted.</string>
+    <string name="mirror_not_local">Not stored on this device</string>
+    <string name="mirror_unsent">unsent</string>
+    <string name="mirror_edited">edited</string>
 </resources>

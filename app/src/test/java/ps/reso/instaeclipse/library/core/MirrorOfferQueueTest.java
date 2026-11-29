@@ -13,23 +13,34 @@ public class MirrorOfferQueueTest {
         return "{\"item_id\":\"" + id + "\",\"text\":\"" + text + "\"}";
     }
 
+    private static MirrorOfferQueue.Ack stored(List<MirrorOfferQueue.Entry> batch) {
+        byte[] status = new byte[batch.size()];
+        java.util.Arrays.fill(status, MirrorOfferQueue.Ack.STORED);
+        return MirrorOfferQueue.Ack.of(status);
+    }
+
     @Test public void acceptedJsonIsNeverOfferedAgainButEditsAre() {
         MirrorOfferQueue q = new MirrorOfferQueue();
         assertEquals(MirrorOfferQueue.Add.QUEUED, q.add("1", "9", "10", json("10", "a")));
         assertEquals(MirrorOfferQueue.Add.UNCHANGED, q.add("1", "9", "10", json("10", "a")));
         List<List<MirrorOfferQueue.Entry>> batches = q.batches();
-        q.finish(batches.get(0), true);
+        q.finish(batches.get(0), stored(batches.get(0)));
         assertFalse(q.hasPending());
         assertEquals(MirrorOfferQueue.Add.UNCHANGED, q.add("1", "9", "10", json("10", "a")));
         assertEquals(MirrorOfferQueue.Add.QUEUED, q.add("1", "9", "10", json("10", "b")));
     }
 
-    @Test public void refusedIsRetriedThenDropped() {
+    @Test public void unansweredIsRetriedWithGrowingDelay() {
         MirrorOfferQueue q = new MirrorOfferQueue();
         q.add("1", "9", "10", json("10", "a"));
-        int dropped = 0;
-        for (int i = 0; i < MirrorOfferQueue.MAX_ATTEMPTS; i++) dropped += q.finish(q.batches().get(0), false);
-        assertEquals(1, dropped);
+        assertEquals(0, q.retryDelayMs());
+        q.finish(q.batches().get(0), MirrorOfferQueue.Ack.UNANSWERED);
+        long first = q.retryDelayMs();
+        q.finish(q.batches().get(0), MirrorOfferQueue.Ack.UNANSWERED);
+        assertTrue(q.retryDelayMs() > first);
+        assertTrue(q.hasPending());
+        q.finish(q.batches().get(0), stored(q.batches().get(0)));
+        assertEquals(0, q.retryDelayMs());
         assertFalse(q.hasPending());
     }
 
@@ -38,7 +49,7 @@ public class MirrorOfferQueueTest {
         q.add("1", "9", "10", json("10", "a"));
         List<MirrorOfferQueue.Entry> inFlight = q.batches().get(0);
         q.add("1", "9", "10", json("10", "b"));
-        q.finish(inFlight, true);
+        q.finish(inFlight, stored(inFlight));
         assertTrue(q.hasPending());
         assertEquals(json("10", "b"), q.batches().get(0).get(0).json);
     }

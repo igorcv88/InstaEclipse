@@ -92,4 +92,13 @@
     <string name="media_library_coverage_pause">Pausar</string>
     <string name="media_library_coverage_action">Cobertura do Direct</string>
     <string name="media_library_consolidate_truncated">A leitura chegou ao limite. Parte do cache não foi lida; uma nova leitura recomeça do início e para no mesmo limite.</string>
+    <string name="mirror_save_saved">Primeira mensagem alcançada. %1$d mensagens desta rodada estão guardadas offline.</string>
+    <string name="mirror_save_gaps">Primeira mensagem alcançada. %1$d guardadas; %2$d não puderam ser guardadas (veja o log).</string>
+    <string name="mirror_save_pending">Primeira mensagem alcançada. %1$d guardadas, %2$d ainda aguardando a biblioteca. Elas ficam guardadas e serão reenviadas.</string>
+    <string name="mirror_save_interrupted">Parou antes da primeira mensagem (página lenta ou com falha). %1$d mensagens guardadas até agora; rode de novo para continuar.</string>
+    <string name="mirror_delete">Apagar esta conversa salva</string>
+    <string name="mirror_deleted">Conversa salva apagada.</string>
+    <string name="mirror_not_local">Não guardado neste aparelho</string>
+    <string name="mirror_unsent">desfeita</string>
+    <string name="mirror_edited">editada</string>
 </resources>

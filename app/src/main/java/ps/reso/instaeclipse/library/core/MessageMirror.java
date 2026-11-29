@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.DataFormatException;
@@ -14,11 +13,23 @@ import java.util.zip.Inflater;
 
 /**
  * Local, permanent copy of every Direct message the device received, per (account, thread, item).
- * Lives in the module's process. Updates are upserts: an edit or a new reaction replaces the JSON;
- * a message Instagram later removes (unsend, expiry, pruning) stays. Nothing here deletes rows.
+ * Lives in the module's process.
+ *
+ * <ul>
+ *   <li>Current version: the newest complete representation Instagram gave. A thinner copy (no
+ *       sender or no timestamp where the stored one has them) never replaces a complete one.</li>
+ *   <li>Revisions: every distinct JSON ever seen for an item is kept (bounded per item), so an
+ *       edit, a removed reaction or a stale page never erases what was known.</li>
+ *   <li>A message Instagram later removes (unsend, expiry, pruning) stays; {@code unsent_at} records
+ *       an unsend the device observed. Rows leave only when the user deletes a conversation.</li>
+ * </ul>
+ * Pages are read newest-first by keyset on {@code (timestamp_us, item_id)}: a conversation of any
+ * size is walked through the index without loading it whole.
  */
 public final class MessageMirror {
-    static final int VERSION = 1;
+    static final int VERSION = 2;
+    /** Distinct versions kept per message. */
+    static final int MAX_REVISIONS = 64;
     /** Rows one offer may carry; the host splits larger pages. */
     public static final int MAX_BATCH = 200;
 
@@ -36,76 +47,204 @@ public final class MessageMirror {
 
     private void migrate() {
         sql.inTransaction(() -> {
-            if (sql.userVersion() >= VERSION) return null;
-            sql.exec("CREATE TABLE IF NOT EXISTS messages("
+            int version = sql.userVersion();
+            if (version >= VERSION) return null;
+            if (version < 1) {
+                sql.exec("CREATE TABLE IF NOT EXISTS messages("
+                        + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, item_id TEXT NOT NULL,"
+                        + "client_context TEXT, sender_id TEXT, item_type TEXT NOT NULL,"
+                        + "timestamp_us INTEGER NOT NULL, text TEXT, json BLOB NOT NULL, json_sha TEXT NOT NULL,"
+                        + "first_seen INTEGER NOT NULL, updated_at INTEGER NOT NULL, edited_at INTEGER,"
+                        + "PRIMARY KEY(account_key, thread_key, item_id))");
+                sql.exec("CREATE TABLE IF NOT EXISTS threads("
+                        + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, title TEXT, participants_json TEXT,"
+                        + "updated_at INTEGER NOT NULL, PRIMARY KEY(account_key, thread_key))");
+            }
+            // v2: unsend marker, every distinct version, a total order for keyset paging.
+            sql.exec("ALTER TABLE messages ADD COLUMN unsent_at INTEGER");
+            sql.exec("CREATE TABLE IF NOT EXISTS revisions("
                     + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, item_id TEXT NOT NULL,"
-                    + "client_context TEXT, sender_id TEXT, item_type TEXT NOT NULL,"
-                    + "timestamp_us INTEGER NOT NULL, text TEXT, json BLOB NOT NULL, json_sha TEXT NOT NULL,"
-                    + "first_seen INTEGER NOT NULL, updated_at INTEGER NOT NULL, edited_at INTEGER,"
-                    + "PRIMARY KEY(account_key, thread_key, item_id))");
-            sql.exec("CREATE INDEX IF NOT EXISTS messages_order ON messages(account_key, thread_key, timestamp_us)");
-            sql.exec("CREATE TABLE IF NOT EXISTS threads("
-                    + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, title TEXT, participants_json TEXT,"
-                    + "updated_at INTEGER NOT NULL, PRIMARY KEY(account_key, thread_key))");
+                    + "json_sha TEXT NOT NULL, json BLOB NOT NULL, first_seen INTEGER NOT NULL,"
+                    + "PRIMARY KEY(account_key, thread_key, item_id, json_sha))");
+            sql.exec("INSERT OR IGNORE INTO revisions(account_key, thread_key, item_id, json_sha, json, first_seen)"
+                    + " SELECT account_key, thread_key, item_id, json_sha, json, updated_at FROM messages");
+            sql.exec("DROP INDEX IF EXISTS messages_order");
+            sql.exec("CREATE INDEX messages_order ON messages(account_key, thread_key, timestamp_us, item_id)");
             sql.setUserVersion(VERSION);
             return null;
         });
     }
 
-    /** Result of one offer. */
+    /** Result of one offer: totals and, item by item, {@link MirrorOfferQueue.Ack} status. */
     public static final class Upsert {
-        public final int inserted, updated, unchanged, refused;
-        Upsert(int inserted, int updated, int unchanged, int refused) {
-            this.inserted = inserted; this.updated = updated; this.unchanged = unchanged; this.refused = refused;
+        public final int inserted, updated, unchanged, partial, refused;
+        public final byte[] status;
+        Upsert(int inserted, int updated, int unchanged, int partial, int refused, byte[] status) {
+            this.inserted = inserted; this.updated = updated; this.unchanged = unchanged;
+            this.partial = partial; this.refused = refused; this.status = status;
         }
     }
 
-    /** Stores one page of one thread. Messages of another thread or account are refused. */
-    public Upsert upsert(String accountKey, String threadKey, Collection<MirrorMessage> messages) {
+    /**
+     * Stores one page of one thread. A null entry (unparseable JSON) or a message of another thread
+     * or account is rejected; every other entry is stored (inserted, updated, unchanged, or kept as a
+     * revision of a more complete current version).
+     */
+    public Upsert upsert(String accountKey, String threadKey, List<MirrorMessage> messages) {
         if (!ImportRequest.validKey(accountKey) || !ImportRequest.validKey(threadKey)) {
             throw new IllegalArgumentException("scope");
         }
         if (messages.size() > MAX_BATCH) throw new IllegalArgumentException("batch");
         return sql.inTransaction(() -> {
-            int inserted = 0, updated = 0, unchanged = 0, refused = 0;
+            int inserted = 0, updated = 0, unchanged = 0, partial = 0, refused = 0;
+            byte[] status = new byte[messages.size()];
             long now = clock.nowMillis();
-            for (MirrorMessage m : messages) {
+            for (int i = 0; i < messages.size(); i++) {
+                MirrorMessage m = messages.get(i);
                 if (m == null || !accountKey.equals(m.accountKey) || !threadKey.equals(m.threadKey)) {
                     refused++;
+                    status[i] = MirrorOfferQueue.Ack.REJECTED;
                     continue;
                 }
+                status[i] = MirrorOfferQueue.Ack.STORED;
                 String sha = sha256(m.json);
-                List<Map<String, Object>> existing = sql.query("SELECT json_sha, text FROM messages "
-                        + "WHERE account_key=? AND thread_key=? AND item_id=?", accountKey, threadKey, m.itemId);
+                List<Map<String, Object>> existing = sql.query("SELECT json_sha, text, sender_id, timestamp_us,"
+                        + " item_type FROM messages WHERE account_key=? AND thread_key=? AND item_id=?",
+                        accountKey, threadKey, m.itemId);
                 if (existing.isEmpty()) {
+                    byte[] packed = deflate(m.json);
                     sql.insert("INSERT INTO messages(account_key, thread_key, item_id, client_context, sender_id,"
                                     + " item_type, timestamp_us, text, json, json_sha, first_seen, updated_at)"
                                     + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                             accountKey, threadKey, m.itemId, m.clientContext, m.senderId, m.itemType,
-                            m.timestampMicros, m.text, deflate(m.json), sha, now, now);
+                            m.timestampMicros, m.text, packed, sha, now, now);
+                    revision(accountKey, threadKey, m.itemId, sha, packed, now);
                     inserted++;
                     continue;
                 }
-                if (sha.equals(Sql.Rows.getString(existing.get(0), "json_sha"))) {
+                Map<String, Object> old = existing.get(0);
+                if (sha.equals(Sql.Rows.getString(old, "json_sha"))) {
                     unchanged++;
                     continue;
                 }
-                String oldText = Sql.Rows.getString(existing.get(0), "text");
+                byte[] packed = deflate(m.json);
+                revision(accountKey, threadKey, m.itemId, sha, packed, now);
+                if (thinner(m, old)) {
+                    partial++;
+                    continue;
+                }
+                String oldText = Sql.Rows.getString(old, "text");
                 boolean edited = oldText != null && m.text != null && !oldText.equals(m.text);
-                // A later copy may lack the timestamp or sender of the first: keep what is known.
                 sql.update("UPDATE messages SET client_context=COALESCE(?, client_context),"
                                 + " sender_id=COALESCE(?, sender_id), item_type=?,"
                                 + " timestamp_us=CASE WHEN ?>0 THEN ? ELSE timestamp_us END,"
-                                + " text=COALESCE(?, text), json=?, json_sha=?, updated_at=?,"
+                                + " text=?, json=?, json_sha=?, updated_at=?,"
                                 + " edited_at=CASE WHEN ? THEN ? ELSE edited_at END"
                                 + " WHERE account_key=? AND thread_key=? AND item_id=?",
                         m.clientContext, m.senderId, m.itemType, m.timestampMicros, m.timestampMicros,
-                        m.text, deflate(m.json), sha, now, edited ? 1 : 0, now,
+                        m.text, packed, sha, now, edited ? 1 : 0, now,
                         accountKey, threadKey, m.itemId);
                 updated++;
             }
-            return new Upsert(inserted, updated, unchanged, refused);
+            return new Upsert(inserted, updated, unchanged, partial, refused, status);
         });
+    }
+
+    /** A copy that lacks what the stored version has (sender, time, a known type) is not newer. */
+    private static boolean thinner(MirrorMessage m, Map<String, Object> old) {
+        if (m.senderId == null && Sql.Rows.getString(old, "sender_id") != null) return true;
+        if (m.timestampMicros <= 0 && Sql.Rows.getLong(old, "timestamp_us") > 0) return true;
+        return "unknown".equals(m.itemType) && !"unknown".equals(Sql.Rows.getString(old, "item_type"));
+    }
+
+    private void revision(String account, String thread, String item, String sha, byte[] packed, long now) {
+        sql.exec("INSERT OR IGNORE INTO revisions(account_key, thread_key, item_id, json_sha, json, first_seen)"
+                + " VALUES(?,?,?,?,?,?)", account, thread, item, sha, packed, now);
+        sql.exec("DELETE FROM revisions WHERE account_key=? AND thread_key=? AND item_id=? AND json_sha NOT IN"
+                + " (SELECT json_sha FROM revisions WHERE account_key=? AND thread_key=? AND item_id=?"
+                + " ORDER BY first_seen DESC LIMIT " + MAX_REVISIONS + ")",
+                account, thread, item, account, thread, item);
+    }
+
+    /** Every distinct JSON kept for one message, oldest first. */
+    public List<String> revisions(String accountKey, String threadKey, String itemId) {
+        List<String> out = new ArrayList<>();
+        for (Map<String, Object> r : sql.query("SELECT json FROM revisions WHERE account_key=? AND thread_key=?"
+                + " AND item_id=? ORDER BY first_seen ASC, json_sha ASC", accountKey, threadKey, itemId)) {
+            out.add(inflate((byte[]) r.get("json")));
+        }
+        return out;
+    }
+
+    /** Records that the device saw this message being unsent; the content stays. */
+    public boolean markUnsent(String accountKey, String threadKey, String itemId) {
+        if (!ImportRequest.validKey(accountKey) || !ImportRequest.validKey(threadKey)
+                || !ImportRequest.validKey(itemId)) return false;
+        return sql.update("UPDATE messages SET unsent_at=COALESCE(unsent_at, ?) WHERE account_key=?"
+                + " AND thread_key=? AND item_id=?", clock.nowMillis(), accountKey, threadKey, itemId) > 0;
+    }
+
+    /** Deletes one conversation (messages, revisions, title). Returns the messages removed. */
+    public int deleteThread(String accountKey, String threadKey) {
+        return sql.inTransaction(() -> {
+            int removed = sql.update("DELETE FROM messages WHERE account_key=? AND thread_key=?", accountKey, threadKey);
+            sql.update("DELETE FROM revisions WHERE account_key=? AND thread_key=?", accountKey, threadKey);
+            sql.update("DELETE FROM threads WHERE account_key=? AND thread_key=?", accountKey, threadKey);
+            return removed;
+        });
+    }
+
+    public long count(String accountKey, String threadKey) {
+        List<Map<String, Object>> r = sql.query("SELECT COUNT(*) AS n FROM messages WHERE account_key=? AND thread_key=?",
+                accountKey, threadKey);
+        return r.isEmpty() ? 0 : Sql.Rows.getLong(r.get(0), "n");
+    }
+
+    /** What is actually stored for one conversation. */
+    public Map<String, Long> coverage(String accountKey, String threadKey) {
+        Map<String, Object> r = sql.query("SELECT COUNT(*) AS n, MIN(timestamp_us) AS oldest, MAX(timestamp_us) AS newest,"
+                + " SUM(CASE WHEN unsent_at IS NOT NULL THEN 1 ELSE 0 END) AS unsent FROM messages"
+                + " WHERE account_key=? AND thread_key=?", accountKey, threadKey).get(0);
+        Map<String, Long> out = new java.util.LinkedHashMap<>();
+        out.put("messages", Sql.Rows.getLong(r, "n"));
+        out.put("oldest_us", Sql.Rows.getLong(r, "oldest"));
+        out.put("newest_us", Sql.Rows.getLong(r, "newest"));
+        out.put("unsent", Sql.Rows.getLong(r, "unsent"));
+        return out;
+    }
+
+    /** Keyset position: the last row of the previous page. */
+    public static final class Cursor {
+        final long timestampMicros;
+        final String itemId;
+        Cursor(long timestampMicros, String itemId) { this.timestampMicros = timestampMicros; this.itemId = itemId; }
+        public static Cursor of(Row row) { return new Cursor(row.timestampMicros, row.itemId); }
+    }
+
+    private static final String ROW_COLUMNS = "item_id, sender_id, item_type, text, timestamp_us, edited_at, unsent_at, json";
+    private static final String OLDER_PAGE = "SELECT " + ROW_COLUMNS + " FROM messages"
+            + " WHERE account_key=? AND thread_key=? AND (timestamp_us<? OR (timestamp_us=? AND item_id<?))"
+            + " ORDER BY timestamp_us DESC, item_id DESC LIMIT ?";
+
+    /** Up to {@code limit} messages older than {@code cursor} (null: from the newest), newest first. */
+    public List<Row> olderPage(String accountKey, String threadKey, Cursor cursor, int limit) {
+        long ts = cursor == null ? Long.MAX_VALUE : cursor.timestampMicros;
+        String id = cursor == null ? "￿" : cursor.itemId;
+        List<Row> rows = new ArrayList<>();
+        for (Map<String, Object> r : sql.query(OLDER_PAGE, accountKey, threadKey, ts, ts, id,
+                Math.max(1, Math.min(limit, 1000)))) {
+            rows.add(new Row(r));
+        }
+        return rows;
+    }
+
+    /** The query plan of {@link #olderPage}, for the index test. */
+    String explainOlderPage() {
+        StringBuilder plan = new StringBuilder();
+        for (Map<String, Object> r : sql.query("EXPLAIN QUERY PLAN " + OLDER_PAGE, "1", "9", 1L, 1L, "1", 10)) {
+            plan.append(r.get("detail")).append('\n');
+        }
+        return plan.toString();
     }
 
     /** Title and participants (user id → username JSON) of a thread; null values keep what is stored. */
@@ -128,7 +267,7 @@ public final class MessageMirror {
     /** A stored message. */
     public static final class Row {
         public final String itemId, senderId, itemType, text, json;
-        public final long timestampMicros, editedAt;
+        public final long timestampMicros, editedAt, unsentAt;
         Row(Map<String, Object> r) {
             itemId = Sql.Rows.getString(r, "item_id");
             senderId = Sql.Rows.getString(r, "sender_id");
@@ -136,6 +275,7 @@ public final class MessageMirror {
             text = Sql.Rows.getString(r, "text");
             timestampMicros = Sql.Rows.getLong(r, "timestamp_us");
             editedAt = Sql.Rows.getLong(r, "edited_at");
+            unsentAt = Sql.Rows.getLong(r, "unsent_at");
             json = inflate((byte[]) r.get("json"));
         }
     }
@@ -143,7 +283,7 @@ public final class MessageMirror {
     /** The whole thread, oldest first. */
     public List<Row> thread(String accountKey, String threadKey) {
         List<Row> rows = new ArrayList<>();
-        for (Map<String, Object> r : sql.query("SELECT item_id, sender_id, item_type, text, timestamp_us, edited_at, json"
+        for (Map<String, Object> r : sql.query("SELECT " + ROW_COLUMNS
                         + " FROM messages WHERE account_key=? AND thread_key=? ORDER BY timestamp_us ASC, item_id ASC",
                 accountKey, threadKey)) {
             rows.add(new Row(r));
@@ -167,8 +307,11 @@ public final class MessageMirror {
         }
     }
 
-    /** Every mirrored thread, most recent first. */
-    public List<ThreadSummary> threads() {
+    /** Every mirrored thread of every account, most recent first. */
+    public List<ThreadSummary> threads() { return threads(null); }
+
+    /** Mirrored threads of one account (every account when null), most recent first. */
+    public List<ThreadSummary> threads(String accountKey) {
         List<ThreadSummary> result = new ArrayList<>();
         for (Map<String, Object> r : sql.query("SELECT m.account_key, m.thread_key, COUNT(*) AS n,"
                 + " MAX(m.timestamp_us) AS newest, t.title, t.participants_json,"
@@ -177,7 +320,9 @@ public final class MessageMirror {
                 + " (SELECT x.item_type FROM messages x WHERE x.account_key=m.account_key AND x.thread_key=m.thread_key"
                 + "  ORDER BY x.timestamp_us DESC LIMIT 1) AS last_type"
                 + " FROM messages m LEFT JOIN threads t ON t.account_key=m.account_key AND t.thread_key=m.thread_key"
-                + " GROUP BY m.account_key, m.thread_key ORDER BY newest DESC")) {
+                + (accountKey == null ? "" : " WHERE m.account_key=?")
+                + " GROUP BY m.account_key, m.thread_key ORDER BY newest DESC",
+                accountKey == null ? new Object[0] : new Object[] {accountKey})) {
             result.add(new ThreadSummary(r));
         }
         return result;

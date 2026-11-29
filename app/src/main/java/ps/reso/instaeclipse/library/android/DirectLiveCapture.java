@@ -277,17 +277,29 @@ public final class DirectLiveCapture {
         XposedBridge.hookMethod(responseMethod, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) {
                 JitGuard.tick(param.method);
-                if (param.hasThrowable() || !captureEnabled()) return;
+                // Installed is not exercised: every call and every early exit is traced.
+                DirectTrace.summary("page_hook", "observer=native_page stage=reached");
+                if (param.hasThrowable()) { DirectTrace.summary("page_hook", "observer=native_page result=threw"); return; }
+                if (!captureEnabled()) return;
                 try {
                     Object result = param.getResult();
-                    if (result == null || responseError.get(result) != null) return;
+                    if (result == null || responseError.get(result) != null) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=" + (result == null ? "no_result" : "api_error"));
+                        return;
+                    }
                     String thread = (String) requestThread.invoke(param.thisObject);
                     Object session = requestSession.get(param.thisObject);
                     String account = session == null ? null : (String) sessionUser.get(session);
                     Object page = responsePage.get(result);
-                    if (page == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return;
+                    if (page == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=unscoped page=" + (page != null));
+                        return;
+                    }
                     Object rawItems = pageItems.get(page);
-                    if (!(rawItems instanceof List<?> items)) return;
+                    if (!(rawItems instanceof List<?> items)) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=no_items");
+                        return;
+                    }
 
                     String cursor = (String) oldestCursor.get(page);
                     boolean hasCursor = cursor != null && !cursor.isEmpty();
@@ -322,7 +334,10 @@ public final class DirectLiveCapture {
                     JitGuard.tick(param.method);
                     if (param.hasThrowable() || !captureEnabled()) return;
                     try {
-                        if (!(param.args[4] instanceof List<?> items)) return;
+                        if (!(param.args[4] instanceof List<?> items)) {
+                            DirectTrace.summary("page_hook", "observer=native_row_batch result=no_items");
+                            return;
+                        }
                         String thread = threadFromMetadata(param.args[2]);
                         if (!ImportRequest.validKey(thread)) {
                             Object owner = param.args[3];
@@ -383,10 +398,19 @@ public final class DirectLiveCapture {
 
     private static void enqueuePage(List<?> items, String account, String thread,
                                     String source, String details) {
-        if (items.size() > 512) { discard("native_page_too_large"); return; }
+        // A row batch is the whole in-memory conversation: a long thread scrolled to its start easily
+        // exceeds a few hundred rows. Only references are copied here; serialization runs on the worker.
+        if (items.size() > 20_000) {
+            discard("native_page_too_large");
+            DirectTrace.summary("page_summary", "observer=" + source + " result=dropped_too_large items=" + items.size());
+            return;
+        }
         if (pendingPages.incrementAndGet() > 8) {
             pendingPages.decrementAndGet();
+            // Row batches are whole snapshots rebuilt on every change: the next one carries the
+            // same messages. A native page is not repeated: say so, it is a real coverage gap.
             discard("page_queue_full");
+            DirectTrace.summary("page_summary", "observer=" + source + " result=dropped_queue_full items=" + items.size());
             return;
         }
         boolean posted = false;

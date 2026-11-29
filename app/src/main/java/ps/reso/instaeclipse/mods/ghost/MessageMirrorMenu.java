@@ -3,6 +3,9 @@ package ps.reso.instaeclipse.mods.ghost;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.Toast;
 
 import java.util.concurrent.ArrayBlockingQueue;
@@ -12,6 +15,10 @@ import java.util.concurrent.TimeUnit;
 
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.library.android.ConversationGalleryProvider;
+import ps.reso.instaeclipse.library.android.DirectMirrorCapture;
+import ps.reso.instaeclipse.library.core.MirrorOfferQueue;
+import ps.reso.instaeclipse.library.core.SaveConversationOutcome;
+import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.library.android.MirrorContract;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
@@ -79,11 +86,57 @@ final class MessageMirrorMenu {
         }
     }
 
-    /** User action: Instagram pages the whole thread in; every page is offered to the mirror. */
+    /**
+     * User action: Instagram pages the whole thread in; every page is offered to the mirror. The
+     * report distinguishes "the top was reached" from "the scroll stopped", and "seen" from
+     * "stored": it waits (bounded) for the mirror to answer for everything this run queued.
+     */
     private static void loadAll(Activity a) {
+        CurrentConversation.Snapshot conversation = CurrentConversation.resolve(a);
+        if (conversation == null) {
+            unavailable(a);
+            return;
+        }
+        MirrorOfferQueue.Stats before = DirectMirrorCapture.stats(conversation.accountId, conversation.threadId);
         IeToast.makeText(a, I18n.t(a, R.string.mirror_loading_all), Toast.LENGTH_SHORT).show();
-        JumpToFirstMessageHook.run(a, () -> IeToast.makeText(a,
-                I18n.t(a, R.string.mirror_loaded_all), Toast.LENGTH_LONG).show());
+        JumpToFirstMessageHook.run(a, scroll -> settle(a, conversation, before, scroll, SystemClock.uptimeMillis()));
+    }
+
+    private static final long SETTLE_MS = 30_000L;
+
+    private static void settle(Activity a, CurrentConversation.Snapshot conversation, MirrorOfferQueue.Stats before,
+                               SaveConversationOutcome.Scroll scroll, long started) {
+        if (scroll == SaveConversationOutcome.Scroll.STOPPED_BY_USER) return;
+        DirectMirrorCapture.flushSoon();
+        MirrorOfferQueue.Stats now = DirectMirrorCapture.stats(conversation.accountId, conversation.threadId).since(before);
+        boolean waiting = now.pending > 0 && SystemClock.uptimeMillis() - started < SETTLE_MS
+                && scroll == SaveConversationOutcome.Scroll.TOP_REACHED;
+        if (waiting && !a.isDestroyed()) {
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> settle(a, conversation, before, scroll, started), 500);
+            return;
+        }
+        SaveConversationOutcome outcome = SaveConversationOutcome.of(scroll, now);
+        ModuleLog.line("(IE|Mirror) save_whole scroll=" + scroll + " result=" + outcome.result
+                + " stored=" + outcome.stored + " pending=" + outcome.pending + " rejected=" + outcome.rejected
+                + " overflow=" + outcome.overflow);
+        if (a.isDestroyed()) return;
+        String text;
+        switch (outcome.result) {
+            case SAVED:
+                text = I18n.t(a, R.string.mirror_save_saved, (int) outcome.stored);
+                break;
+            case SAVED_WITH_GAPS:
+                text = I18n.t(a, R.string.mirror_save_gaps, (int) outcome.stored,
+                        (int) (outcome.rejected + outcome.overflow));
+                break;
+            case PENDING:
+                text = I18n.t(a, R.string.mirror_save_pending, (int) outcome.stored, outcome.pending);
+                break;
+            default:
+                text = I18n.t(a, R.string.mirror_save_interrupted, (int) outcome.stored);
+        }
+        IeToast.makeText(a, text, Toast.LENGTH_LONG).show();
     }
 
     private static void unavailable(Activity a) {

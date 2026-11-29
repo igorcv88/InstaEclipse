@@ -737,7 +737,7 @@ public class ChatExportHook {
     }
 
     /** Readable text for a message: its text, or a description of what it holds (no media files). */
-    static String describe(JSONObject j) {
+    public static String describe(JSONObject j) {
         String text = j.optString("text", "");
         String type = j.optString("item_type", "");
         Object payload = j.opt(type);
@@ -863,7 +863,7 @@ public class ChatExportHook {
     }
 
     /** "😂 name, ❤️ name" from the message's reactions (emoji reactions, else legacy likes). */
-    private static String reactions(JSONObject j, Map<String, String> names) {
+    public static String reactions(JSONObject j, Map<String, String> names) {
         JSONObject r = j.optJSONObject("reactions");
         if (r == null) return "";
         List<String> out = new ArrayList<>();

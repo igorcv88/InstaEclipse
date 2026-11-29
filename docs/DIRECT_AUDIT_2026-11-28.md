@@ -132,3 +132,118 @@ Novos desta rodada: `SeenAfterKeepPolicyTest` (reescrito), `MutationCallbacksTes
 `SaveConversationOutcomeTest`. Para a política de visto e para o resultado do "salvar tudo" não há RED
 contra o código antigo, porque a API mudou e o teste não compila contra ela; o defeito antigo está
 descrito acima com a linha de código responsável.
+
+---
+
+# Terceira validação física (log `instaeclipse_validation_v2.log`, APK de `6e91331d`)
+
+## Matriz de regressão (cinco testes do aparelho)
+
+| Teste | O que o usuário viu | Causa encontrada | Estado nesta rodada |
+| --- | --- | --- | --- |
+| T01 abrir cópia (View, `inline_tile`) | Funcionou | n/a | Preservado: mesmo caminho, agora com `inline_tap path=view` e `gallery_open stage=...` |
+| T02 rolar uma conversa nova | Substituição ok | n/a | Sem mudança |
+| T03 rolar e voltar até uma cópia | Atraso perceptível às vezes | Hipótese: índice e cache presos ao token estrito, refeitos depois de cada invalidação (ver T04) | Índice e cache agora presos à *abertura* da conversa; medir de novo |
+| T04 abrir cópia (Compose, `EXPIRING_MEDIA`) | Não abriu até sair e voltar | Ver abaixo (causa demonstrada no código, falta confirmar no aparelho) | Corrigido, com instrumentação de toque e launcher |
+| T05 reabrir conversa salva | Teve de carregar tudo de novo | O Instagram não lia nada do espelho; o observador de páginas estava no caminho REST, que o aparelho não usa | Observador movido para o ponto comum; página antiga respondida localmente quando o Instagram falha (experimental) |
+
+## T04: por que o toque no Compose morria em silêncio
+
+1. O toque (View e Compose) passava por `CurrentConversation.revalidate(activity, foreground)`, que
+   exige o **mesmo token estrito** capturado no bind.
+2. Esse token é invalidado por qualquer `Fragment.performResume/performPause`, por qualquer
+   `onActivityPaused/Resumed` e por qualquer resolução que falhe (`unresolved()` chama
+   `state.invalidate()`). Um modal, uma folha inferior ou o visualizador aberto sobre a conversa
+   bastam. O log mostra uma `TransparentModalActivity` nativa às 21:53:43, antes do T04.
+3. Uma linha que não foi religada depois disso guardava o token morto. Todo toque voltava no
+   primeiro `if` de `DirectGalleryLauncher.open` **sem log nenhum**. Sair e voltar religa as linhas,
+   o que explica a recuperação relatada. Linhas View são religadas com mais frequência, o que
+   explica o T01 funcionar.
+4. O mesmo token também era a chave do índice e do cache "confirmado nesta abertura". Cada
+   invalidação refazia o índice (no log, dois `inline_index result=ok` para a mesma conversa em
+   0,5 s, 21:54:13.978 e 21:54:14.474) e invalidava a confirmação das miniaturas.
+
+**Correção sem enfraquecer a identidade:** `ConversationState.Token.openId`. Ele só muda quando muda o
+dono (fragment), o cabeçalho, a conta ou a conversa, incluindo A → B → A. Ele sobrevive às
+invalidações de ciclo de vida. O toque agora exige: a linha ainda mostra a cópia desta mensagem, o
+recurso está ligado e `CurrentConversation.whyNotStillOpen` não dá motivo (resolve agora a mesma
+abertura). O token estrito continua valendo para tudo que já o usava. Testes: `ConversationOpenTest`
+(RED: não compila sem `openId`), `BubbleTapTest` (gesto: dentro/fora, cancelamento pela lista,
+rolagem que volta, ponteiro extra).
+
+**Instrumentação nova:** `inline_tap path=compose action=down|up|cancel`,
+`inline_tap result=refused reason=row_rebound|feature_off|unresolved|new_open|other_activity`,
+`gallery_open stage=refused_before_request|request|request_failed|token|busy|activity_gone|refused_before_launch|launched|launch_failed`,
+e `inline_compose result=stale_result reason=...`, que agora também tira o placeholder em vez de deixá-lo.
+
+## T05 / paginação nativa: o caminho real do 454
+
+Bytecode (dexdump) e JADX de classes3/4/5/7/18:
+
+- `DirectRepositoryImpl.A04` e `X.0kzZ.A00` escolhem por `C0008010u.A0B`: `"graphql"` →
+  `DirectThreadApi.A01` (query `IGDirectGetThreadAndPaginatedMessageListQuery`), `"rest"` →
+  `DirectThreadApi.A0D` (`direct_v2/threads/%s/`, `cursor` + `direction`).
+- Páginas antigas: `X.08IJ.BM1` (GraphQL, `prev_cursor_item_id`, `A0G` = paginação) e `X.0AYL.A0q`
+  (REST).
+- Os dois entregam a resposta em **`X.04rC.A06(07iS, 02Qh, 04rC, 02Qx op, 0Ir8 resposta, …)`**. O
+  antigo observador ficava em `X.0AYL.A0x`, só REST. O aparelho usa GraphQL, daí 0 eventos `native_page`.
+- `X.0R7T` = página: `(01hK, 0ah9, 0ISr, start_cursor, end_cursor, prev_cursor, List mensagens,
+  has_previous_page, has_next_page)`. Os nomes foram confirmados pelo `hashCode` dos campos GraphQL
+  lidos em `08IJ.A01` (`has_previous_page` = 1547858418, `paginated_message_list` = 1321353736, …).
+
+**Feito:** o observador agora fica em `04rC.A06`. Ele rastreia `op=` (classe da operação) e `reason=`
+(motivo da busca). Uma página nativa nunca é descartada por fila cheia (limite 64; o lote de linhas
+continua em 8). `NativePages` registra páginas, mensagens e `has_previous_page=false` (início dito
+pelo servidor). O "salvar tudo" aceita esse sinal como início alcançado.
+
+## Histórico local dentro da conversa nativa (experimental, desligado por padrão)
+
+Opção "Experimental: mostrar mensagens antigas salvas na conversa quando o Instagram não consegue
+carregá-las (offline)".
+
+- `X.01hN` é o JsonHelper simétrico de `X.01hK`: `A00(gerador, msg)` é exatamente o serializador
+  cujo JSON o espelho guarda, e `parseFromJsonParser` o lê de volta (`X.02dt.A00(String)` cria o parser).
+- `X.08IJ.A04(Throwable)` é a falha da página. Sem rede termina em "GQL Temporary failure, will not
+  retry". `X.08IJ.A03(0Ir8)` aceita uma resposta pronta e segue o mesmo caminho do sucesso.
+- `DirectNativeHistory` só age na falha de uma busca de página **antiga**. Ela consulta o módulo
+  (`mirror_page`) pelas mensagens guardadas estritamente antes da mensagem-fronteira que o Instagram
+  tem, na mesma conta e conversa. Ela as reconstrói com o leitor do próprio Instagram e entrega
+  `0Ir8(0R7T(…))` a `A03`.
+- Sem nada guardado, ou se a fronteira não estiver no espelho, roda a falha original do Instagram.
+- Nada é escrito no banco do Instagram por este código e nenhuma requisição é enviada.
+- Mensagens desfeitas pelo outro lado não são devolvidas como vivas.
+- `MirrorLocalPageTest` cobre:
+  - páginas estritamente mais antigas;
+  - caminhada até o início sem lacuna nem duplicata (437 mensagens);
+  - fronteira desconhecida;
+  - isolamento de conta e conversa;
+  - mensagens desfeitas.
+  O teste pegou um defeito real no `more` durante o desenvolvimento.
+
+**Contratos a confirmar no aparelho:**
+
+1. A lista de `0R7T` aceita os `01hK` vindos de `01hN` sem `thread_key` preenchida (o parser REST
+   `C0CHD` faz o mesmo).
+2. O Instagram deduplica por `item_id` quando, já com rede, a página do servidor traz as mesmas
+   mensagens.
+3. O formato do `prev_cursor_item_id` aceito pelo servidor é o `item_id`. Se não for, a próxima página
+   com rede falha e volta a ser respondida localmente (sem dano). Reabrir a conversa reinicia.
+4. As mensagens injetadas são gravadas pelo próprio Instagram no `direct.db`? Se forem, ficam como
+   cache dele, o que é o comportamento esperado de "local-first". Mesmo assim isso precisa ser
+   observado antes de ligar por padrão.
+
+**Ainda não feito:** responder do espelho *com* rede (local-first de verdade, sem esperar a falha). Isso
+exige provar que a faixa guardada é contígua até a fronteira (cobertura por faixas). Também falta
+tratar a falha REST (`0AYL`), que o aparelho não usa hoje.
+
+## Estado de visualização
+
+Um único `held … queue_acknowledged=true` (21:53:43.579), sem `delivery result=confirmed`. Isso prova
+só o estado local: a fila foi liberada. Não prova envio, abertura nem leitura no remetente. O envio
+remoto de visto **não** está validado.
+
+## Testes desta rodada
+
+571 testes, 0 falhas, 2 ignorados. `lintDebug` com 0 erros. `assembleDebug` ok.
+Novos: `ConversationOpenTest`, `BubbleTapTest`, `NativePagesTest`, `MirrorLocalPageTest`, e mais um
+caso em `SaveConversationOutcomeTest`.

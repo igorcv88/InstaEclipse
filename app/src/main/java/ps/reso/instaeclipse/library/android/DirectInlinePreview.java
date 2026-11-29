@@ -293,14 +293,14 @@ final class DirectInlinePreview {
                 requested.messageKey);
         // Always: refreshes the index once per conversation open, even when every row hits the cache.
         Boolean indexed = InlineCopyCache.indexed(activity, requested.accountKey, requested.threadKey,
-                foreground.generation, requested.messageKey, cached == null);
+                foreground.openId, requested.messageKey, cached == null);
         ImportRequest first;
         boolean expected;
         if (cached != null && (eitherDirection || cached.fromMe == requested.fromMe)) {
             first = direction(requested, cached.fromMe);
             if (!binding.applied) applyCompose(row, activity, foreground, first, binding, cached.bitmap);
             // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.generation) {
+            if (cached.confirmed == foreground.openId) {
                 ImportRequest shown = first;
                 reportPresented(row, shown, () -> composeBindings.get(row) == binding && binding.showsCopy());
                 return;
@@ -336,13 +336,17 @@ final class DirectInlinePreview {
                         });
                         return;
                     }
-                    InlineCopyCache.remember(chosen, found, foreground.generation);
+                    InlineCopyCache.remember(chosen, found, foreground.openId);
                     activity.runOnUiThread(() -> {
                         // A detach bumps the generation; a row not attached yet may take the copy
                         // now (a placeholder would otherwise stay, as attach skips applied rows).
-                        if (composeBindings.get(row) != binding || binding.generation != generation
-                                || !FeatureFlags.directMediaLibrary
-                                || !CurrentConversation.revalidate(activity, foreground)) {
+                        if (composeBindings.get(row) != binding || binding.generation != generation) return;
+                        String refused = !FeatureFlags.directMediaLibrary ? "feature_off"
+                                : CurrentConversation.whyNotStillOpen(activity, foreground);
+                        if (refused != null) {
+                            DirectTrace.event(chosen.accountKey, chosen.threadKey, chosen.messageKey,
+                                    "inline_compose", "result=stale_result reason=" + refused);
+                            dropComposePlaceholder(row, binding, generation);
                             return;
                         }
                         // Confirmed what is already shown: nothing to redraw.
@@ -421,26 +425,40 @@ final class DirectInlinePreview {
             return;
         }
         android.graphics.Rect bounds = photo.getBounds();
-        row.setOnTouchListener(new View.OnTouchListener() {
-            float downX, downY;
-            @Override public boolean onTouch(View touched, android.view.MotionEvent event) {
-                int x = Math.round(event.getX()), y = Math.round(event.getY());
-                switch (event.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN:
-                        downX = event.getX();
-                        downY = event.getY();
-                        return bounds.contains(x, y);
-                    case android.view.MotionEvent.ACTION_UP:
-                        if (bounds.contains(x, y) && Math.abs(event.getX() - downX) < 24 * dp
-                                && Math.abs(event.getY() - downY) < 24 * dp) {
-                            DirectGalleryLauncher.open(activity, selection,
-                                    () -> composeBindings.get(row) == binding && FeatureFlags.directMediaLibrary
-                                            && CurrentConversation.revalidate(activity, foreground), true);
-                        }
-                        return true;
-                    default:
-                        return true;
+        ps.reso.instaeclipse.library.core.BubbleTap tap = new ps.reso.instaeclipse.library.core.BubbleTap(
+                bounds.left, bounds.top, bounds.right, bounds.bottom, 24 * dp);
+        row.setOnTouchListener((touched, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: {
+                    boolean taken = tap.down(event.getX(), event.getY());
+                    DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                            "inline_tap", "path=compose action=down inside=" + taken
+                                    + " bound=" + (composeBindings.get(row) == binding));
+                    return taken;
                 }
+                case android.view.MotionEvent.ACTION_MOVE:
+                    tap.move(event.getX(), event.getY());
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    tap.cancel();
+                    DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                            "inline_tap", "path=compose action=cancel");
+                    return true;
+                case android.view.MotionEvent.ACTION_UP: {
+                    boolean opens = tap.up(event.getX(), event.getY());
+                    DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                            "inline_tap", "path=compose action=up tap=" + opens);
+                    if (opens) {
+                        DirectGalleryLauncher.open(activity, selection, tapGuard(activity, foreground, selection,
+                                () -> composeBindings.get(row) == binding && binding.showsCopy()), true);
+                    }
+                    return true;
+                }
+                case android.view.MotionEvent.ACTION_POINTER_DOWN:
+                    tap.cancel();
+                    return true;
+                default:
+                    return true;
             }
         });
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
@@ -470,6 +488,27 @@ final class DirectInlinePreview {
         } else {
             row.postOnAnimation(check);
         }
+    }
+
+    /**
+     * What a tap on a kept copy requires, at the tap and again before launching: the row still shows
+     * this message's copy, the feature is on, and the activity still shows the same conversation
+     * open. A modal or the viewer over the thread does not end the open; another conversation,
+     * account or a recreated screen does. Every refusal is traced with its reason.
+     */
+    static java.util.function.BooleanSupplier tapGuard(Activity activity, CurrentConversation.Snapshot foreground,
+                                                       ImportRequest selection,
+                                                       java.util.function.BooleanSupplier rowShowsCopy) {
+        return () -> {
+            String refused = !rowShowsCopy.getAsBoolean() ? "row_rebound"
+                    : !FeatureFlags.directMediaLibrary ? "feature_off"
+                    : CurrentConversation.whyNotStillOpen(activity, foreground);
+            if (refused != null) {
+                DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                        "inline_tap", "result=refused reason=" + refused);
+            }
+            return refused == null;
+        };
     }
 
     /** Neutral bubble shown while a copy the index announced is still being decoded. */
@@ -802,7 +841,7 @@ final class DirectInlinePreview {
         // cache hit or not; only ephemeral rows, whose native bubble looks nothing like the copy,
         // wait for it and use a placeholder.
         Boolean indexed = InlineCopyCache.indexed(activity, selection.accountKey, selection.threadKey,
-                foreground.generation, selection.messageKey, binding.ephemeral && !hit);
+                foreground.openId, selection.messageKey, binding.ephemeral && !hit);
         if (hit) {
             // Same frame as the native bind: the bubble is never drawn first.
             if (!binding.photo) {
@@ -810,7 +849,7 @@ final class DirectInlinePreview {
                 apply(frame, activity, foreground, selection, binding, cached.bitmap);
             }
             // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.generation) {
+            if (cached.confirmed == foreground.openId) {
                 reportPresented(frame, selection, () -> current(frame) == binding && binding.photo);
                 return;
             }
@@ -831,13 +870,13 @@ final class DirectInlinePreview {
                         });
                         return;
                     }
-                    InlineCopyCache.remember(selection, thumbnail, foreground.generation);
+                    InlineCopyCache.remember(selection, thumbnail, foreground.openId);
                     activity.runOnUiThread(() -> {
                         // A detach bumps the generation; a row not attached yet may take the copy
                         // now (a placeholder would otherwise stay, as attach skips applied rows).
                         if (current(frame) != binding || binding.generation != generation
                                 || !FeatureFlags.directMediaLibrary
-                                || !CurrentConversation.revalidate(activity, foreground)) {
+                                || !CurrentConversation.stillOpen(activity, foreground)) {
                             return;
                         }
                         // Confirmed what is already shown: nothing to redraw.
@@ -872,16 +911,19 @@ final class DirectInlinePreview {
     /** Puts the copy (or, with no bitmap yet, a neutral placeholder) over the bubble. Main thread. */
     private void apply(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
                        ImportRequest selection, Binding binding, Bitmap thumbnail) {
-        if (!FeatureFlags.directMediaLibrary || !CurrentConversation.revalidate(activity, foreground)) return;
+        if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
         ImageView overlay = new ImageView(frame.getContext());
         overlay.setScaleType(ImageView.ScaleType.CENTER_CROP);
         overlay.setContentDescription(I18n.t(activity, R.string.media_library_title));
         if (thumbnail != null) {
             overlay.setImageBitmap(thumbnail);
             // A tap anywhere on the bubble opens this message's own copy in the viewer.
-            overlay.setOnClickListener(view -> DirectGalleryLauncher.open(activity, selection,
-                    () -> current(frame) == binding && FeatureFlags.directMediaLibrary
-                            && CurrentConversation.revalidate(activity, foreground), true));
+            overlay.setOnClickListener(view -> {
+                DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                        "inline_tap", "path=view action=click");
+                DirectGalleryLauncher.open(activity, selection, tapGuard(activity, foreground, selection,
+                        () -> current(frame) == binding && binding.photo), true);
+            });
         } else {
             overlay.setBackgroundColor(PLACEHOLDER);
         }

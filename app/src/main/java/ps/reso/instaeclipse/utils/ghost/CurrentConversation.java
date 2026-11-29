@@ -42,11 +42,14 @@ public final class CurrentConversation {
     public static final class Snapshot {
         public final String accountId, threadId;
         public final long generation;
+        /** Stable for one conversation open; see {@link ConversationState.Token#openId}. */
+        public final long openId;
         private final ConversationState.Token token;
         private final WeakReference<Activity> activity;
         private Snapshot(Activity activity, ConversationState.Token token) {
             this.activity = new WeakReference<>(activity); this.token = token;
             accountId = token.accountId; threadId = token.threadId; generation = token.generation;
+            openId = token.openId;
         }
     }
 
@@ -193,6 +196,22 @@ public final class CurrentConversation {
         if (previous == null || previous.activity.get() != activity || !state.matches(previous.token)) return false;
         Snapshot current = resolve(activity);
         return current != null && state.matches(previous.token);
+    }
+    /**
+     * For actions bound to a row that may outlive lifecycle invalidations (taps on a kept copy):
+     * the same activity resolves now to the same conversation open (same owner, header, account
+     * and thread, with no other conversation in between). Returns why not, or null.
+     */
+    public static String whyNotStillOpen(Activity activity, Snapshot previous) {
+        if (previous == null) return "no_snapshot";
+        if (previous.activity.get() != activity) return "other_activity";
+        Snapshot current = resolve(activity);
+        if (current == null) return "unresolved";
+        if (current.openId != previous.openId) return "new_open";
+        return null;
+    }
+    public static boolean stillOpen(Activity activity, Snapshot previous) {
+        return whyNotStillOpen(activity, previous) == null;
     }
     public static String accountId(Activity activity) {
         if (activity == null || foreground.get() != activity) return null;

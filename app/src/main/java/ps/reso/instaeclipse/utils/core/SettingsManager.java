@@ -143,6 +143,8 @@ public class SettingsManager {
         editor.putBoolean("bulkUnsend", FeatureFlags.bulkUnsend);
         editor.putBoolean("directMediaLibrary", FeatureFlags.directMediaLibrary);
         editor.putBoolean("directMediaConsolidation", FeatureFlags.directMediaConsolidation);
+        editor.putBoolean("viewOnceSeenAfterKeep", FeatureFlags.viewOnceSeenAfterKeep);
+        editor.putBoolean("directMessageMirror", FeatureFlags.directMessageMirror);
         editor.putBoolean("chatExport", FeatureFlags.chatExport);
         editor.putBoolean("voiceMessagesList", FeatureFlags.voiceMessagesList);
         editor.putBoolean("hideTabHome", FeatureFlags.hideTabHome);
@@ -419,6 +421,9 @@ public class SettingsManager {
         FeatureFlags.bulkUnsend = prefs.getBoolean("bulkUnsend", false);
         FeatureFlags.directMediaLibrary = prefs.getBoolean("directMediaLibrary", false);
         FeatureFlags.directMediaConsolidation = prefs.getBoolean("directMediaConsolidation", false);
+        FeatureFlags.viewOnceSeenAfterKeep = prefs.getBoolean("viewOnceSeenAfterKeep", false);
+        FeatureFlags.directMessageMirror = prefs.getBoolean("directMessageMirror", false);
+        FeatureFlags.directMirrorNativeHistory = prefs.getBoolean("directMirrorNativeHistory", false);
         FeatureFlags.chatExport = prefs.getBoolean("chatExport", false);
         FeatureFlags.voiceMessagesList = prefs.getBoolean("voiceMessagesList", false);
         FeatureFlags.hideTabHome = prefs.getBoolean("hideTabHome", false);

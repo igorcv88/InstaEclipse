@@ -67,6 +67,16 @@
     <string name="media_library_pending_import">Resume a Direct import</string>
     <string name="media_library_no_pending_import">No paused Direct import.</string>
     <string name="media_library_consolidation_toggle">Keep Direct media automatically</string>
+    <string name="media_library_seen_after_keep_toggle">Send view-once Seen after it is kept</string>
+    <string name="mirror_toggle">Keep whole conversations offline</string>
+    <string name="mirror_title">Saved conversations</string>
+    <string name="mirror_open">Saved conversation (offline)</string>
+    <string name="mirror_load_all">Save the whole conversation now</string>
+    <string name="mirror_empty">No saved conversations yet. Turn on the option and open a conversation in Instagram.</string>
+    <string name="mirror_thread_empty">Nothing saved from this conversation yet.</string>
+    <string name="mirror_count">%1$d messages</string>
+    <string name="mirror_loading_all">Scrolling to the first message to save the whole conversation…</string>
+    <string name="mirror_loaded_all">Conversation loaded. New pages are saved as they arrive.</string>
     <string name="media_library_consolidate_thread">Keep media from this chat</string>
     <string name="media_library_consolidate_account">Keep media from all cached chats</string>
     <string name="media_library_consolidate_title">Keep Direct media</string>
@@ -82,4 +92,14 @@
     <string name="media_library_coverage_pause">Pause</string>
     <string name="media_library_coverage_action">Direct coverage</string>
     <string name="media_library_consolidate_truncated">The scan reached its read limit. Part of the cache was not read; a new scan starts over and stops at the same limit.</string>
+    <string name="mirror_save_saved">Reached the first message. %1$d messages of this run are stored offline.</string>
+    <string name="mirror_save_gaps">Reached the first message. %1$d stored; %2$d could not be kept (see the log).</string>
+    <string name="mirror_save_pending">Reached the first message. %1$d stored, %2$d still waiting for the library. They are kept and retried.</string>
+    <string name="mirror_save_interrupted">Stopped before the first message (slow or failed page). %1$d messages stored so far; run it again to continue.</string>
+    <string name="mirror_delete">Delete this saved conversation</string>
+    <string name="mirror_deleted">Saved conversation deleted.</string>
+    <string name="mirror_not_local">Not stored on this device</string>
+    <string name="mirror_unsent">unsent</string>
+    <string name="mirror_edited">edited</string>
+    <string name="mirror_native_toggle">Experimental: show saved older messages in the conversation when Instagram cannot load them (offline)</string>
 </resources>

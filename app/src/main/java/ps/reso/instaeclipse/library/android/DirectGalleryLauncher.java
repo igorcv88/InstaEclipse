@@ -32,7 +32,11 @@ public final class DirectGalleryLauncher {
     /** {@code openCopy} only skips the grid; the grant stays scoped to the same message. */
     public static void open(Activity activity, ImportRequest selection, BooleanSupplier stillSelected,
                             boolean openCopy) {
-        if (!stillSelected.getAsBoolean()) return;
+        if (!stillSelected.getAsBoolean()) {
+            trace(selection, "stage=refused_before_request");
+            return;
+        }
+        trace(selection, "stage=request open_copy=" + openCopy);
         Bundle scope = new Bundle();
         scope.putString(ConversationGalleryProvider.ACCOUNT, selection.accountKey);
         scope.putString(ConversationGalleryProvider.THREAD, selection.threadKey);
@@ -44,29 +48,45 @@ public final class DirectGalleryLauncher {
                 try {
                     reply = activity.getContentResolver().call(
                             ConversationGalleryProvider.URI, "gallery", null, scope);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException failure) {
                     // The companion may be missing, or access may be disabled.
+                    trace(selection, "stage=request_failed error=" + failure.getClass().getSimpleName());
                 }
                 String token = reply == null ? null : reply.getString(ConversationGalleryProvider.TOKEN);
-                activity.runOnUiThread(() -> launch(activity, stillSelected, token, openCopy));
+                trace(selection, "stage=token present=" + (token != null) + " reply=" + (reply != null));
+                activity.runOnUiThread(() -> launch(activity, selection, stillSelected, token, openCopy));
             });
         } catch (RejectedExecutionException busy) {
+            trace(selection, "stage=busy");
             unavailable(activity);
         }
     }
 
-    private static void launch(Activity activity, BooleanSupplier stillSelected, String token,
-                               boolean openCopy) {
-        if (activity.isFinishing() || activity.isDestroyed() || !stillSelected.getAsBoolean()) return;
+    private static void trace(ImportRequest selection, String detail) {
+        DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "gallery_open", detail);
+    }
+
+    private static void launch(Activity activity, ImportRequest selection, BooleanSupplier stillSelected,
+                               String token, boolean openCopy) {
+        if (activity.isFinishing() || activity.isDestroyed()) {
+            trace(selection, "stage=activity_gone");
+            return;
+        }
+        if (!stillSelected.getAsBoolean()) {
+            trace(selection, "stage=refused_before_launch");
+            return;
+        }
         if (token != null) {
             try {
                 activity.startActivity(new Intent().setClassName("ps.reso.instaeclipse",
                         "ps.reso.instaeclipse.library.ui.ConversationGalleryEntry")
                         .putExtra(ConversationGalleryProvider.TOKEN, token)
                         .putExtra(OPEN_COPY, openCopy));
+                trace(selection, "stage=launched");
                 return;
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException failure) {
                 // The companion activity is unavailable.
+                trace(selection, "stage=launch_failed error=" + failure.getClass().getSimpleName());
             }
         }
         unavailable(activity);

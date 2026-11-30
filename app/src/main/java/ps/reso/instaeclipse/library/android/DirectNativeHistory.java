@@ -1,0 +1,239 @@
+package ps.reso.instaeclipse.library.android;
+
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import ps.reso.instaeclipse.library.core.ImportRequest;
+import ps.reso.instaeclipse.utils.core.JitGuard;
+import ps.reso.instaeclipse.utils.feature.FeatureFlags;
+import ps.reso.instaeclipse.utils.log.ModuleLog;
+
+/**
+ * Local-first older pages inside Instagram's own conversation (experimental, off by default).
+ *
+ * <p>Evidence, Instagram 454.0.0.0.55 (classes5/7/18 bytecode and JADX):</p>
+ * <ul>
+ *   <li>{@code X.08IJ} is the GraphQL thread page operation (query
+ *       IGDirectGetThreadAndPaginatedMessageListQuery). {@code A0G} marks a pagination (older) fetch,
+ *       {@code A0A}/{@code A09} its cursor (prev_cursor_item_id), {@code A02} the UserSession,
+ *       {@code Dpk()} the thread id.</li>
+ *   <li>Its success handlers build {@code X.0Ir8(.., X.0R7T page, ..)} and all end in
+ *       {@code A00(0Ir8)} → {@code X.04rC.A06}; {@code A03(0Ir8)} accepts a ready response.</li>
+ *   <li>{@code A04(Throwable)} is the failure: with no connectivity ({@code X.04ea.A0D}) it reports
+ *       "GQL Temporary failure, will not retry" and the older page never comes.</li>
+ *   <li>{@code X.0R7T(01hK, 0ah9, 0ISr, start_cursor, end_cursor, prev_cursor, List messages,
+ *       has_previous_page, has_next_page)}: field hashes matched against the GraphQL names.</li>
+ *   <li>{@code X.01hN} is the symmetric JsonHelper of the message model {@code X.01hK}: its
+ *       {@code A00(generator, msg)} is the serializer the mirror stores, and
+ *       {@code parseFromJsonParser} reads it back; {@code X.02dt.A00(String)} makes the parser.</li>
+ * </ul>
+ *
+ * <p>Only a failed older-page fetch is answered, only from messages stored for that exact
+ * account and thread, starting strictly before the boundary message Instagram holds. Nothing is
+ * written to Instagram's database by this class and no request is sent: Instagram merges the
+ * page as if the server had answered. When the mirror has nothing, Instagram's own failure runs.</p>
+ */
+public final class DirectNativeHistory {
+    private static final int PAGE = 20;
+    private static final ThreadLocal<Boolean> ANSWERING = new ThreadLocal<>();
+    private static final ThreadPoolExecutor LOOKUPS = new ThreadPoolExecutor(1, 1, 30, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(4), task -> new Thread(task, "ie-native-history"));
+
+    private static volatile Context context;
+    private static Field pagination, cursorA, cursorB, opSession, sessionUser, opHandler;
+    private static Method opThread, answer, makeParser, currentToken, nextToken, parse;
+    private static Object parser;
+    private static Constructor<?> pageCtor, responseCtor;
+
+    private DirectNativeHistory() {}
+
+    /** True while this class hands Instagram a local page (the page observer must not re-offer it). */
+    static boolean answering() { return Boolean.TRUE.equals(ANSWERING.get()); }
+
+    static void install(Context app, ClassLoader loader) {
+        context = app;
+        try {
+            Class<?> op = Class.forName("X.08IJ", false, loader);
+            Class<?> response = Class.forName("X.0Ir8", false, loader);
+            Class<?> page = Class.forName("X.0R7T", false, loader);
+            Class<?> message = Class.forName("X.01hK", false, loader);
+            Class<?> helper = Class.forName("X.01hN", false, loader);
+            Class<?> factory = Class.forName("X.02dt", false, loader);
+            pagination = field(op, "A0G", boolean.class);
+            cursorA = field(op, "A0A", String.class);
+            cursorB = field(op, "A09", String.class);
+            opSession = field(op, "A02", Class.forName("com.instagram.common.session.UserSession", false, loader));
+            sessionUser = field(opSession.getType(), "userId", String.class);
+            opHandler = field(op, "A01", Handler.class);
+            opThread = op.getMethod("Dpk");
+            answer = op.getMethod("A03", response);
+            Method failure = op.getMethod("A04", Throwable.class);
+            makeParser = factory.getMethod("A00", String.class);
+            Class<?> jsonParser = makeParser.getReturnType();
+            currentToken = jsonParser.getMethod("A1b");
+            nextToken = jsonParser.getMethod("A1L");
+            Field instance = helper.getField("A00");
+            parser = instance.get(null);
+            parse = helper.getMethod("parseFromJsonParser", jsonParser);
+            for (Constructor<?> c : page.getConstructors()) {
+                Class<?>[] t = c.getParameterTypes();
+                if (t.length == 9 && t[0] == message && t[3] == String.class && t[4] == String.class
+                        && t[5] == String.class && t[6] == List.class && t[7] == boolean.class && t[8] == boolean.class) {
+                    pageCtor = c;
+                }
+            }
+            for (Constructor<?> c : response.getConstructors()) {
+                Class<?>[] t = c.getParameterTypes();
+                if (t.length == 16 && t[2] == page) responseCtor = c;
+            }
+            if (pageCtor == null || responseCtor == null) throw new NoSuchMethodException("page/response constructor");
+            XposedBridge.hookMethod(failure, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    JitGuard.tick(call.method);
+                    if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
+                    try {
+                        if (intercept(call)) call.setResult(null);
+                    } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+                        DirectTrace.summary("native_history", "result=" + mismatch.getClass().getSimpleName());
+                    }
+                }
+            });
+            ModuleLog.line("(IE|Mirror) native history: older-page failure handler installed (X.08IJ.A04)");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+            ModuleLog.line("(IE|Mirror) native history unavailable: " + mismatch.getClass().getSimpleName());
+        }
+    }
+
+    /** True when the failure is taken over (answered locally later, or handed back to Instagram). */
+    private static boolean intercept(XC_MethodHook.MethodHookParam call) throws ReflectiveOperationException {
+        Object op = call.thisObject;
+        if (!pagination.getBoolean(op)) {
+            DirectTrace.summary("native_history", "stage=skipped reason=not_older_page");
+            return false;
+        }
+        String thread = (String) opThread.invoke(op);
+        Object session = opSession.get(op);
+        String account = session == null ? null : (String) sessionUser.get(session);
+        String cursor = (String) cursorA.get(op);
+        if (cursor == null) cursor = (String) cursorB.get(op);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || !ImportRequest.validKey(cursor)) {
+            DirectTrace.summary("native_history", "stage=skipped reason=unscoped");
+            return false;
+        }
+        Looper looper = Looper.myLooper();
+        Handler back = looper != null ? new Handler(looper) : (Handler) opHandler.get(op);
+        if (back == null) {
+            DirectTrace.summary("native_history", "stage=skipped reason=no_handler");
+            return false;
+        }
+        Object[] args = call.args.clone();
+        Method method = (Method) call.method;
+        String boundary = cursor;
+        try {
+            LOOKUPS.execute(() -> {
+                Bundle reply = lookup(account, thread, boundary);
+                back.post(() -> deliver(op, method, args, account, thread, reply));
+            });
+        } catch (RejectedExecutionException busy) {
+            DirectTrace.summary("native_history", "stage=skipped reason=busy");
+            return false;
+        }
+        DirectTrace.event(account, thread, boundary, "native_history", "stage=lookup");
+        return true;
+    }
+
+    private static Bundle lookup(String account, String thread, String boundary) {
+        Bundle extras = new Bundle();
+        extras.putString(ConversationGalleryProvider.ACCOUNT, account);
+        extras.putString(ConversationGalleryProvider.THREAD, thread);
+        extras.putString(MirrorContract.ITEM, boundary);
+        extras.putInt(MirrorContract.LIMIT, PAGE);
+        try {
+            return context.getContentResolver().call(ConversationGalleryProvider.URI,
+                    MirrorContract.PAGE_METHOD, null, extras);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static void deliver(Object op, Method failure, Object[] args, String account, String thread, Bundle reply) {
+        ArrayList<String> items = reply == null ? null : reply.getStringArrayList(MirrorContract.ITEMS);
+        String reason = reply == null ? "module_unavailable"
+                : !reply.getBoolean(MirrorContract.BOUNDARY_KNOWN) ? "boundary_not_stored"
+                : items == null || items.isEmpty() ? "nothing_older_stored" : null;
+        if (reason == null) {
+            try {
+                List<Object> messages = new ArrayList<>(items.size());
+                for (String json : items) {
+                    Object m = message(json);
+                    if (m != null) messages.add(m);
+                }
+                if (messages.isEmpty()) {
+                    reason = "parse_failed";
+                } else {
+                    String oldest = oldestId(items);
+                    // has_previous_page stays true: the next request is answered from the mirror
+                    // again (offline), or by the server once the connection is back.
+                    Object page = pageCtor.newInstance(null, null, null, oldest, null, oldest, messages, true, false);
+                    Object response = responseCtor.newInstance(null, null, page, null, null, null, null, null,
+                            null, null, null, null, null, null, null, null);
+                    ANSWERING.set(Boolean.TRUE);
+                    try {
+                        answer.invoke(op, response);
+                    } finally {
+                        ANSWERING.remove();
+                    }
+                    DirectTrace.event(account, thread, oldest, "native_history", "stage=answered items="
+                            + messages.size() + " of=" + items.size() + " more=" + reply.getBoolean(MirrorContract.MORE));
+                    return;
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure2) {
+                reason = "answer_" + failure2.getClass().getSimpleName();
+            }
+        }
+        DirectTrace.summary("native_history", "stage=declined reason=" + reason);
+        try {
+            XposedBridge.invokeOriginalMethod(failure, op, args); // Instagram's own failure path
+        } catch (ReflectiveOperationException | RuntimeException original) {
+            DirectTrace.summary("native_history", "stage=original_failed error=" + original.getClass().getSimpleName());
+        }
+    }
+
+    /** The stored JSON back into Instagram's message model, with Instagram's own reader. */
+    private static Object message(String json) throws ReflectiveOperationException {
+        Object p = makeParser.invoke(null, json);
+        if (currentToken.invoke(p) == null) nextToken.invoke(p);
+        return parse.invoke(parser, p);
+    }
+
+    private static String oldestId(List<String> newestFirst) {
+        String last = newestFirst.get(newestFirst.size() - 1);
+        try {
+            return new org.json.JSONObject(last).optString("item_id", null);
+        } catch (org.json.JSONException damaged) {
+            return null;
+        }
+    }
+
+    private static Field field(Class<?> owner, String name, Class<?> type) throws NoSuchFieldException {
+        Field f = owner.getDeclaredField(name);
+        if (f.getType() != type || Modifier.isStatic(f.getModifiers())) throw new NoSuchFieldException(name);
+        f.setAccessible(true);
+        return f;
+    }
+}

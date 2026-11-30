@@ -184,6 +184,7 @@ public class UnsentThreadButtonHook {
                         () -> ConversationMenuHook.toggleHidden(activity));
             if (FeatureFlags.jumpToFirstMessage) JumpToFirstMessageHook.inject(activity);
             ChatExportHook.inject(activity);
+            MessageMirrorMenu.inject(activity);
             return true;
         } catch (Throwable t) {
             ModuleLog.line("(IE|UnsentBtn) ⚠️ inject: " + t.getMessage());

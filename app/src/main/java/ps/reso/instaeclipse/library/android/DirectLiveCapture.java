@@ -18,6 +18,7 @@ import ps.reso.instaeclipse.library.core.DirectConsolidation;
 import ps.reso.instaeclipse.library.core.DirectLiveOfferQueue;
 import ps.reso.instaeclipse.library.core.DirectStoreRow;
 import ps.reso.instaeclipse.library.core.ImportRequest;
+import ps.reso.instaeclipse.library.core.NativePages;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
@@ -117,6 +118,7 @@ public final class DirectLiveCapture {
             hostContext = app != null ? app : context;
             sessionClass = session;
             messageContextClass = contextArg;
+            DirectMirrorCapture.install(hostContext, DirectLiveCapture::json);
             worker = startWorker();
             int hooked = 0;
             // Every Direct row, whatever its type or builder, starts from an X.01Fo wrapping the
@@ -160,6 +162,7 @@ public final class DirectLiveCapture {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
                 discard("page_hook_" + mismatch.getClass().getSimpleName());
             }
+            DirectNativeHistory.install(hostContext, loader);
             try {
                 installRowBatchCapture(loader);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
@@ -196,7 +199,7 @@ public final class DirectLiveCapture {
     };
 
     private static void handle(java.lang.reflect.Member method, Object[] args) {
-        if (!FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+        if (!mediaEnabled() && !DirectMirrorCapture.enabled()) return;
         try {
             Object session = null, context = null;
             for (Object arg : args) {
@@ -215,8 +218,9 @@ public final class DirectLiveCapture {
                 ModuleLog.line("(IE|MediaLibrary) live capture saw a row type=" + name
                         + " via=" + method.getDeclaringClass().getName() + "." + method.getName());
             }
-            if (!isMediaType(name)) return;
             String thread = threadFromMetadata(rowMetadata.get(context));
+            mirror(model, (String) sessionUser.get(session), thread);
+            if (!mediaEnabled() || !isMediaType(name)) return;
             captureScoped(model, (String) sessionUser.get(session), thread, name, method instanceof java.lang.reflect.Constructor<?> ? "constructor" : "builder");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             ModuleLog.line("(IE|MediaLibrary) live capture skipped a row: " + failure);
@@ -260,43 +264,83 @@ public final class DirectLiveCapture {
         return capture(model, id, account, thread, type, observer);
     }
 
-    /** Observes Instagram's own thread response before any row must be built. */
+    /**
+     * Observes Instagram's own thread page responses before any row must be built.
+     *
+     * <p>454 evidence (classes3/5/18 bytecode): every thread page, first load and older pages, over
+     * GraphQL ({@code X.08IJ}, query IGDirectGetThreadAndPaginatedMessageListQuery with
+     * prev_cursor_item_id) or REST ({@code X.0AYL}, direct_v2/threads/%s/ with cursor and
+     * direction), is handed to the static sink {@code X.04rC.A06(07iS, 02Qh, 04rC, 02Qx, 0Ir8,
+     * String, String, String, List, Function0, boolean)}. The first device runs used GraphQL, so
+     * the old observer on the REST-only {@code X.0AYL.A0x} never ran (0 native_page events).</p>
+     */
     private static void installNativePageCapture(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> fetch = Class.forName("X.0AYL", false, loader);
+        Class<?> sink = Class.forName("X.04rC", false, loader);
+        Class<?> operation = Class.forName("X.02Qx", false, loader);
         Class<?> response = Class.forName("X.0Ir8", false, loader);
-        Method responseMethod = findNoArg(fetch, "A0x", response);
-        Method requestThread = findNoArg(fetch, "Dpk", String.class);
-        Field requestSession = field(fetch.getSuperclass(), "A04", SESSION);
+        Method pageSink = null;
+        for (Method m : sink.getDeclaredMethods()) {
+            Class<?>[] t = m.getParameterTypes();
+            if (m.getName().equals("A06") && Modifier.isStatic(m.getModifiers()) && t.length == 11
+                    && t[2] == sink && t[3] == operation && t[4] == response && t[5] == String.class
+                    && t[8] == List.class) {
+                if (pageSink != null) throw new NoSuchMethodException("X.04rC.A06 ambiguous");
+                pageSink = m;
+            }
+        }
+        if (pageSink == null) throw new NoSuchMethodException("X.04rC.A06(.., 0Ir8, ..)");
+        Method operationThread = findNoArg(operation, "Dpk", String.class);
+        Field sinkSession = field(sink, "A08", SESSION);
         Field responseError = field(response, "A04", "com.instagram.realtimeclient.DirectApiError");
         Field responsePage = field(response, "A02", "X.0R7T");
         Field pageItems = field(responsePage.getType(), "A00", List.class.getName());
         Field moreBefore = field(responsePage.getType(), "A08", "boolean");
         Field oldestCursor = field(responsePage.getType(), "A05", String.class.getName());
-        XposedBridge.hookMethod(responseMethod, new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam param) {
+        XposedBridge.hookMethod(pageSink, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
                 JitGuard.tick(param.method);
-                if (param.hasThrowable() || !FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+                // Installed is not exercised: every call and every early exit is traced.
+                String op = param.args[3] == null ? "null" : param.args[3].getClass().getName();
+                String reason = param.args[1] instanceof Enum<?> e ? e.name() : "?";
+                DirectTrace.summary("page_hook", "observer=native_page stage=reached op=" + op + " reason=" + reason);
+                if (!captureEnabled()) return;
+                if (DirectNativeHistory.answering()) {
+                    DirectTrace.summary("page_hook", "observer=native_page result=local_page_not_reoffered");
+                    return;
+                }
                 try {
-                    Object result = param.getResult();
-                    if (result == null || responseError.get(result) != null) return;
-                    String thread = (String) requestThread.invoke(param.thisObject);
-                    Object session = requestSession.get(param.thisObject);
+                    Object result = param.args[4];
+                    if (result == null || responseError.get(result) != null) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=" + (result == null ? "no_result" : "api_error"));
+                        return;
+                    }
+                    String thread = param.args[3] == null ? null : (String) operationThread.invoke(param.args[3]);
+                    Object session = param.args[2] == null ? null : sinkSession.get(param.args[2]);
                     String account = session == null ? null : (String) sessionUser.get(session);
                     Object page = responsePage.get(result);
-                    if (page == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return;
+                    if (page == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=unscoped page=" + (page != null));
+                        return;
+                    }
                     Object rawItems = pageItems.get(page);
-                    if (!(rawItems instanceof List<?> items)) return;
-
+                    if (!(rawItems instanceof List<?> items)) {
+                        DirectTrace.summary("page_hook", "observer=native_page result=no_items");
+                        return;
+                    }
                     String cursor = (String) oldestCursor.get(page);
                     boolean hasCursor = cursor != null && !cursor.isEmpty();
-                    enqueuePage(items, account, thread, "native_page",
-                            " has_older=" + moreBefore.getBoolean(page) + " has_cursor=" + hasCursor);
+                    boolean older = moreBefore.getBoolean(page);
+                    // Copy now: Instagram may merge the list into its store after this call.
+                    List<?> snapshot = new ArrayList<>(items);
+                    NativePages.record(account, thread, snapshot.size(), older);
+                    enqueuePage(snapshot, account, thread, "native_page",
+                            " reason=" + reason + " has_older=" + older + " has_cursor=" + hasCursor);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     discard("page_observer_" + failure.getClass().getSimpleName());
                 }
             }
         });
-        ModuleLog.line("(IE|MediaLibrary) 454 native thread page observer installed");
+        ModuleLog.line("(IE|MediaLibrary) 454 native thread page sink observer installed (X.04rC.A06)");
     }
 
     /**
@@ -318,9 +362,12 @@ public final class DirectLiveCapture {
             XposedBridge.hookMethod(batch, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     JitGuard.tick(param.method);
-                    if (param.hasThrowable() || !FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+                    if (param.hasThrowable() || !captureEnabled()) return;
                     try {
-                        if (!(param.args[4] instanceof List<?> items)) return;
+                        if (!(param.args[4] instanceof List<?> items)) {
+                            DirectTrace.summary("page_hook", "observer=native_row_batch result=no_items");
+                            return;
+                        }
                         String thread = threadFromMetadata(param.args[2]);
                         if (!ImportRequest.validKey(thread)) {
                             Object owner = param.args[3];
@@ -381,10 +428,21 @@ public final class DirectLiveCapture {
 
     private static void enqueuePage(List<?> items, String account, String thread,
                                     String source, String details) {
-        if (items.size() > 512) { discard("native_page_too_large"); return; }
-        if (pendingPages.incrementAndGet() > 8) {
+        // A row batch is the whole in-memory conversation: a long thread scrolled to its start easily
+        // exceeds a few hundred rows. Only references are copied here; serialization runs on the worker.
+        if (items.size() > 20_000) {
+            discard("native_page_too_large");
+            DirectTrace.summary("page_summary", "observer=" + source + " result=dropped_too_large items=" + items.size());
+            return;
+        }
+        // A native page is not repeated (Instagram merges it and moves on): never dropped for room.
+        boolean nativePage = "native_page".equals(source);
+        if (pendingPages.incrementAndGet() > (nativePage ? 64 : 8)) {
             pendingPages.decrementAndGet();
+            // Row batches are whole snapshots rebuilt on every change: the next one carries the
+            // same messages. A native page is not repeated: say so, it is a real coverage gap.
             discard("page_queue_full");
+            DirectTrace.summary("page_summary", "observer=" + source + " result=dropped_queue_full items=" + items.size());
             return;
         }
         boolean posted = false;
@@ -400,15 +458,16 @@ public final class DirectLiveCapture {
                                           String source, String details) {
         int queued = 0;
         try {
-            if (!FeatureFlags.directMediaLibrary || !FeatureFlags.directMediaConsolidation) return;
+            if (!captureEnabled()) return;
             for (Object model : items) {
                 if (!rowModel.getType().isInstance(model)) {
                     discard(source + "_non_message_model");
                     continue;
                 }
                 try {
+                    mirror(model, account, thread);
                     String type = modelType(model);
-                    if (isMediaType(type) && captureScoped(model, account, thread, type, source)) queued++;
+                    if (mediaEnabled() && isMediaType(type) && captureScoped(model, account, thread, type, source)) queued++;
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     discard("page_item_" + failure.getClass().getSimpleName());
                 }
@@ -420,6 +479,40 @@ public final class DirectLiveCapture {
         } finally {
             pendingPages.decrementAndGet();
         }
+    }
+
+    private static boolean mediaEnabled() {
+        return FeatureFlags.directMediaLibrary && FeatureFlags.directMediaConsolidation;
+    }
+
+    private static boolean captureEnabled() {
+        return mediaEnabled() || DirectMirrorCapture.enabled();
+    }
+
+    /** Offers any message model, of any type, to the offline mirror. */
+    private static void mirror(Object model, String account, String sourceThread) {
+        if (!DirectMirrorCapture.enabled() || !ImportRequest.validKey(account)) return;
+        try {
+            String id = (String) serverId.invoke(model);
+            Object key = threadKey.get(model);
+            String modelThread = key == null ? null : (String) threadId.get(key);
+            if (ImportRequest.validKey(modelThread) && ImportRequest.validKey(sourceThread)
+                    && !modelThread.equals(sourceThread)) return;
+            String thread = ImportRequest.validKey(modelThread) ? modelThread : sourceThread;
+            if (!ImportRequest.validKey(id) || !ImportRequest.validKey(thread)) return;
+            DirectMirrorCapture.offer(model, account, thread, id);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            discard("mirror_" + failure.getClass().getSimpleName());
+        }
+    }
+
+    /** Instagram's own JSON for one message model (the same JSON direct.db stores). */
+    static String json(Object model) throws ReflectiveOperationException {
+        StringWriter json = new StringWriter();
+        Object generator = newGenerator.invoke(jsonFactory, json);
+        serialize.invoke(null, generator, model);
+        generator.getClass().getMethod("close").invoke(generator);
+        return json.toString();
     }
 
     private static boolean capture(Object model, String id, String account, String thread, String type,

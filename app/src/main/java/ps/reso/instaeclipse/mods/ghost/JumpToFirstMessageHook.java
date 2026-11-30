@@ -1,5 +1,7 @@
 package ps.reso.instaeclipse.mods.ghost;
 
+import ps.reso.instaeclipse.library.core.SaveConversationOutcome;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
@@ -31,6 +33,7 @@ public class JumpToFirstMessageHook {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static int threadHeaderId, actionBarEndId;
     private static volatile Runnable running;
+    private static volatile java.util.function.Consumer<SaveConversationOutcome.Scroll> runningEnd;
 
     public void install() {
         CurrentThreadTracker.addListener((activity, threadId) -> {
@@ -72,22 +75,33 @@ public class JumpToFirstMessageHook {
     }
 
     private static void toggle(Activity a) {
-        run(a, null);
+        run(a, (Runnable) null);
     }
 
-    /** Scrolls to the first message; {@code onDone} runs once it's reached (or the list is
-     *  missing / the 5 min cap hits), not when the user stops it. Tapping again stops. */
+    /** Scrolls to the first message; {@code onDone} runs once the scroll ends, for any reason. */
     static void run(Activity a, Runnable onDone) {
+        run(a, onDone == null ? null : reason -> onDone.run());
+    }
+
+    /**
+     * Scrolls to the first message and reports why it ended: TOP_REACHED (nothing new for 3 s and the
+     * list cannot scroll further up), STALLED (nothing new but it could: a slow or failed page),
+     * TIMEOUT (5 min), DETACHED, NO_LIST, or STOPPED_BY_USER (tapped again).
+     */
+    static void run(Activity a, java.util.function.Consumer<SaveConversationOutcome.Scroll> onEnd) {
         if (running != null) {
             MAIN.removeCallbacks(running);
             running = null;
+            java.util.function.Consumer<SaveConversationOutcome.Scroll> stopped = runningEnd;
+            runningEnd = null;
             ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, R.string.ig_jump_first_stopped), Toast.LENGTH_SHORT).show();
+            if (stopped != null) stopped.accept(SaveConversationOutcome.Scroll.STOPPED_BY_USER);
             return;
         }
         View list = findMessageList(a.getWindow().getDecorView());
         if (list == null) {
             ModuleLog.line("(IE|JumpFirst) ⚠️ message list not found");
-            if (onDone != null) onDone.run();
+            if (onEnd != null) onEnd.accept(SaveConversationOutcome.Scroll.NO_LIST);
             return;
         }
         ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, R.string.ig_jump_first_loading), Toast.LENGTH_SHORT).show();
@@ -95,15 +109,21 @@ public class JumpToFirstMessageHook {
         final long[] lastChange = {System.currentTimeMillis()};
         final int[] lastCount = {itemCount(list)};
         final int[] lastOffset = {scrollOffset(list)};
+        runningEnd = onEnd;
         running = new Runnable() {
+            private void end(SaveConversationOutcome.Scroll reason) {
+                running = null;
+                runningEnd = null;
+                ModuleLog.line("(IE|JumpFirst) ended reason=" + reason + " items=" + lastCount[0]
+                        + " seconds=" + (System.currentTimeMillis() - started) / 1000);
+                if (onEnd != null) onEnd.accept(reason);
+            }
+
             @Override
             public void run() {
                 if (running != this) return;
-                if (!list.isAttachedToWindow() || System.currentTimeMillis() - started > 5 * 60_000) {
-                    running = null;
-                    if (onDone != null) onDone.run();
-                    return;
-                }
+                if (!list.isAttachedToWindow()) { end(SaveConversationOutcome.Scroll.DETACHED); return; }
+                if (System.currentTimeMillis() - started > 5 * 60_000) { end(SaveConversationOutcome.Scroll.TIMEOUT); return; }
                 list.scrollBy(0, list.canScrollVertically(-1) ? -list.getHeight() * 4 : -1);
                 int count = itemCount(list), off = scrollOffset(list);
                 if (count != lastCount[0] || off != lastOffset[0]) {
@@ -111,10 +131,13 @@ public class JumpToFirstMessageHook {
                     lastOffset[0] = off;
                     lastChange[0] = System.currentTimeMillis();
                 } else if (System.currentTimeMillis() - lastChange[0] > 3000) {
-                    // nothing moved and nothing new loaded for 3 s: this is the first message
-                    running = null;
-                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, R.string.ig_jump_first_done), Toast.LENGTH_SHORT).show();
-                    if (onDone != null) onDone.run();
+                    if (list.canScrollVertically(-1)) {
+                        end(SaveConversationOutcome.Scroll.STALLED);
+                    } else {
+                        // Nothing moved and nothing new loaded for 3 s at the top of the list.
+                        ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, R.string.ig_jump_first_done), Toast.LENGTH_SHORT).show();
+                        end(SaveConversationOutcome.Scroll.TOP_REACHED);
+                    }
                     return;
                 }
                 MAIN.postDelayed(this, 250);

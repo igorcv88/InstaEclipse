@@ -72,6 +72,8 @@
 
         <activity android:name=".library.ui.MediaLibraryActivity" android:exported="false" />
         <activity android:name=".library.ui.LibraryViewerActivity" android:exported="false" />
+        <activity android:name=".library.ui.MirrorThreadsActivity" android:exported="false" />
+        <activity android:name=".library.ui.MirrorThreadActivity" android:exported="false" />
         <activity android:name=".library.ui.ConversationGalleryEntry"
             android:exported="true" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" />

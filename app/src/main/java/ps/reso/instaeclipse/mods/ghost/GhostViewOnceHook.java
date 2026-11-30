@@ -101,7 +101,13 @@ public class GhostViewOnceHook {
                     param.setResult(null);
                     return;
                 }
-                if (FeatureFlags.isGhostViewOnce) param.setResult(null);
+                // The processor of a persisted mutation: skipping it must still complete Instagram's
+                // callback, or the conversation's mutation queue ("secondary-<thread>", shared with
+                // the normal thread seen and reactions) stays blocked behind it. onReporter does that.
+                if (FeatureFlags.isGhostViewOnce && param.method instanceof Method m
+                        && ViewOnceSeenAfterKeep.onReporter(param.thisObject, m, param.args)) {
+                    param.setResult(null);
+                }
             }
         };
     }

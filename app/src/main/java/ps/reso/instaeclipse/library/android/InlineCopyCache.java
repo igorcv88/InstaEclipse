@@ -69,7 +69,14 @@ final class InlineCopyCache {
             return Math.max(1, value.bitmap.getAllocationByteCount());
         }
     };
-    private static final Map<String, Index> INDEXES = new ConcurrentHashMap<>();
+    /** Index of the most recently opened conversations only (each holds up to 2000 keys). */
+    private static final int MAX_INDEXES = 16;
+    private static final Map<String, Index> INDEXES = Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, Index>(32, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Index> eldest) {
+                    return size() > MAX_INDEXES;
+                }
+            });
     private static final Map<String, Future<?>> LOADING = new ConcurrentHashMap<>();
     /** Conversations whose first index fetch the main thread already waited for (once only). */
     private static final java.util.Set<String> WAITED = ConcurrentHashMap.newKeySet();
@@ -127,12 +134,16 @@ final class InlineCopyCache {
         if (index == null || index.generation != generation) {
             Future<?> pending = fetch(context, account, thread, generation);
             if (wait && index == null && pending != null && WAITED.add(scope)) {
+                long started = android.os.SystemClock.uptimeMillis();
                 try {
                     // Once per conversation and process: a few frames at most, to know which
                     // bubbles to hide before the first frame instead of flashing them.
                     pending.get(FIRST_INDEX_WAIT_MS, TimeUnit.MILLISECONDS);
+                    DirectTrace.summary("inline_index", "result=awaited main_thread_ms="
+                            + (android.os.SystemClock.uptimeMillis() - started));
                 } catch (TimeoutException late) {
-                    DirectTrace.summary("inline_index", "result=late");
+                    DirectTrace.summary("inline_index", "result=late main_thread_ms="
+                            + (android.os.SystemClock.uptimeMillis() - started));
                 } catch (Exception failure) {
                     DirectTrace.summary("inline_index", "result=" + failure.getClass().getSimpleName());
                 }
@@ -150,9 +161,14 @@ final class InlineCopyCache {
         try {
             Future<?> started = BACKGROUND.submit(() -> {
                 try {
-                    Map<String, Boolean> keys = load(app, account, thread);
+                    Bundle[] bundled = new Bundle[1];
+                    Map<String, Boolean> keys = load(app, account, thread, bundled);
                     if (keys == null) return;
+                    // Previews that came with the index are module answers of this open: they are
+                    // remembered before the index is published, so a row that sees the index hits.
+                    int decoded = rememberBundled(account, thread, keys, bundled[0], generation);
                     INDEXES.put(scope, new Index(keys, generation));
+                    if (decoded > 0) DirectTrace.summary("inline_index", "result=bundled decoded=" + decoded);
                     prefetch(app, account, thread, keys, generation);
                 } catch (RuntimeException failure) {
                     DirectTrace.summary("inline_index", "result=" + failure.getClass().getSimpleName());
@@ -168,13 +184,36 @@ final class InlineCopyCache {
         }
     }
 
-    private static Map<String, Boolean> load(Context context, String account, String thread) {
+    private static int rememberBundled(String account, String thread, Map<String, Boolean> keys, Bundle previews,
+                                       long generation) {
+        if (previews == null) return 0;
+        Bundle bytes = previews.getBundle(ConversationGalleryProvider.INDEX_PREVIEWS);
+        ArrayList<String> viewOnce = previews.getStringArrayList(ConversationGalleryProvider.INDEX_VIEW_ONCE);
+        if (bytes == null) return 0;
+        int decoded = 0;
+        for (String message : bytes.keySet()) {
+            Boolean fromMe = keys.get(message);
+            byte[] encoded = bytes.getByteArray(message);
+            if (fromMe == null || encoded == null || !ImportRequest.validKey(message)) continue;
+            Bitmap bitmap = BitmapFactory.decodeByteArray(encoded, 0, encoded.length);
+            if (bitmap == null) continue;
+            if (viewOnce != null && viewOnce.contains(message)) {
+                ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(account, thread, message);
+            }
+            PREVIEWS.put(message(account, thread, message), new Preview(bitmap, fromMe, generation));
+            decoded++;
+        }
+        return decoded;
+    }
+
+    private static Map<String, Boolean> load(Context context, String account, String thread, Bundle[] previews) {
         Bundle scope = new Bundle();
         scope.putString(ConversationGalleryProvider.ACCOUNT, account);
         scope.putString(ConversationGalleryProvider.THREAD, thread);
         Bundle result = context.getContentResolver().call(ConversationGalleryProvider.URI,
                 ConversationGalleryProvider.INDEX_METHOD, null, scope);
         if (result == null) return null;
+        previews[0] = result;
         ArrayList<String> keys = result.getStringArrayList(ConversationGalleryProvider.INDEX_KEYS);
         boolean[] fromMe = result.getBooleanArray(ConversationGalleryProvider.INDEX_FROM_ME);
         if (keys == null || fromMe == null || keys.size() != fromMe.length) return null;
@@ -237,6 +276,10 @@ final class InlineCopyCache {
         Bundle result = context.getContentResolver().call(ConversationGalleryProvider.URI,
                 ConversationGalleryProvider.INLINE_METHOD, null, scope);
         byte[] bytes = result == null ? null : result.getByteArray(ConversationGalleryProvider.INLINE_BYTES);
+        if (bytes != null && result.getBoolean(ConversationGalleryProvider.INLINE_VIEW_ONCE, false)) {
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(
+                    selection.accountKey, selection.threadKey, selection.messageKey);
+        }
         return bytes == null ? null : BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
     }
 }

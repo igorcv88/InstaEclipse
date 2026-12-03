@@ -22,7 +22,6 @@ import org.luckypray.dexkit.result.MethodData;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -47,8 +46,8 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  *
  * - Viewer adapter: declaring class of the method using "search_result_rendered"
  *   (X.0U9B on 452, X.0Q5U on 451). Its private (List, boolean×3) void method is the only place
- *   viewer rows are built; we filter that list. Refresh replays the last native
- *   unfiltered builder input, because the older no-arg rebuild method may not exist.
+ *   viewer rows are built; we filter that list. Refresh invokes the native full
+ *   rebuild; replaying the row append method directly would duplicate rows.
  * - Viewer record: class using "XDTViewerFeedbackDict" holds the viewer's
  *   com.instagram.user.model.User (found by type); username via UserUtils.
  * - UI: a search field and sort popup added above the RecyclerView using this adapter.
@@ -63,19 +62,6 @@ public class StoryViewerSearchHook {
     private static final String SORT_KEY = "sort_mode";
     private static final Map<Object, Boolean> INJECTED = Collections.synchronizedMap(new WeakHashMap<>());
     private static Method rebuild;
-    private static Method rowBuilder;
-    private static final Map<Object, BuilderInput> INPUTS = Collections.synchronizedMap(new WeakHashMap<>());
-
-    private static final class BuilderInput {
-        final List<?> rows;
-        final boolean first, second, third;
-        BuilderInput(List<?> rows, Object[] args) {
-            this.rows = new ArrayList<>(rows);
-            first = (Boolean) args[1];
-            second = (Boolean) args[2];
-            third = (Boolean) args[3];
-        }
-    }
     private static Class<?> recordClass;
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
@@ -105,8 +91,20 @@ public class StoryViewerSearchHook {
                 break;
             }
             if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); return; }
+            // Verified against the supplied Instagram DEX: A07 appends rows; A0y
+            // resets the row collection, rebuilds all sections and notifies the UI.
+            if (rebuild == null && adapter.getName().equals("X.0Trv")
+                    && build.getName().equals("A07")
+                    && recordClass != null && recordClass.getName().equals("X.0bdF")) {
+                Method candidate = adapter.getDeclaredMethod("A0y");
+                if (candidate.getReturnType() == void.class
+                        && !Modifier.isStatic(candidate.getModifiers())) rebuild = candidate;
+            }
+            if (rebuild == null) {
+                ModuleLog.line(TAG + "viewer rebuild unresolved; controls inactive");
+                return;
+            }
             build.setAccessible(true);
-            rowBuilder = build;
             if (rebuild != null) rebuild.setAccessible(true);
 
             XposedBridge.hookMethod(build, new XC_MethodHook() {
@@ -120,7 +118,6 @@ public class StoryViewerSearchHook {
                     if (context == null) context = UIHookManager.getCurrentActivity();
                     int mode = resolveSortMode(ad, context);
                     if (!(param.args[0] instanceof List<?> list)) return;
-                    INPUTS.put(ad, new BuilderInput(list, param.args));
                     param.args[0] = StoryViewerListOrder.apply(list, recordClass, QUERIES.get(ad),
                             mode, StoryViewerSearchHook::username);
                     injectSearchBox(ad);
@@ -236,20 +233,10 @@ public class StoryViewerSearchHook {
                     || activity.getWindow() == null
                     || findListFor(activity.getWindow().getDecorView(), adapter) == null) return;
             try {
-                BuilderInput input = INPUTS.get(adapter);
-                if (input == null || rowBuilder == null || recordClass == null) {
-                    ModuleLog.line(TAG + "refresh unavailable: missing native builder input");
-                    return;
-                }
+                if (rebuild == null) return;
+                rebuild.invoke(adapter);
                 String query = QUERIES.get(adapter);
-                int mode = resolveSortMode(adapter, activity);
-                List<?> result = StoryViewerListOrder.apply(input.rows, recordClass, query,
-                        mode, StoryViewerSearchHook::username);
-                // Skip the capture hook: the source must remain unfiltered.
-                XposedBridge.invokeOriginalMethod(rowBuilder, adapter,
-                        new Object[]{new ArrayList<>(result), input.first, input.second, input.third});
-                ModuleLog.line(TAG + "refresh nativeRows=" + input.rows.size()
-                        + " outputRows=" + result.size() + " sort=" + mode
+                ModuleLog.line(TAG + "refresh completed sort=" + resolveSortMode(adapter, activity)
                         + " filtering=" + (query != null && !query.isEmpty()));
             } catch (Throwable t) {
                 ModuleLog.line(TAG + "refresh failed: " + t.getClass().getSimpleName());

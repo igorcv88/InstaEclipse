@@ -46,8 +46,8 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  *
  * - Viewer adapter: declaring class of the method using "search_result_rendered"
  *   (X.0U9B on 452, X.0Q5U on 451). Its private (List, boolean×3) void method is the only place
- *   viewer rows are built; we filter that list. Its public no-arg method using
- *   "dismissed_reel_viewers_list_megaphone" rebuilds the list (called after the query changes).
+ *   viewer rows are built; we filter that list. Refresh invokes the native full
+ *   rebuild; replaying the row append method directly would duplicate rows.
  * - Viewer record: class using "XDTViewerFeedbackDict" holds the viewer's
  *   com.instagram.user.model.User (found by type); username via UserUtils.
  * - UI: a search field and sort popup added above the RecyclerView using this adapter.
@@ -91,6 +91,19 @@ public class StoryViewerSearchHook {
                 break;
             }
             if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); return; }
+            // Verified against the supplied Instagram DEX: A07 appends rows; A0y
+            // resets the row collection, rebuilds all sections and notifies the UI.
+            if (rebuild == null && adapter.getName().equals("X.0Trv")
+                    && build.getName().equals("A07")
+                    && recordClass != null && recordClass.getName().equals("X.0bdF")) {
+                Method candidate = adapter.getDeclaredMethod("A0y");
+                if (candidate.getReturnType() == void.class
+                        && !Modifier.isStatic(candidate.getModifiers())) rebuild = candidate;
+            }
+            if (rebuild == null) {
+                ModuleLog.line(TAG + "viewer rebuild unresolved; controls inactive");
+                return;
+            }
             build.setAccessible(true);
             if (rebuild != null) rebuild.setAccessible(true);
 
@@ -104,11 +117,10 @@ public class StoryViewerSearchHook {
                     Context context = AndroidAppHelper.currentApplication();
                     if (context == null) context = UIHookManager.getCurrentActivity();
                     int mode = resolveSortMode(ad, context);
-                    injectSearchBox(ad);
                     if (!(param.args[0] instanceof List<?> list)) return;
-                    // The source list is never modified; only loaded viewer sections are changed.
                     param.args[0] = StoryViewerListOrder.apply(list, recordClass, QUERIES.get(ad),
                             mode, StoryViewerSearchHook::username);
+                    injectSearchBox(ad);
                 }
             });
             ModuleLog.line(TAG + "✅ adapter " + adapter.getName() + "." + build.getName()
@@ -157,7 +169,8 @@ public class StoryViewerSearchHook {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
                 public void afterTextChanged(Editable s) {
-                    QUERIES.put(adapter, s.toString().trim().toLowerCase(Locale.ROOT));
+                    String query = s.toString().trim().toLowerCase(Locale.ROOT);
+                    QUERIES.put(adapter, query.startsWith("@") ? query.substring(1) : query);
                     requestRebuild(adapter);
                 }
             });
@@ -195,7 +208,8 @@ public class StoryViewerSearchHook {
                 INJECTED.put(adapter, Boolean.TRUE);
                 // Covers early builder calls without a usable context. Once UI is visible,
                 // reapply the saved sort; the cache keeps any newer user choice intact.
-                if (savedSort != StoryViewerListOrder.INSTAGRAM) requestRebuild(adapter);
+                if (savedSort != StoryViewerListOrder.INSTAGRAM)
+                    controls.post(() -> { if (controls.isAttachedToWindow()) requestRebuild(adapter); });
                 ModuleLog.line(TAG + "search and sort added in " + parent.getClass().getSimpleName());
             } catch (Throwable t) {
                 ModuleLog.line(TAG + "⚠️ add controls: " + t);
@@ -211,11 +225,23 @@ public class StoryViewerSearchHook {
     }
 
     private static void requestRebuild(Object adapter) {
-        try {
-            if (rebuild != null) rebuild.invoke(adapter);
-        } catch (Throwable t) {
-            ModuleLog.line(TAG + "⚠️ rebuild: " + t);
-        }
+        if (!FeatureFlags.storyViewerSearch) return;
+        Activity activity = UIHookManager.getCurrentActivity();
+        if (activity == null || activity.isFinishing() || activity.getWindow() == null) return;
+        activity.runOnUiThread(() -> {
+            if (!FeatureFlags.storyViewerSearch || activity.isFinishing()
+                    || activity.getWindow() == null
+                    || findListFor(activity.getWindow().getDecorView(), adapter) == null) return;
+            try {
+                if (rebuild == null) return;
+                rebuild.invoke(adapter);
+                String query = QUERIES.get(adapter);
+                ModuleLog.line(TAG + "refresh completed sort=" + resolveSortMode(adapter, activity)
+                        + " filtering=" + (query != null && !query.isEmpty()));
+            } catch (Throwable t) {
+                ModuleLog.line(TAG + "refresh failed: " + t.getClass().getSimpleName());
+            }
+        });
     }
 
     private static String sortLabel(Activity act, int mode) {

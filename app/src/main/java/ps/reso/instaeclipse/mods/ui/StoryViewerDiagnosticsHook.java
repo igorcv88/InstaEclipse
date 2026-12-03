@@ -56,11 +56,18 @@ public final class StoryViewerDiagnosticsHook {
         final int totalRows;
         final int inspected;
         final Map<String, String> entries;
+        final int seenNull, seenZero, seenPositive, seenOther, seenUnresolved;
 
-        ViewerBatch(int totalRows, int inspected, Map<String, String> entries) {
+        ViewerBatch(int totalRows, int inspected, Map<String, String> entries,
+                    int seenNull, int seenZero, int seenPositive, int seenOther, int seenUnresolved) {
             this.totalRows = totalRows;
             this.inspected = inspected;
             this.entries = entries;
+            this.seenNull = seenNull;
+            this.seenZero = seenZero;
+            this.seenPositive = seenPositive;
+            this.seenOther = seenOther;
+            this.seenUnresolved = seenUnresolved;
         }
     }
 
@@ -141,17 +148,44 @@ public final class StoryViewerDiagnosticsHook {
     private static ViewerBatch capture(List<?> rows, Class<?> viewerRecord) throws Exception {
         Map<String, String> seen = new LinkedHashMap<>();
         int viewerIndex = 0;
+        int seenNull = 0, seenZero = 0, seenPositive = 0, seenOther = 0, seenUnresolved = 0;
+        Field seenField = null;
+        // DEX-verified mapping for the supplied host only. Do not guess an Integer field.
+        if (viewerRecord.getName().equals("X.0bdF")) {
+            try {
+                Field field = viewerRecord.getDeclaredField("A06");
+                if (field.getType() == Integer.class && !Modifier.isStatic(field.getModifiers())) {
+                    field.setAccessible(true);
+                    seenField = field;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        }
         for (Object row : rows) {
             if (row == null || !viewerRecord.isInstance(row)) continue;
             if (viewerIndex >= MAX_ROWS) break;
+            String exactSeen = "unresolved";
+            if (seenField == null) {
+                seenUnresolved++;
+            } else {
+                try {
+                    Integer value = (Integer) seenField.get(row);
+                    if (value == null) { seenNull++; exactSeen = "null"; }
+                    else if (value == 0) { seenZero++; exactSeen = "0"; }
+                    else if (value > 0) { seenPositive++; exactSeen = value.toString(); }
+                    else { seenOther++; exactSeen = value.toString(); }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    seenUnresolved++;
+                }
+            }
             String username = username(row);
             if (username != null && !username.isEmpty()) {
                 String id = pseudonym(username);
-                seen.put(id, viewerIndex + ":" + candidateTimestamps(row));
+                seen.put(id, viewerIndex + ":seen_at=" + exactSeen + ":candidates=" + candidateTimestamps(row));
             }
             viewerIndex++;
         }
-        return new ViewerBatch(rows.size(), viewerIndex, seen);
+        return new ViewerBatch(rows.size(), viewerIndex, seen,
+                seenNull, seenZero, seenPositive, seenOther, seenUnresolved);
     }
 
     private static void emit(Snapshot snap, ViewerBatch batch) {
@@ -177,7 +211,10 @@ public final class StoryViewerDiagnosticsHook {
             snap.entries = batch.entries;
             ModuleLog.line(TAG + "snapshot rows=" + batch.totalRows + " inspected=" + batch.inspected
                     + " tracked=" + batch.entries.size() + " changes=" + changed
-                    + " (timestamps are candidates, not proven view times)");
+                    + " seen_at[null=" + batch.seenNull + ",zero=" + batch.seenZero
+                    + ",positive=" + batch.seenPositive + ",other=" + batch.seenOther
+                    + ",unresolved=" + batch.seenUnresolved + "]"
+                    + " (seen_at semantics on rewatch unverified)");
             for (String detail : details) ModuleLog.line(TAG + detail);
         }
     }

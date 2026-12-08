@@ -193,7 +193,8 @@ public final class ConversationGalleryProvider extends ContentProvider {
         String account = extras.getString(ACCOUNT), thread = extras.getString(THREAD);
         String item = extras.getString(MirrorContract.ITEM);
         try {
-            boolean marked = MessageMirrorRuntime.get(context).markUnsent(account, thread, item);
+            boolean marked = MessageMirrorRuntime.get(context).recordIncomingUnsent(
+                    account, thread, item, extras.getString(MirrorContract.UNSENT_SENDER));
             reply.putBoolean(MirrorContract.MARKED, marked);
             DirectTrace.summary("mirror_unsent", "stage=persisted marked=" + marked);
         } catch (IOException | RuntimeException failure) {

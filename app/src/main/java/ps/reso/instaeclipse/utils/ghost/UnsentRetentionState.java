@@ -148,6 +148,19 @@ public final class UnsentRetentionState {
         }
     }
 
+    /** Drop only IDs named by a removal in this store and thread, even if ownership was unresolved. */
+    public synchronized void forgetRemoval(Object store, String threadId, String messageId, String clientContext) {
+        if (store == null || !validKey(threadId)) return;
+        for (Object entry : new ArrayList<>(entryOrder)) {
+            LinkedHashMap<String, Record> records = byEntry.get(entry);
+            if (records == null || records.isEmpty()) continue;
+            Record owner = records.values().iterator().next();
+            if (owner.store != store || !threadId.equals(owner.threadId)) continue;
+            forget(entry, messageId);
+            forget(entry, clientContext);
+        }
+    }
+
     /** An unresolved removal revokes only that native store's protection, never another account. */
     public synchronized void clearStore(Object store) {
         for (Object entry : new ArrayList<>(entryOrder)) {

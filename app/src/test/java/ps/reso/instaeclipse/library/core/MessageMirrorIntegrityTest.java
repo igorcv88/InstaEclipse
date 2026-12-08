@@ -31,6 +31,29 @@ public class MessageMirrorIntegrityTest {
 
     private static MirrorMessage parse(String json) { return MirrorMessage.parse("1", "9", json); }
 
+    @Test public void incomingUnsendBeforeFirstOfferSurvivesReopenAndLaterObservations() throws Exception {
+        File db = folder.newFile("unsent-first.db");
+        MessageMirror before = mirror(db);
+        assertFalse(before.recordIncomingUnsent("1", "9", "10", "1"));
+        assertTrue(before.recordIncomingUnsent("1", "9", "10", "7"));
+        now += 5_000L;
+        MessageMirror after = mirror(db);
+        after.upsert("1", "9", Collections.singletonList(parse(full("10", "first", 1L))));
+        after.upsert("1", "9", Collections.singletonList(parse(full("10", "later", 1L))));
+        assertEquals(1_000L, after.thread("1", "9").get(0).unsentAt);
+        assertEquals(1, after.deleteThread("1", "9"));
+        after.upsert("1", "9", Collections.singletonList(parse(full("10", "resynced", 1L))));
+        assertEquals(0L, after.thread("1", "9").get(0).unsentAt);
+    }
+
+    @Test public void unsentEventCannotMarkTheSameIdFromAnotherSenderOrAccount() throws Exception {
+        MessageMirror m = mirror(folder.newFile("unsent-scope.db"));
+        assertTrue(m.recordIncomingUnsent("1", "9", "10", "8"));
+        assertTrue(m.recordIncomingUnsent("2", "9", "10", "7"));
+        m.upsert("1", "9", Collections.singletonList(parse(full("10", "first", 1L))));
+        assertEquals(0L, m.thread("1", "9").get(0).unsentAt);
+    }
+
     @Test public void incompleteRepresentationNeverReplacesAComplete() throws Exception {
         MessageMirror m = mirror(folder.newFile("a.db"));
         m.upsert("1", "9", Collections.singletonList(parse(full("10", "oi", 1_700_000_000_000_000L))));

@@ -17,6 +17,22 @@ public class UnsentRetentionStateTest {
         return state.protect(owner, store, "101", "201", id, sender, message);
     }
 
+    @Test public void unresolvedRemovalOnlyRevokesTheNamedIdInTheSameStoreAndThread() {
+        UnsentRetentionState state = new UnsentRetentionState();
+        Object store = new Object(), first = new Object(), second = new Object(), foreign = new Object();
+        assertTrue(state.protect(first, store, "1", "10", "100", "2", new Object()));
+        assertTrue(state.protect(first, store, "1", "10", "101", "2", new Object()));
+        assertTrue(state.protect(second, store, "1", "11", "100", "2", new Object()));
+        assertTrue(state.protect(foreign, new Object(), "3", "10", "100", "2", new Object()));
+
+        state.forgetRemoval(store, "10", "unrelated", null);
+        assertEquals(4, state.size());
+        state.forgetRemoval(store, "10", "100", null);
+        assertEquals("101", state.snapshot(first).get(0).messageId);
+        assertEquals(1, state.snapshot(second).size());
+        assertEquals(1, state.snapshot(foreign).size());
+    }
+
     @Test public void outgoingUnsendIsNeverRetained() {
         assertFalse(protect(entry, "message-1", "101"));
         assertEquals(0, state.size()); assertTrue(state.snapshot(entry).isEmpty());

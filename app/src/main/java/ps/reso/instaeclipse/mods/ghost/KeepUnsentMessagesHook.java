@@ -265,18 +265,19 @@ public class KeepUnsentMessagesHook {
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                 onSettingsChanged();
                 if (!FeatureFlags.keepUnsentMessages || param.args.length == 0) return;
-                // Bulk actions are excluded regardless of optional native sender discovery.
-                for (Object arg : param.args) if (arg instanceof String id && BulkUnsend.isOwnUnsend(id)) {
-                    retained.clearStore(param.thisObject);
+                String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                String id = param.args.length > 1 && param.args[1] instanceof String value ? value : null;
+                String client = param.args.length > 2 && param.args[2] instanceof String value ? value : null;
+                if ((id != null && BulkUnsend.isOwnUnsend(id))
+                        || (client != null && BulkUnsend.isOwnUnsend(client))) {
+                    retained.forgetRemoval(param.thisObject, thread, id, client);
                     return;
                 }
                 UnsentMessageResolver.Selection selected = ownership == null || param.args.length < 3 ? null
-                        : ownership.lookup(param.thisObject, param.args[0],
-                        param.args[1] instanceof String ? (String) param.args[1] : null,
-                        param.args[2] instanceof String ? (String) param.args[2] : null);
+                        : ownership.lookup(param.thisObject, param.args[0], id, client);
                 if (userDeletedLocally()) {
                     if (selected != null) retained.forget(selected.threadEntry, selected.identity());
-                    else retained.clearStore(param.thisObject);
+                    else retained.forgetRemoval(param.thisObject, thread, id, client);
                     return;
                 }
                 if (selected != null && selected.own) {
@@ -284,10 +285,9 @@ public class KeepUnsentMessagesHook {
                     return; // Do not save our own message; native deletion still runs.
                 }
                 if (selected != null) {
-                    String thread = CurrentConversation.threadIdOfKey(param.args[0]);
                     logMessage(selected.message, thread, selected.identity(), selected.accountId + ":" + thread + ":" + selected.identity());
                     ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
-                            selected.accountId, thread, selected.identity());
+                            selected.accountId, thread, selected.messageId, selected.senderId);
                     if (FeatureFlags.keepUnsentInChat && retentionReady
                             && retained.protect(selected.threadEntry, param.thisObject, selected.accountId,
                             thread, selected.identity(), selected.senderId, selected.message)) {
@@ -297,8 +297,7 @@ public class KeepUnsentMessagesHook {
                     return;
                 }
                 // Unknown ownership is history-only, preserving the upstream logger fallback.
-                // Do not let a previously retained object reappear after this unresolved removal.
-                retained.clearStore(param.thisObject);
+                retained.forgetRemoval(param.thisObject, thread, id, client);
                 String threadId = threadIdOf(param.args[0]);
                 for (Object a : param.args) {
                     if (a instanceof String && ((String) a).length() >= 6) logRemoved(param.thisObject, param.args[0], threadId, (String) a);

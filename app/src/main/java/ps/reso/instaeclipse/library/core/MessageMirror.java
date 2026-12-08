@@ -27,7 +27,7 @@ import java.util.zip.Inflater;
  * size is walked through the index without loading it whole.
  */
 public final class MessageMirror {
-    static final int VERSION = 2;
+    static final int VERSION = 3;
     /** Distinct versions kept per message. */
     static final int MAX_REVISIONS = 64;
     /** Rows one offer may carry; the host splits larger pages. */
@@ -60,16 +60,22 @@ public final class MessageMirror {
                         + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, title TEXT, participants_json TEXT,"
                         + "updated_at INTEGER NOT NULL, PRIMARY KEY(account_key, thread_key))");
             }
-            // v2: unsend marker, every distinct version, a total order for keyset paging.
-            sql.exec("ALTER TABLE messages ADD COLUMN unsent_at INTEGER");
-            sql.exec("CREATE TABLE IF NOT EXISTS revisions("
+            if (version < 2) {
+                // v2: unsend marker, every distinct version, a total order for keyset paging.
+                sql.exec("ALTER TABLE messages ADD COLUMN unsent_at INTEGER");
+                sql.exec("CREATE TABLE IF NOT EXISTS revisions("
+                        + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, item_id TEXT NOT NULL,"
+                        + "json_sha TEXT NOT NULL, json BLOB NOT NULL, first_seen INTEGER NOT NULL,"
+                        + "PRIMARY KEY(account_key, thread_key, item_id, json_sha))");
+                sql.exec("INSERT OR IGNORE INTO revisions(account_key, thread_key, item_id, json_sha, json, first_seen)"
+                        + " SELECT account_key, thread_key, item_id, json_sha, json, updated_at FROM messages");
+                sql.exec("DROP INDEX IF EXISTS messages_order");
+                sql.exec("CREATE INDEX messages_order ON messages(account_key, thread_key, timestamp_us, item_id)");
+            }
+            sql.exec("CREATE TABLE IF NOT EXISTS unsent_events("
                     + "account_key TEXT NOT NULL, thread_key TEXT NOT NULL, item_id TEXT NOT NULL,"
-                    + "json_sha TEXT NOT NULL, json BLOB NOT NULL, first_seen INTEGER NOT NULL,"
-                    + "PRIMARY KEY(account_key, thread_key, item_id, json_sha))");
-            sql.exec("INSERT OR IGNORE INTO revisions(account_key, thread_key, item_id, json_sha, json, first_seen)"
-                    + " SELECT account_key, thread_key, item_id, json_sha, json, updated_at FROM messages");
-            sql.exec("DROP INDEX IF EXISTS messages_order");
-            sql.exec("CREATE INDEX messages_order ON messages(account_key, thread_key, timestamp_us, item_id)");
+                    + "sender_id TEXT NOT NULL, unsent_at INTEGER NOT NULL,"
+                    + "PRIMARY KEY(account_key, thread_key, item_id, sender_id))");
             sql.setUserVersion(VERSION);
             return null;
         });
@@ -111,6 +117,14 @@ public final class MessageMirror {
                 List<Map<String, Object>> existing = sql.query("SELECT json_sha, text, sender_id, timestamp_us,"
                         + " item_type FROM messages WHERE account_key=? AND thread_key=? AND item_id=?",
                         accountKey, threadKey, m.itemId);
+                if (!existing.isEmpty()) {
+                    String sender = Sql.Rows.getString(existing.get(0), "sender_id");
+                    if (sender != null && m.senderId != null && !sender.equals(m.senderId)) {
+                        status[i] = MirrorOfferQueue.Ack.REJECTED;
+                        refused++;
+                        continue;
+                    }
+                }
                 if (existing.isEmpty()) {
                     byte[] packed = deflate(m.json);
                     sql.insert("INSERT INTO messages(account_key, thread_key, item_id, client_context, sender_id,"
@@ -119,6 +133,7 @@ public final class MessageMirror {
                             accountKey, threadKey, m.itemId, m.clientContext, m.senderId, m.itemType,
                             m.timestampMicros, m.text, packed, sha, now, now);
                     revision(accountKey, threadKey, m.itemId, sha, packed, now);
+                    applyUnsentEvent(accountKey, threadKey, m.itemId);
                     inserted++;
                     continue;
                 }
@@ -144,6 +159,7 @@ public final class MessageMirror {
                         m.clientContext, m.senderId, m.itemType, m.timestampMicros, m.timestampMicros,
                         m.text, packed, sha, now, edited ? 1 : 0, now,
                         accountKey, threadKey, m.itemId);
+                applyUnsentEvent(accountKey, threadKey, m.itemId);
                 updated++;
             }
             return new Upsert(inserted, updated, unchanged, partial, refused, status);
@@ -184,11 +200,36 @@ public final class MessageMirror {
                 + " AND thread_key=? AND item_id=?", clock.nowMillis(), accountKey, threadKey, itemId) > 0;
     }
 
+    /** Persist verified removals even if the asynchronous page offer has not arrived yet. */
+    public boolean recordIncomingUnsent(String accountKey, String threadKey, String itemId, String senderId) {
+        if (!ImportRequest.validKey(accountKey) || !ImportRequest.validKey(threadKey)
+                || !ImportRequest.validKey(itemId) || !ImportRequest.validKey(senderId)
+                || accountKey.equals(senderId)) return false;
+        return sql.inTransaction(() -> {
+            sql.exec("INSERT OR IGNORE INTO unsent_events(account_key, thread_key, item_id, sender_id, unsent_at)"
+                    + " VALUES(?,?,?,?,?)", accountKey, threadKey, itemId, senderId, clock.nowMillis());
+            applyUnsentEvent(accountKey, threadKey, itemId);
+            return true;
+        });
+    }
+
+    private void applyUnsentEvent(String accountKey, String threadKey, String itemId) {
+        sql.update("UPDATE messages SET unsent_at=(SELECT e.unsent_at FROM unsent_events e"
+                + " WHERE e.account_key=messages.account_key AND e.thread_key=messages.thread_key"
+                + " AND e.item_id=messages.item_id AND e.sender_id=messages.sender_id)"
+                + " WHERE account_key=? AND thread_key=? AND item_id=? AND unsent_at IS NULL"
+                + " AND EXISTS (SELECT 1 FROM unsent_events e WHERE e.account_key=messages.account_key"
+                + " AND e.thread_key=messages.thread_key AND e.item_id=messages.item_id"
+                + " AND e.sender_id=messages.sender_id)",
+                accountKey, threadKey, itemId);
+    }
+
     /** Deletes one conversation (messages, revisions, title). Returns the messages removed. */
     public int deleteThread(String accountKey, String threadKey) {
         return sql.inTransaction(() -> {
             int removed = sql.update("DELETE FROM messages WHERE account_key=? AND thread_key=?", accountKey, threadKey);
             sql.update("DELETE FROM revisions WHERE account_key=? AND thread_key=?", accountKey, threadKey);
+            sql.update("DELETE FROM unsent_events WHERE account_key=? AND thread_key=?", accountKey, threadKey);
             sql.update("DELETE FROM threads WHERE account_key=? AND thread_key=?", accountKey, threadKey);
             return removed;
         });

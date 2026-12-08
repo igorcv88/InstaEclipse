@@ -21,7 +21,7 @@ final class InlineCopyCache {
     private static final long FIRST_INDEX_WAIT_MS = 60;
     private static final int PREFETCH = 24;
 
-    private record Key(String host, String account, String thread, String part, boolean fromMe) {
+    record Key(String host, String account, String thread, String part, boolean fromMe) {
         Key(ImportRequest selection) {
             this(selection.packageName, selection.accountKey, selection.threadKey, selection.messageKey,
                     selection.fromMe);
@@ -108,6 +108,7 @@ final class InlineCopyCache {
             }
         }
         synchronized (LOCK) {
+            if (!ORDER.enter(open)) return null;
             Cached value = PREVIEWS.get(new Key(selection));
             return value != null && value.open == open ? value.preview : null;
         }
@@ -148,10 +149,11 @@ final class InlineCopyCache {
             ImportRequest partSelection = ImportRequest.forMessage(selection.packageName, selection.accountKey,
                     selection.threadKey, part, directions[i]);
             Key key = new Key(partSelection);
-            byte[] bytes = bundled == null ? null : bundled.getByteArray(part);
-            String revision = revisions == null ? null : revisions.getString(part);
+            String slot = ConversationGalleryProvider.previewSlot(part, directions[i]);
+            byte[] bytes = bundled == null ? null : bundled.getByteArray(slot);
+            String revision = revisions == null ? null : revisions.getString(slot);
             if (bytes != null && revision != null) {
-                warm(open, decode(key, bytes, revision, viewOnce != null && viewOnce.contains(part)));
+                warm(open, decode(key, bytes, revision, viewOnce != null && viewOnce.contains(slot)));
             } else {
                 try {
                     BACKGROUND.execute(() -> prefetch(context, partSelection, open));

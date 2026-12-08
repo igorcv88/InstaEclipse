@@ -33,7 +33,13 @@ public class UnsentLog {
         public final String id;       // message id (lets a kept bubble be re-marked after a restart; may be "")
         public final String sender;   // best-effort sender label (may be "")
         public final String text;
+        public final String account, senderId;
         public Entry(long time, String thread, String id, String sender, String text) {
+            this(time, thread, id, sender, text, "", "");
+        }
+        Entry(long time, String thread, String id, String sender, String text, String account, String senderId) {
+            this.account = account;
+            this.senderId = senderId;
             this.time = time; this.thread = thread; this.id = id == null ? "" : id;
             this.sender = sender; this.text = text;
         }
@@ -43,6 +49,8 @@ public class UnsentLog {
     private static final int MAX_ENTRIES = 1000;
 
     private static final List<Entry> cache = new ArrayList<>();
+    private record Key(String account, String thread, String item, String sender) {}
+    private static final java.util.Set<Key> verified = new java.util.HashSet<>();
     private static boolean loaded = false;
     private static boolean loadFailed = false;
 
@@ -66,9 +74,11 @@ public class UnsentLog {
             List<Entry> next = new ArrayList<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                next.add(new Entry(o.optLong("t"), o.optString("th", ""), o.optString("id", ""), o.optString("s", ""), o.optString("m", "")));
+                next.add(new Entry(o.optLong("t"), o.optString("th", ""), o.optString("id", ""), o.optString("s", ""), o.optString("m", ""),
+                        o.optString("account", ""), o.optString("sender_id", "")));
             }
             cache.addAll(next);
+            reindex();
         } catch (Throwable t) {
             loadFailed = true;
             ModuleLog.line("(IE|UnsentLog) local history could not be loaded");
@@ -88,7 +98,13 @@ public class UnsentLog {
     public static synchronized RemovalResult removeEntry(Entry selected) {
         ensureLoaded();
         if (loadFailed) return RemovalResult.FAILED;
-        return removeEntryFrom(cache, selected, file());
+        RemovalResult result = removeEntryFrom(cache, selected, file());
+        if (result == RemovalResult.REMOVED) {
+            reindex();
+            ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
+                    selected.account, selected.thread, selected.id);
+        }
+        return result;
     }
 
     /** Synthetic-list/file seam; never looks up real user history. */
@@ -114,6 +130,10 @@ public class UnsentLog {
                 JSONObject object = new JSONObject();
                 object.put("t", entry.time); object.put("th", entry.thread);
                 object.put("id", entry.id);
+                if (!entry.account.isEmpty()) {
+                    object.put("account", entry.account);
+                    object.put("sender_id", entry.senderId);
+                }
                 object.put("s", entry.sender); object.put("m", entry.text);
                 array.put(object);
             }
@@ -135,17 +155,47 @@ public class UnsentLog {
 
     /** Add a captured unsent message (deduped against a recent identical text in the same thread). */
     public static synchronized void add(String thread, String id, String sender, String text) {
+        add(thread, id, sender, text, "", "");
+    }
+
+    public static synchronized void add(String thread, String id, String sender, String text,
+                                        String account, String senderId) {
         if (text == null || text.isEmpty()) return;
         ensureLoaded();
         String th = thread == null ? "" : thread;
-        // Skip if the same text was just logged for this thread (avoid reconcile-driven dupes).
-        for (int i = cache.size() - 1, seen = 0; i >= 0 && seen < 10; i--, seen++) {
-            Entry e = cache.get(i);
-            if (th.equals(e.thread) && text.equals(e.text)) return;
+        Key key = new Key(account, th, id, senderId);
+        if (!account.isEmpty() && verified.contains(key)) return;
+        if (account.isEmpty()) {
+            for (int i = cache.size() - 1, seen = 0; i >= 0 && seen < 10; i--, seen++) {
+                Entry e = cache.get(i);
+                if (e.account.isEmpty() && th.equals(e.thread) && java.util.Objects.equals(id, e.id)) return;
+            }
         }
-        cache.add(new Entry(System.currentTimeMillis(), th, id == null ? "" : id, sender == null ? "" : sender, text));
+        cache.add(new Entry(System.currentTimeMillis(), th, id, sender == null ? "" : sender, text,
+                account, senderId));
         while (cache.size() > MAX_ENTRIES) cache.remove(0);
+        reindex();
         persist();
+    }
+
+    private static void reindex() {
+        verified.clear();
+        for (Entry entry : cache) {
+            if (!entry.account.isEmpty() && !entry.thread.isEmpty() && !entry.id.isEmpty()
+                    && !entry.senderId.isEmpty() && !entry.account.equals(entry.senderId)) {
+                verified.add(new Key(entry.account, entry.thread, entry.id, entry.senderId));
+            }
+        }
+    }
+
+    public static synchronized boolean hasVerified() {
+        ensureLoaded();
+        return !verified.isEmpty();
+    }
+
+    public static synchronized boolean containsVerified(String account, String thread, String item, String sender) {
+        ensureLoaded();
+        return verified.contains(new Key(account, thread, item, sender));
     }
 
     /** All entries, newest first. */
@@ -168,8 +218,11 @@ public class UnsentLog {
     public static synchronized int size() { ensureLoaded(); return cache.size(); }
 
     public static synchronized void clear() {
+        ensureLoaded();
         cache.clear();
+        reindex();
         persist();
+        ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(null, null, null);
     }
 
     /** Remove only one thread's entries. */
@@ -177,6 +230,10 @@ public class UnsentLog {
         ensureLoaded();
         if (thread == null) return;
         boolean changed = cache.removeIf(e -> thread.equals(e.thread));
-        if (changed) persist();
+        if (changed) {
+            reindex();
+            persist();
+            ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(null, thread, null);
+        }
     }
 }

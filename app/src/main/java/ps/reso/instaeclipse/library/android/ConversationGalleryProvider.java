@@ -238,6 +238,10 @@ public final class ConversationGalleryProvider extends ContentProvider {
     }
 
     /** Keys only, no bytes: which bubbles of the open conversation the rows can replace. */
+    static String previewSlot(String messageKey, boolean fromMe) {
+        return (fromMe ? "1:" : "0:") + messageKey;
+    }
+
     private static Bundle index(Context context, String caller, Bundle extras) {
         if (extras == null || !enabled(context)) return null;
         String account = extras.getString(ACCOUNT);
@@ -273,9 +277,10 @@ public final class ConversationGalleryProvider extends ContentProvider {
                     continue;
                 }
                 if (bytes + encoded.length > INDEX_BUNDLE_BYTES) break;
-                previews.putByteArray(scope.messageKey, encoded);
-                revisions.putString(scope.messageKey, copy.sha256);
-                if (copy.viewOnce) viewOnce.add(scope.messageKey);
+                String slot = previewSlot(scope.messageKey, scope.fromMe);
+                previews.putByteArray(slot, encoded);
+                revisions.putString(slot, copy.sha256);
+                if (copy.viewOnce) viewOnce.add(slot);
                 bytes += encoded.length;
                 bundled++;
             }

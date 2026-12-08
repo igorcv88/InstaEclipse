@@ -9,13 +9,13 @@ import java.security.NoSuchAlgorithmException;
 import ps.reso.instaeclipse.library.core.DirectProgress;
 
 /** Opt-in logcat trace. No IDs, URLs, content or paths are emitted. */
-final class DirectTrace {
+public final class DirectTrace {
     static final String TAG = "IEDirectTrace";
     static final DirectProgress PROGRESS = DirectTrace::event;
 
     private DirectTrace() {}
 
-    static void event(String account, String thread, String part, String stage, String detail) {
+    public static void event(String account, String thread, String part, String stage, String detail) {
         if (!enabled()) return;
         Log.d(TAG, "thread=" + alias(account, thread) + " part=" + alias(account, thread, part)
                 + " stage=" + stage + " " + detail);

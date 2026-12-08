@@ -54,6 +54,7 @@ public final class MirrorMessage {
         String sender = message.optString("user_id", null);
         if (sender != null && sender.isEmpty()) sender = null;
         String context = message.optString("client_context", null);
+        if (itemId.equals(context)) return null;
         if (context != null && (context.isEmpty() || context.length() > 128)) context = null;
         long micros = timestampMicros(message);
         String text = message.optString("text", null);

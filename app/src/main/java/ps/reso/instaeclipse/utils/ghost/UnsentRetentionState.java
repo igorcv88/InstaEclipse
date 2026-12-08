@@ -74,6 +74,29 @@ public final class UnsentRetentionState {
         return true;
     }
 
+    /** Rebind transitively only from the same verified native store and live account/thread. */
+    public synchronized int rebind(Object entry, Object store, String account, String thread) {
+        if (entry == null || store == null || !ConversationIdentity.validId(account) || !validKey(thread)
+                || byEntry.containsKey(entry)) return 0;
+        for (Object previous : new ArrayList<>(entryOrder)) {
+            LinkedHashMap<String, Record> records = byEntry.get(previous);
+            if (records == null || records.isEmpty()) continue;
+            Record owner = records.values().iterator().next();
+            if (owner.store != store || !owner.accountId.equals(account) || !owner.threadId.equals(thread)) continue;
+            byEntry.remove(previous);
+            byEntry.put(entry, records);
+            for (Iterator<Object> entries = entryOrder.iterator(); entries.hasNext();) {
+                if (entries.next() == previous) {
+                    entries.remove();
+                    break;
+                }
+            }
+            entryOrder.addLast(entry);
+            return records.size();
+        }
+        return 0;
+    }
+
     /** Detached immutable list; neither later purges nor caller list edits can change this state. */
     public synchronized List<Record> snapshot(Object threadEntry) {
         LinkedHashMap<String, Record> records = byEntry.get(threadEntry);
@@ -161,7 +184,38 @@ public final class UnsentRetentionState {
         }
     }
 
-    /** An unresolved removal revokes only that native store's protection, never another account. */
+    public synchronized void forgetHistory(String account, String thread, String item) {
+        for (Object entry : new ArrayList<>(entryOrder)) {
+            LinkedHashMap<String, Record> records = byEntry.get(entry);
+            if (records == null || records.isEmpty()) continue;
+            Record owner = records.values().iterator().next();
+            if ((account != null && !account.equals(owner.accountId))
+                    || (thread != null && !thread.equals(owner.threadId))) continue;
+            if (item == null) clearOwner(entry);
+            else forget(entry, item);
+        }
+    }
+
+    public synchronized boolean contains(String account, String thread, String item, String sender) {
+        for (LinkedHashMap<String, Record> records : byEntry.values()) {
+            Record record = records.get(item);
+            if (record != null && record.accountId.equals(account) && record.threadId.equals(thread)
+                    && record.senderId.equals(sender)) return true;
+        }
+        return false;
+    }
+
+    public synchronized boolean containsNative(String account, String thread, String item, String sender,
+                                               Object message) {
+        for (LinkedHashMap<String, Record> records : byEntry.values()) {
+            Record record = records.get(item);
+            if (record != null && record.message == message && record.accountId.equals(account)
+                    && record.threadId.equals(thread) && record.senderId.equals(sender)) return true;
+        }
+        return false;
+    }
+
+    /** Clears all session records owned by one native store. */
     public synchronized void clearStore(Object store) {
         for (Object entry : new ArrayList<>(entryOrder)) {
             LinkedHashMap<String, Record> records = byEntry.get(entry);

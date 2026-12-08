@@ -145,6 +145,8 @@ public final class DirectStoreRow {
         }
         String clientContext = message.optString("client_context", null);
         if (serverItemId.equals(clientContext)) return null;
+        String jsonThread = message.optString("thread_id", null);
+        if (jsonThread != null && !jsonThread.isEmpty() && !threadId.equals(jsonThread)) return null;
         String jsonId = message.optString("item_id", null);
         if (jsonId != null && !jsonId.equals(serverItemId)) return null;
         String jsonType = message.optString("item_type", null);

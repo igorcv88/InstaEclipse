@@ -31,6 +31,21 @@ public class MessageMirrorIntegrityTest {
 
     private static MirrorMessage parse(String json) { return MirrorMessage.parse("1", "9", json); }
 
+    @Test public void version2MigrationPreservesUnsentRowsAndRevisions() throws Exception {
+        File db = folder.newFile("v2.db");
+        MessageMirror original = mirror(db);
+        original.upsert("1", "9", Collections.singletonList(parse(full("10", "original", 1L))));
+        assertTrue(original.markUnsent("1", "9", "10"));
+        try (JdbcSql legacy = new JdbcSql(db)) {
+            legacy.exec("DROP TABLE unsent_events");
+            legacy.setUserVersion(2);
+        }
+        MessageMirror migrated = mirror(db);
+        assertEquals(now, migrated.thread("1", "9").get(0).unsentAt);
+        assertEquals(1, migrated.revisions("1", "9", "10").size());
+        assertTrue(migrated.recordIncomingUnsent("1", "9", "11", "7"));
+    }
+
     @Test public void incomingUnsendBeforeFirstOfferSurvivesReopenAndLaterObservations() throws Exception {
         File db = folder.newFile("unsent-first.db");
         MessageMirror before = mirror(db);

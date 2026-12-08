@@ -43,6 +43,8 @@ final class UnsentMessageResolver {
             this.own = account.equals(sender);
         }
 
+        String serverIdentity() { return messageId != null && !messageId.equals(clientContext) ? messageId : null; }
+
         String identity() { return messageId != null ? messageId : clientContext; }
     }
 

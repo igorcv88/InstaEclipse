@@ -297,15 +297,15 @@ public class KeepUnsentMessagesHook {
                 if (selected != null) {
                     logMessage(selected.message, thread, selected.identity(),
                             selected.accountId + ":" + thread + ":" + selected.identity(),
-                            selected.messageId == null || thread == null ? "" : selected.accountId,
+                            selected.serverIdentity() == null || thread == null ? "" : selected.accountId,
                             selected.senderId);
                     ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
-                            selected.accountId, thread, selected.messageId, selected.senderId);
-                    boolean kept = FeatureFlags.keepUnsentInChat && retentionReady
+                            selected.accountId, thread, selected.serverIdentity(), selected.senderId);
+                    boolean kept = selected.serverIdentity() != null && FeatureFlags.keepUnsentInChat && retentionReady
                             && retained.protect(selected.threadEntry, param.thisObject, selected.accountId,
                             thread, selected.identity(), selected.senderId, selected.message);
                     DirectTrace.event(selected.accountId, thread, selected.identity(), "unsent_remove",
-                            "result=received kept=" + kept + " server_id=" + (selected.messageId != null));
+                            "result=received kept=" + kept + " server_id=" + (selected.serverIdentity() != null));
                     if (kept) {
                         param.setResult(null);
                         UnsentMarkerHook.refreshVisible(); // the row may already be on screen

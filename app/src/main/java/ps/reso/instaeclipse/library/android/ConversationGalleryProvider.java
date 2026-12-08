@@ -113,8 +113,9 @@ public final class ConversationGalleryProvider extends ContentProvider {
                         "inline_lookup", "result=no_eligible_copy from_me=" + scope.fromMe);
                 return null;
             }
+            if (copy.sha256 == null) return null;
             File file = library.fileOf(copy);
-            if (!file.isFile() || file.length() == 0 || copy.sha256 == null) return null;
+            if (!file.isFile() || file.length() != copy.sizeBytes) return null;
             byte[] encoded = PREVIEWS.get(copy.sha256);
             if (encoded == null) {
                 Bitmap thumbnail = thumbnail(file, "video".equals(copy.mediaKind));
@@ -129,9 +130,11 @@ public final class ConversationGalleryProvider extends ContentProvider {
                 }
                 if (copy.sha256 != null) PREVIEWS.put(copy.sha256, encoded);
             }
+            LibraryItem current = library.inlineCopy(scope);
+            if (current == null || !revision(copy).equals(revision(current))) return null;
             Bundle result = new Bundle();
             result.putByteArray(INLINE_BYTES, encoded);
-            result.putString(INLINE_REVISION, copy.sha256);
+            result.putString(INLINE_REVISION, revision(copy));
             result.putBoolean(INLINE_VIEW_ONCE, copy.viewOnce);
             DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey, "inline_lookup",
                     "result=preview from_me=" + scope.fromMe);
@@ -238,6 +241,10 @@ public final class ConversationGalleryProvider extends ContentProvider {
     }
 
     /** Keys only, no bytes: which bubbles of the open conversation the rows can replace. */
+    private static String revision(LibraryItem item) {
+        return item.uuid + ":" + item.sha256 + ":" + item.viewOnce;
+    }
+
     static String previewSlot(String messageKey, boolean fromMe) {
         return (fromMe ? "1:" : "0:") + messageKey;
     }
@@ -279,7 +286,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
                 if (bytes + encoded.length > INDEX_BUNDLE_BYTES) break;
                 String slot = previewSlot(scope.messageKey, scope.fromMe);
                 previews.putByteArray(slot, encoded);
-                revisions.putString(slot, copy.sha256);
+                revisions.putString(slot, revision(copy));
                 if (copy.viewOnce) viewOnce.add(slot);
                 bytes += encoded.length;
                 bundled++;

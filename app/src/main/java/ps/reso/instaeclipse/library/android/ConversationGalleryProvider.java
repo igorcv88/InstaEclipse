@@ -35,6 +35,8 @@ public final class ConversationGalleryProvider extends ContentProvider {
     public static final String ENABLED = "directMediaLibrary";
     /** Separate, off by default: consolidation of conventional Direct media from Instagram's cache. */
     static final String INLINE_METHOD = "inline_preview";
+    static final String INLINE_REVISION = "inline_revision";
+    static final String INDEX_REVISIONS = "index_revisions";
     static final String INLINE_BYTES = "preview";
     /** The kept copy is a view-once or replayable item. */
     static final String INLINE_VIEW_ONCE = "view_once";
@@ -111,9 +113,11 @@ public final class ConversationGalleryProvider extends ContentProvider {
                         "inline_lookup", "result=no_eligible_copy from_me=" + scope.fromMe);
                 return null;
             }
-            byte[] encoded = copy.sha256 == null ? null : PREVIEWS.get(copy.sha256);
+            File file = library.fileOf(copy);
+            if (!file.isFile() || file.length() == 0 || copy.sha256 == null) return null;
+            byte[] encoded = PREVIEWS.get(copy.sha256);
             if (encoded == null) {
-                Bitmap thumbnail = thumbnail(library.fileOf(copy), "video".equals(copy.mediaKind));
+                Bitmap thumbnail = thumbnail(file, "video".equals(copy.mediaKind));
                 if (thumbnail == null) return null;
                 try {
                     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -127,6 +131,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
             }
             Bundle result = new Bundle();
             result.putByteArray(INLINE_BYTES, encoded);
+            result.putString(INLINE_REVISION, copy.sha256);
             result.putBoolean(INLINE_VIEW_ONCE, copy.viewOnce);
             DirectTrace.event(scope.accountKey, scope.threadKey, scope.messageKey, "inline_lookup",
                     "result=preview from_me=" + scope.fromMe);
@@ -252,6 +257,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
             // Previews already encoded in this process ride along (no file work on the binder
             // thread); the newest others are encoded in the background so the rows' own lookups hit.
             Bundle previews = new Bundle();
+            Bundle revisions = new Bundle();
             java.util.ArrayList<String> viewOnce = new java.util.ArrayList<>();
             int bytes = 0, bundled = 0;
             java.util.List<ImportRequest> warm = new java.util.ArrayList<>();
@@ -267,11 +273,13 @@ public final class ConversationGalleryProvider extends ContentProvider {
                 }
                 if (bytes + encoded.length > INDEX_BUNDLE_BYTES) break;
                 previews.putByteArray(scope.messageKey, encoded);
+                revisions.putString(scope.messageKey, copy.sha256);
                 if (copy.viewOnce) viewOnce.add(scope.messageKey);
                 bytes += encoded.length;
                 bundled++;
             }
             result.putBundle(INDEX_PREVIEWS, previews);
+            result.putBundle(INDEX_REVISIONS, revisions);
             result.putStringArrayList(INDEX_VIEW_ONCE, viewOnce);
             if (!warm.isEmpty()) WARM.execute(() -> {
                 for (ImportRequest scope : warm) preview(context, scope);

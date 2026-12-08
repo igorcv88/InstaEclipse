@@ -50,7 +50,7 @@ final class DirectInlinePreview {
         /** An ephemeral row: hide the native glyphs while the copy is shown. */
         boolean ephemeral;
         /** The overlay shows the copy itself, not the placeholder. */
-        boolean photo;
+        InlineCopyCache.Preview displayed;
     }
 
     private DirectInlinePreview() {}
@@ -239,8 +239,7 @@ final class DirectInlinePreview {
                     }
                     DirectTrace.event(account, thread, key, "inline_compose", "result=lookup kind=" + name
                             + " direction_known=" + (fromMe != null));
-                    requestCompose(row, activity, foreground, ImportRequest.forMessage(DirectStoreScanner.HOST,
-                            account, thread, key, fromMe != null && fromMe), fromMe == null);
+                    requestCompose(row, activity, foreground, key, fromMe, rowModel);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_compose", "result=" + failure.getClass().getSimpleName());
                 }
@@ -251,6 +250,7 @@ final class DirectInlinePreview {
     private static final class ComposeBinding {
         int generation;
         boolean applied;
+        InlineCopyCache.Preview displayed;
         View content;
         int contentVisibility;
         int height;
@@ -265,13 +265,13 @@ final class DirectInlinePreview {
     private final Map<ViewGroup, ComposeBinding> composeBindings = new WeakHashMap<>();
 
     private void requestCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
-                                ImportRequest selection, boolean eitherDirection) {
+                                String key, Boolean fromMe, Object model) {
         ComposeBinding binding = new ComposeBinding();
         composeBindings.put(row, binding);
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View attached) {
                 if (composeBindings.get(row) == binding && !binding.applied) {
-                    loadCompose(row, activity, foreground, selection, eitherDirection, binding);
+                    resolveCompose(row, activity, foreground, key, fromMe, model, binding);
                 }
             }
 
@@ -283,104 +283,65 @@ final class DirectInlinePreview {
         };
         row.addOnAttachStateChangeListener(binding.attachment);
         // In the bind itself: a cached copy is drawn in the row's very first frame.
-        loadCompose(row, activity, foreground, selection, eitherDirection, binding);
+        resolveCompose(row, activity, foreground, key, fromMe, model, binding);
     }
 
-    private void loadCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
-                             ImportRequest requested, boolean eitherDirection, ComposeBinding binding) {
-        int generation = ++binding.generation;
-        InlineCopyCache.Preview cached = InlineCopyCache.preview(requested.accountKey, requested.threadKey,
-                requested.messageKey);
-        // Always: refreshes the index once per conversation open, even when every row hits the cache.
-        Boolean indexed = InlineCopyCache.indexed(activity, requested.accountKey, requested.threadKey,
-                foreground.openId, requested.messageKey, cached == null);
-        ImportRequest first;
-        boolean expected;
-        if (cached != null && (eitherDirection || cached.fromMe == requested.fromMe)) {
-            first = direction(requested, cached.fromMe);
-            if (!binding.applied) applyCompose(row, activity, foreground, first, binding, cached.bitmap);
-            // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.openId) {
-                ImportRequest shown = first;
-                reportPresented(row, shown, () -> composeBindings.get(row) == binding && binding.showsCopy());
-                return;
-            }
-            expected = true;
-        } else {
-            expected = indexed != null && (eitherDirection || indexed == requested.fromMe);
-            // The index says which direction holds the copy: ask that one first.
-            first = expected ? direction(requested, indexed) : requested;
+    private void resolveCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
+                                String key, Boolean fromMe, Object model, ComposeBinding binding) {
+        if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
+        if (fromMe != null) {
+            loadCompose(row, activity, foreground, ImportRequest.forMessage(DirectStoreScanner.HOST,
+                    foreground.accountId, foreground.threadId, key, fromMe), binding);
+            return;
         }
-        // Known copy, preview not decoded yet: hide the pill now so it never flashes.
-        if (expected && !binding.applied) applyCompose(row, activity, foreground, first, binding, null);
+        // Expiring pills may have no media part. Read the sender from this item's host serialization.
+        int generation = ++binding.generation;
         try {
             READS.execute(() -> {
                 try {
-                    ImportRequest selection = first;
-                    Bitmap thumbnail = InlineCopyCache.fetchPreview(activity, selection);
-                    if (thumbnail == null && eitherDirection) {
-                        // A message id has one sender: at most one direction can hold its copy.
-                        selection = direction(requested, !first.fromMe);
-                        thumbnail = InlineCopyCache.fetchPreview(activity, selection);
-                    }
-                    ImportRequest chosen = selection;
-                    Bitmap found = thumbnail;
-                    if (found == null) {
-                        InlineCopyCache.forget(requested);
-                        DirectTrace.event(requested.accountKey, requested.threadKey, requested.messageKey,
-                                "inline_compose", "result=no_copy");
-                        activity.runOnUiThread(() -> {
-                            if (composeBindings.get(row) == binding && binding.generation == generation) {
-                                restoreCompose(row, binding);
-                            }
-                        });
-                        return;
-                    }
-                    InlineCopyCache.remember(chosen, found, foreground.openId);
+                    var message = ps.reso.instaeclipse.library.core.MirrorMessage.parse(
+                            foreground.accountId, foreground.threadId, DirectLiveCapture.json(model));
+                    if (message == null || !key.equals(message.itemId) || key.equals(message.clientContext)
+                            || !ImportRequest.validKey(message.senderId)) return;
+                    boolean own = foreground.accountId.equals(message.senderId);
                     activity.runOnUiThread(() -> {
-                        // A detach bumps the generation; a row not attached yet may take the copy
-                        // now (a placeholder would otherwise stay, as attach skips applied rows).
-                        if (composeBindings.get(row) != binding || binding.generation != generation) return;
-                        String refused = !FeatureFlags.directMediaLibrary ? "feature_off"
-                                : CurrentConversation.whyNotStillOpen(activity, foreground);
-                        if (refused != null) {
-                            DirectTrace.event(chosen.accountKey, chosen.threadKey, chosen.messageKey,
-                                    "inline_compose", "result=stale_result reason=" + refused);
-                            dropComposePlaceholder(row, binding, generation);
-                            return;
-                        }
-                        // Confirmed what is already shown: nothing to redraw.
-                        if (!binding.showsCopy() || chosen.fromMe != first.fromMe) {
-                            // Placeholder out and photo in within one UI message: no frame between them.
-                            restoreCompose(row, binding);
-                            applyCompose(row, activity, foreground, chosen, binding, found);
-                        }
-                        if (binding.showsCopy()) {
-                            reportPresented(row, chosen, () -> composeBindings.get(row) == binding && binding.showsCopy());
+                        if (composeBindings.get(row) == binding && binding.generation == generation) {
+                            resolveCompose(row, activity, foreground, key, own, null, binding);
                         }
                     });
-                } catch (RuntimeException failure) {
-                    DirectTrace.summary("inline_compose", "result=" + failure.getClass().getSimpleName());
-                    activity.runOnUiThread(() -> dropComposePlaceholder(row, binding, generation));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                    DirectTrace.summary("inline_compose", "result=sender_unavailable");
                 }
             });
         } catch (RejectedExecutionException busy) {
-            DirectTrace.summary("inline_compose", "result=queue_full");
-            dropComposePlaceholder(row, binding, generation);
+            DirectTrace.summary("inline_compose", "result=sender_queue_full");
         }
     }
 
-    /** A lookup that cannot finish must not leave the pill hidden behind an empty placeholder. */
-    private void dropComposePlaceholder(ViewGroup row, ComposeBinding binding, int generation) {
-        if (composeBindings.get(row) == binding && binding.generation == generation
-                && binding.applied && !binding.showsCopy()) {
-            restoreCompose(row, binding);
+    private void loadCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
+                             ImportRequest selection, ComposeBinding binding) {
+        int generation = ++binding.generation;
+        InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
+        if (cached != null) {
+            applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
+            if (binding.showsCopy()) binding.displayed = cached;
         }
-    }
-
-    private static ImportRequest direction(ImportRequest requested, boolean fromMe) {
-        return fromMe == requested.fromMe ? requested : ImportRequest.forMessage(requested.packageName,
-                requested.accountKey, requested.threadKey, requested.messageKey, fromMe);
+        lookup(activity, selection, foreground, generation,
+                () -> composeBindings.get(row) == binding && binding.generation == generation,
+                copy -> {
+                    if (copy == null || !copy.matches(binding.displayed)) {
+                        restoreCompose(row, binding);
+                        if (copy != null) {
+                            applyCompose(row, activity, foreground, selection, binding, copy.bitmap);
+                            if (binding.showsCopy()) binding.displayed = copy;
+                        }
+                    }
+                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
+                        reportPresented(row, selection, () -> composeBindings.get(row) == binding
+                                && binding.generation == generation && copy.matches(binding.displayed)
+                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
+                    }
+                });
     }
 
     private void applyCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
@@ -479,6 +440,8 @@ final class DirectInlinePreview {
             }
             DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                     "inline_presented", "result=frame_committed from_me=" + selection.fromMe);
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(
+                    selection.accountKey, selection.threadKey, selection.messageKey);
             ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
                     selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
         };
@@ -528,6 +491,7 @@ final class DirectInlinePreview {
         row.setOnTouchListener(null);
         if (binding.photo != null) row.getOverlay().remove(binding.photo);
         binding.photo = null;
+        binding.displayed = null;
         // Compare-and-restore: only what this binding changed, and only if still as it left it.
         if (binding.content != null && binding.content.getVisibility() == View.INVISIBLE) {
             binding.content.setVisibility(binding.contentVisibility);
@@ -834,77 +798,59 @@ final class DirectInlinePreview {
     private void load(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
                       ImportRequest selection, Binding binding) {
         int generation = ++binding.generation;
-        InlineCopyCache.Preview cached = InlineCopyCache.preview(selection.accountKey, selection.threadKey,
-                selection.messageKey);
-        boolean hit = cached != null && cached.fromMe == selection.fromMe;
-        // Every row starts (or refreshes, once per conversation open) the index and its prefetch,
-        // cache hit or not; only ephemeral rows, whose native bubble looks nothing like the copy,
-        // wait for it and use a placeholder.
-        Boolean indexed = InlineCopyCache.indexed(activity, selection.accountKey, selection.threadKey,
-                foreground.openId, selection.messageKey, binding.ephemeral && !hit);
-        if (hit) {
-            // Same frame as the native bind: the bubble is never drawn first.
-            if (!binding.photo) {
-                if (binding.overlay != null) removeOverlay(frame, binding);
-                apply(frame, activity, foreground, selection, binding, cached.bitmap);
-            }
-            // A cached bitmap is no lasting permission: the module confirms the copy once per open.
-            if (cached.confirmed == foreground.openId) {
-                reportPresented(frame, selection, () -> current(frame) == binding && binding.photo);
-                return;
-            }
-        } else if (binding.ephemeral && binding.overlay == null && Boolean.valueOf(selection.fromMe).equals(indexed)) {
-            // Known copy, preview not decoded yet: the pill is hidden now instead of flashing.
-            apply(frame, activity, foreground, selection, binding, null);
+        InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
+                binding.ephemeral);
+        if (cached != null) {
+            apply(frame, activity, foreground, selection, binding, cached.bitmap);
+            if (binding.overlay != null) binding.displayed = cached;
         }
-        try {
-            READS.execute(() -> {
-                try {
-                    Bitmap thumbnail = InlineCopyCache.fetchPreview(activity, selection);
-                    if (thumbnail == null) {
-                        InlineCopyCache.forget(selection);
-                        activity.runOnUiThread(() -> {
-                            if (current(frame) == binding && binding.generation == generation) {
-                                removeOverlay(frame, binding);
-                            }
-                        });
-                        return;
+        lookup(activity, selection, foreground, generation,
+                () -> current(frame) == binding && binding.generation == generation,
+                copy -> {
+                    if (copy == null || !copy.matches(binding.displayed)) {
+                        removeOverlay(frame, binding);
+                        if (copy != null) {
+                            apply(frame, activity, foreground, selection, binding, copy.bitmap);
+                            if (binding.overlay != null) binding.displayed = copy;
+                        }
                     }
-                    InlineCopyCache.remember(selection, thumbnail, foreground.openId);
-                    activity.runOnUiThread(() -> {
-                        // A detach bumps the generation; a row not attached yet may take the copy
-                        // now (a placeholder would otherwise stay, as attach skips applied rows).
-                        if (current(frame) != binding || binding.generation != generation
-                                || !FeatureFlags.directMediaLibrary
-                                || !CurrentConversation.stillOpen(activity, foreground)) {
-                            return;
-                        }
-                        // Confirmed what is already shown: nothing to redraw.
-                        if (!binding.photo) {
-                            // Placeholder out and photo in within one UI message: no frame between them.
-                            if (binding.overlay != null) removeOverlay(frame, binding);
-                            apply(frame, activity, foreground, selection, binding, thumbnail);
-                        }
-                        if (binding.photo) {
-                            reportPresented(frame, selection, () -> current(frame) == binding && binding.photo);
-                        }
-                    });
-                } catch (RuntimeException failure) {
-                    DirectTrace.summary("inline_preview", "result=" + failure.getClass().getSimpleName());
-                    activity.runOnUiThread(() -> dropPlaceholder(frame, binding, generation));
-                }
-            });
-        } catch (RejectedExecutionException busy) {
-            DirectTrace.summary("inline_preview", "result=queue_full");
-            dropPlaceholder(frame, binding, generation);
-        }
+                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
+                        reportPresented(frame, selection, () -> current(frame) == binding
+                                && binding.generation == generation && copy.matches(binding.displayed)
+                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
+                    }
+                });
     }
 
-    /** A lookup that cannot finish must not leave the bubble hidden behind an empty placeholder. */
-    private void dropPlaceholder(FrameLayout frame, Binding binding, int generation) {
-        if (current(frame) == binding && binding.generation == generation
-                && binding.overlay != null && !binding.photo) {
-            removeOverlay(frame, binding);
+    private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
+                               int generation, java.util.function.BooleanSupplier bound,
+                               java.util.function.Consumer<InlineCopyCache.Preview> render) {
+        InlineCopyCache.Query query = InlineCopyCache.begin(selection, foreground.openId);
+        try {
+            READS.execute(() -> {
+                InlineCopyCache.Preview result = null;
+                try {
+                    result = InlineCopyCache.fetchPreview(activity, selection);
+                } catch (RuntimeException failure) {
+                    DirectTrace.summary("inline_lookup", "result=" + failure.getClass().getSimpleName());
+                }
+                InlineCopyCache.Preview copy = result;
+                activity.runOnUiThread(() -> {
+                    boolean active = FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground);
+                    boolean accepted = active && InlineCopyCache.complete(query, copy);
+                    boolean attached = bound.getAsBoolean();
+                    DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_result",
+                            "open=" + foreground.openId + " binding=" + generation + " query=" + query.sequence
+                                    + (accepted && copy != null && DirectTrace.enabled()
+                                    ? " copy=" + DirectTrace.alias(copy.revision) : "")
+                                    + " result=" + (!accepted || !attached ? "stale" : copy == null ? "native" : "confirmed"));
+                    if (attached) render.accept(accepted ? copy : null);
+                });
+            });
+        } catch (RejectedExecutionException busy) {
+            DirectTrace.summary("inline_lookup", "result=queue_full");
+            InlineCopyCache.complete(query, null);
+            if (bound.getAsBoolean()) render.accept(null);
         }
     }
 
@@ -922,7 +868,7 @@ final class DirectInlinePreview {
                 DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                         "inline_tap", "path=view action=click");
                 DirectGalleryLauncher.open(activity, selection, tapGuard(activity, foreground, selection,
-                        () -> current(frame) == binding && binding.photo), true);
+                        () -> current(frame) == binding && binding.overlay == view), true);
             });
         } else {
             overlay.setBackgroundColor(PLACEHOLDER);
@@ -957,7 +903,7 @@ final class DirectInlinePreview {
         overlay.setClickable(true);
         frame.addView(overlay, params);
         binding.overlay = overlay;
-        binding.photo = thumbnail != null;
+
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                 binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
                 (thumbnail == null ? "result=placeholder" : "result=applied") + " from_me=" + selection.fromMe);
@@ -984,7 +930,7 @@ final class DirectInlinePreview {
         frame.removeView(binding.overlay);
         binding.overlay.setImageDrawable(null);
         binding.overlay = null;
-        binding.photo = false;
+        binding.displayed = null;
     }
 
     private Binding current(FrameLayout frame) {

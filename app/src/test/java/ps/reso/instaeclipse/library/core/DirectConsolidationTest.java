@@ -69,6 +69,25 @@ public final class DirectConsolidationTest {
         return out;
     }
 
+    @Test public void replyPreviewIsNotUsedAsTheSentPhotosCandidate() throws Exception {
+        String own = row("29001", ME, "media", imageMedia("photo"));
+        String withReply = own.substring(0, own.length() - 1) + ",\"replied_to_message\":"
+                + row("29000", PEER, "media", imageMedia("story")) + "}";
+        DirectStoreRow parsed = DirectStoreRow.parse(ME, THREAD, "29001", "media", 1, withReply);
+        assertNotNull(parsed);
+        assertEquals(1, parsed.parts.size());
+        assertEquals("29001", parsed.parts.get(0).identity.messageKey);
+        assertTrue(parsed.parts.get(0).best.url.contains("photo"));
+    }
+
+    @Test public void clientContextIsNotCapturedAsAConfirmedItemId() throws Exception {
+        String own = row("29001", ME, "media", imageMedia("photo"));
+        String pending = own.substring(0, own.length() - 1) + ",\"client_context\":\"29001\"}";
+        String confirmed = own.substring(0, own.length() - 1) + ",\"client_context\":\"29000\"}";
+        assertNull(DirectStoreRow.parse(ME, THREAD, "29001", "media", 1, pending));
+        assertNotNull(DirectStoreRow.parse(ME, THREAD, "29001", "media", 1, confirmed));
+    }
+
     @Test public void parsesIdentityDirectionBestCandidateAndCarouselSlides() throws Exception {
         DirectStoreRow photo = DirectStoreRow.parse(ME, THREAD, "29001", "media", 1_700_000_123_456_000L,
                 row("29001", PEER, "media", imageMedia("p")));

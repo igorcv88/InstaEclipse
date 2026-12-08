@@ -143,6 +143,8 @@ public final class DirectStoreRow {
         } catch (JSONException invalid) {
             return null;
         }
+        String clientContext = message.optString("client_context", null);
+        if (serverItemId.equals(clientContext)) return null;
         String jsonId = message.optString("item_id", null);
         if (jsonId != null && !jsonId.equals(serverItemId)) return null;
         String jsonType = message.optString("item_type", null);

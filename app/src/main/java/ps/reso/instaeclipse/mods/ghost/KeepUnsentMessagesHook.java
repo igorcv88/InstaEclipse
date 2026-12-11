@@ -1,6 +1,9 @@
 package ps.reso.instaeclipse.mods.ghost;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
+
+import ps.reso.instaeclipse.library.android.DirectTrace;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -128,7 +131,10 @@ public class KeepUnsentMessagesHook {
         CurrentConversation.install(bridge, classLoader);
         ownership = UnsentMessageResolver.resolve(bridge, classLoader);
         if (ownership != null) retentionReady = hookReconcile(bridge, classLoader);
-        if (retentionReady) installMarker(bridge, classLoader);
+        if (retentionReady) {
+            hookEntryLookup();
+            installMarker(bridge, classLoader);
+        }
         ModuleLog.line("(IE|KeepUnsent) sender binding=" + (ownership != null)
                 + "; optional in-chat binding=" + retentionReady);
         resolveEntryClass(bridge, classLoader);
@@ -265,40 +271,50 @@ public class KeepUnsentMessagesHook {
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                 onSettingsChanged();
                 if (!FeatureFlags.keepUnsentMessages || param.args.length == 0) return;
-                // Bulk actions are excluded regardless of optional native sender discovery.
-                for (Object arg : param.args) if (arg instanceof String id && BulkUnsend.isOwnUnsend(id)) {
-                    retained.clearStore(param.thisObject);
+                String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                String id = param.args.length > 1 && param.args[1] instanceof String value ? value : null;
+                String client = param.args.length > 2 && param.args[2] instanceof String value ? value : null;
+                if ((id != null && BulkUnsend.isOwnUnsend(id))
+                        || (client != null && BulkUnsend.isOwnUnsend(client))) {
+                    retained.forgetRemoval(param.thisObject, thread, id, client);
+                    DirectTrace.event(null, thread, id, "unsent_remove", "result=bulk_own");
                     return;
                 }
                 UnsentMessageResolver.Selection selected = ownership == null || param.args.length < 3 ? null
-                        : ownership.lookup(param.thisObject, param.args[0],
-                        param.args[1] instanceof String ? (String) param.args[1] : null,
-                        param.args[2] instanceof String ? (String) param.args[2] : null);
+                        : ownership.lookup(param.thisObject, param.args[0], id, client);
                 if (userDeletedLocally()) {
                     if (selected != null) retained.forget(selected.threadEntry, selected.identity());
-                    else retained.clearStore(param.thisObject);
+                    else retained.forgetRemoval(param.thisObject, thread, id, client);
+                    DirectTrace.event(selected == null ? null : selected.accountId, thread, id,
+                            "unsent_remove", "result=local_delete");
                     return;
                 }
                 if (selected != null && selected.own) {
                     retained.forget(selected.threadEntry, selected.identity());
+                    DirectTrace.event(selected.accountId, thread, selected.identity(), "unsent_remove", "result=own");
                     return; // Do not save our own message; native deletion still runs.
                 }
                 if (selected != null) {
-                    String thread = CurrentConversation.threadIdOfKey(param.args[0]);
-                    logMessage(selected.message, thread, selected.identity(), selected.accountId + ":" + thread + ":" + selected.identity());
+                    logMessage(selected.message, thread, selected.identity(),
+                            selected.accountId + ":" + thread + ":" + selected.identity(),
+                            selected.serverIdentity() == null || thread == null ? "" : selected.accountId,
+                            selected.senderId);
                     ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
-                            selected.accountId, thread, selected.identity());
-                    if (FeatureFlags.keepUnsentInChat && retentionReady
+                            selected.accountId, thread, selected.serverIdentity(), selected.senderId);
+                    boolean kept = selected.serverIdentity() != null && FeatureFlags.keepUnsentInChat && retentionReady
                             && retained.protect(selected.threadEntry, param.thisObject, selected.accountId,
-                            thread, selected.identity(), selected.senderId, selected.message)) {
+                            thread, selected.identity(), selected.senderId, selected.message);
+                    DirectTrace.event(selected.accountId, thread, selected.identity(), "unsent_remove",
+                            "result=received kept=" + kept + " server_id=" + (selected.serverIdentity() != null));
+                    if (kept) {
                         param.setResult(null);
                         UnsentMarkerHook.refreshVisible(); // the row may already be on screen
                     }
                     return;
                 }
                 // Unknown ownership is history-only, preserving the upstream logger fallback.
-                // Do not let a previously retained object reappear after this unresolved removal.
-                retained.clearStore(param.thisObject);
+                retained.forgetRemoval(param.thisObject, thread, id, client);
+                DirectTrace.event(null, thread, id, "unsent_remove", "result=unresolved");
                 String threadId = threadIdOf(param.args[0]);
                 for (Object a : param.args) {
                     if (a instanceof String && ((String) a).length() >= 6) logRemoved(param.thisObject, param.args[0], threadId, (String) a);
@@ -350,45 +366,71 @@ public class KeepUnsentMessagesHook {
         }
     }
 
-    /** "Unsent" mark on the rows of retained messages (#222). Matched by message id against the
-     *  session retention set, and — so the mark survives a refresh/restart that wiped that set but
-     *  left the bubble in IG's cache — by body text against this thread's durable UnsentLog. */
+    private void hookEntryLookup() {
+        try {
+            XposedBridge.hookMethod(ownership.entryLookupMethod(), new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    if (param.hasThrowable() || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat
+                            || retained.size() == 0) return;
+                    Object entry = param.getResult();
+                    String account = ownership.accountOfEntry(param.thisObject, entry);
+                    String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                    int moved = retained.rebind(entry, param.thisObject, account, thread);
+                    if (moved > 0) DirectTrace.event(account, thread, null, "unsent_entry", "rebound=" + moved);
+                }
+            });
+        } catch (RuntimeException | LinkageError failure) {
+            ModuleLog.line("(IE|KeepUnsent) entry lookup observer unavailable");
+        }
+    }
+
+    /** Reapply the mark only for the same account, thread, item and sender. */
     private void installMarker(DexKitBridge bridge, ClassLoader classLoader) {
         final UnsentMessageResolver resolver = ownership;
+        Field modelThread = null;
+        try {
+            Class<?> base = classLoader.loadClass("X.01hK");
+            for (Class<?> c = base; c != null && modelThread == null; c = c.getSuperclass()) {
+                for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                    if (field.getName().equals("A0T") && field.getType().getName().equals(DTK)) {
+                        field.setAccessible(true);
+                        modelThread = field;
+                        break;
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            // Other host builds can still mark the exact native objects retained in this session.
+        }
+        final Field scopedThread = modelThread;
         UnsentMarkerHook.install(bridge, classLoader, resolver.messageType(), new UnsentMarkerHook.Matcher() {
             @Override public boolean any() {
-                return retained.size() > 0 || !durableIds().isEmpty();
+                return retained.size() > 0 || ps.reso.instaeclipse.utils.ghost.UnsentLog.hasVerified();
             }
-            @Override public boolean retained(Object message) {
+
+            @Override public boolean retained(View row, Object message) {
                 String id = resolver.identityOf(message);
-                if (id == null) return false;
-                if (retained.containsMessage(id)) return true;
-                // Durable fallback: a kept bubble whose session record is gone (post-restart) is
-                // still marked when its message id is in the saved unsent history.
-                return durableIds().contains(id);
+                String sender = resolver.senderOf(message);
+                Activity activity = UnsentMarkerHook.rowActivity(row);
+                if (id == null || sender == null || activity == null) return false;
+                CurrentConversation.Snapshot scope = CurrentConversation.resolve(activity);
+                if (scope == null || scope.accountId.equals(sender)) return false;
+                try {
+                    if (scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)
+                            && scope.threadId.equals(CurrentConversation.threadIdOfKey(scopedThread.get(message)))) {
+                        return retained.contains(scope.accountId, scope.threadId, id, sender)
+                                || ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
+                                        scope.accountId, scope.threadId, id, sender);
+                    }
+                } catch (IllegalAccessException ignored) {}
+                return retained.containsNative(scope.accountId, scope.threadId, id, sender, message);
             }
         });
     }
 
-    // All saved unsent message ids, cached and rebuilt when a new one is logged. Lets the "Unsent"
-    // mark re-apply after a restart by exact message id (globally unique, so no cross-thread false
-    // positive and no dependency on the flaky current-thread id) without a per-row disk read.
-    private static volatile java.util.Set<String> durableIdsCache;
-    private static volatile boolean durableIdsDirty = true;
-
-    private static java.util.Set<String> durableIds() {
-        if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return Collections.emptySet();
-        java.util.Set<String> cached = durableIdsCache;
-        if (cached != null && !durableIdsDirty) return cached;
-        java.util.Set<String> set = new java.util.HashSet<>();
-        try {
-            for (ps.reso.instaeclipse.utils.ghost.UnsentLog.Entry e
-                    : ps.reso.instaeclipse.utils.ghost.UnsentLog.getAll())
-                if (e.id != null && !e.id.isEmpty()) set.add(e.id);
-        } catch (Throwable ignored) {}
-        durableIdsCache = set;
-        durableIdsDirty = false;
-        return set;
+    public static void onHistoryRemoved(String account, String thread, String item) {
+        retained.forgetHistory(account == null || account.isEmpty() ? null : account, thread, item);
+        UnsentMarkerHook.refreshVisible();
     }
 
     /** Optional, session-only reconcile protection; refuse ambiguous or unrelated entry classes. */
@@ -426,7 +468,8 @@ public class KeepUnsentMessagesHook {
                             java.util.List<List<Object>> deltas = new java.util.ArrayList<>();
                             for (int i = 1; i < args.length; i++)
                                 if (args[i] instanceof List && args[i] != live) deltas.add((List<Object>) args[i]);
-                            retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
+                            List<UnsentRetentionState.Record> before = retained.snapshot(args[0]);
+                            int restored = retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
                                 public String identity(Object message) { return ownership.identityOf(message); }
                                 public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
                                     return ownership.insertionIndex(messages, record.message);
@@ -436,6 +479,12 @@ public class KeepUnsentMessagesHook {
                                             record.accountId, record.messageId, record.senderId);
                                 }
                             });
+                            if (!before.isEmpty()) {
+                                UnsentRetentionState.Record first = before.get(0);
+                                DirectTrace.event(first.accountId, first.threadId, null, "unsent_reconcile",
+                                        "protected=" + before.size() + " restored=" + restored
+                                                + " remaining=" + retained.snapshot(args[0]).size());
+                            }
                         }
                     } catch (Throwable failure) {
                         ModuleLog.line("(IE|KeepUnsent) optional reconcile declined incompatible data");
@@ -519,7 +568,7 @@ public class KeepUnsentMessagesHook {
                 synchronized (v) {
                     for (Object msg : (List<Object>) v) {
                         if (!carriesId(msg, id, 0, Collections.newSetFromMap(new IdentityHashMap<>()))) continue;
-                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id);
+                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id, "", "");
                         return;
                     }
                 }
@@ -529,13 +578,12 @@ public class KeepUnsentMessagesHook {
         }
     }
 
-    private static void logMessage(Object message, String threadId, String messageId, String identity) {
+    private static void logMessage(Object message, String threadId, String messageId, String identity, String account, String sender) {
         if (loggedIds.contains(identity)) return;
         String body = bodyOf(message);
         if (body == null) return;
         loggedIds.add(identity);
-        ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, ThreadNames.resolve(threadId), body);
-        durableIdsDirty = true; // force the durable-mark cache to pick up this new entry
+        ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, ThreadNames.resolve(threadId), body, account, sender);
         ModuleLog.line("(IE|KeepUnsent) saved local history entry; thread resolved=" + (threadId != null));
     }
 

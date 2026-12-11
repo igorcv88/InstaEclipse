@@ -69,7 +69,7 @@ final class UnsentMarkerHook {
         /** True when there is at least one retained message (cheap). */
         boolean any();
         /** True when {@code message} is a retained (unsent but kept) message. */
-        boolean retained(Object message);
+        boolean retained(View row, Object message);
     }
 
     private static Class<?> messageClass, holderBase, adapterBase, recyclerView;
@@ -175,7 +175,18 @@ final class UnsentMarkerHook {
             stats[0]++;
             if (message != null) stats[1]++;
         }
-        if (message != null && matcher.retained(message)) mark(row);
+        if (message != null && matcher.retained(row, message)) mark(row);
+    }
+
+    static Activity rowActivity(View row) {
+        Context context = row.getContext();
+        while (context instanceof android.content.ContextWrapper wrapper) {
+            if (context instanceof Activity activity) return activity;
+            Context base = wrapper.getBaseContext();
+            if (context == base) break;
+            context = base;
+        }
+        return null;
     }
 
     private static boolean inThreadList(Object holder, View row) {

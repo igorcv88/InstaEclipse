@@ -20,6 +20,7 @@ public final class MirrorContract {
     public static final String OPEN_MIRROR = "open_mirror";
 
     /** The other side unsent {@link #ITEM} in (ACCOUNT, THREAD): the mirror marks it, never deletes it. */
+    public static final String UNSENT_SENDER = "unsent_sender";
     public static final String UNSENT_METHOD = "mirror_unsent";
     public static final String ITEM = "mirror_item";
     public static final String MARKED = "mirror_marked";

@@ -202,11 +202,12 @@ public final class DirectMirrorCapture {
 
     /**
      * The other side unsent a message: the mirror keeps it and records when. Best effort: when the
-     * message was never mirrored there is nothing to mark, and the result is only traced.
+     * page offer arrives later the module can still mark the message by its verified sender.
      */
-    public static void markUnsent(String account, String thread, String item) {
+    public static void markUnsent(String account, String thread, String item, String sender) {
         if (context == null || !FeatureFlags.directMessageMirror || !ImportRequest.validKey(account)
-                || !ImportRequest.validKey(thread) || !ImportRequest.validKey(item)) return;
+                || !ImportRequest.validKey(thread) || !ImportRequest.validKey(item)
+                || !ImportRequest.validKey(sender) || account.equals(sender)) return;
         Context app = context;
         try {
             UNSENT.execute(() -> {
@@ -214,6 +215,7 @@ public final class DirectMirrorCapture {
                 extras.putString(ConversationGalleryProvider.ACCOUNT, account);
                 extras.putString(ConversationGalleryProvider.THREAD, thread);
                 extras.putString(MirrorContract.ITEM, item);
+                extras.putString(MirrorContract.UNSENT_SENDER, sender);
                 Bundle reply = null;
                 try {
                     reply = app.getContentResolver().call(ConversationGalleryProvider.URI,

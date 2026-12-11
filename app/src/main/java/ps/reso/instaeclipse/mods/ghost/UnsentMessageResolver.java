@@ -43,6 +43,8 @@ final class UnsentMessageResolver {
             this.own = account.equals(sender);
         }
 
+        String serverIdentity() { return messageId != null && !messageId.equals(clientContext) ? messageId : null; }
+
         String identity() { return messageId != null ? messageId : clientContext; }
     }
 
@@ -156,6 +158,17 @@ final class UnsentMessageResolver {
         ModuleLog.line("(IE|UnsentBinding-v1) stage=" + stage + " candidates=" + candidates + " matches=" + matches);
     }
 
+    Method entryLookupMethod() { return entryLookup; }
+
+    String accountOfEntry(Object store, Object entry) {
+        if (entry == null) return null;
+        try {
+            return liveAccount(store, entry);
+        } catch (Exception | LinkageError unavailable) {
+            return null;
+        }
+    }
+
     Class<?> entryType() { return entryLookup.getReturnType(); }
 
     Class<?> messageType() { return messageClass; }
@@ -205,6 +218,14 @@ final class UnsentMessageResolver {
             String id = identifier(idGetter.invoke(message));
             return id != null ? id : identifier(clientGetter.invoke(message));
         } catch (Throwable ignored) { return null; }
+    }
+
+    String senderOf(Object message) {
+        try {
+            return messageClass.isInstance(message) ? accountId(sender.get(message)) : null;
+        } catch (IllegalAccessException | RuntimeException unavailable) {
+            return null;
+        }
     }
 
     /** Caller holds the entry lock. Never sorts or mutates Instagram's binary-search list. */

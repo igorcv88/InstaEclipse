@@ -544,7 +544,7 @@ public class KeepUnsentMessagesHook {
             boolean[] has = ps.reso.instaeclipse.library.android.DirectNativeHistory.keptCopies(account, thread, chunk);
             for (int i = 0; i < chunk.size(); i++) if (has == null || !has[i]) withoutCopy.add(chunk.get(i));
         }
-        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0, noCopy = 0;
+        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0, noCopy = 0, placeholders = 0;
         for (var row : rows) {
             Object store = storeRef.get(), entry = entryRef.get();
             if (store == null || entry == null) return;
@@ -570,7 +570,12 @@ public class KeepUnsentMessagesHook {
             // 2) Rebuild it from the stored JSON with Instagram's own reader.
             String payload = json.get(row.item());
             if (payload == null) { absent++; continue; }
-            if (withoutCopy.contains(row.item())) { noCopy++; continue; }
+            if (withoutCopy.contains(row.item())) {
+                // No media left: rebuild it as a text note with the same identity, or not at all.
+                payload = ps.reso.instaeclipse.library.core.LostMediaPlaceholder.of(payload, java.util.Locale.getDefault());
+                if (payload == null) { noCopy++; continue; }
+                placeholders++;
+            }
             String attempt = account + "|" + thread + "|" + row.item();
             if (unparsable.contains(attempt)) { rejected++; continue; }
             Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(
@@ -591,7 +596,7 @@ public class KeepUnsentMessagesHook {
             }
         }
         DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " kept=" + kept
-                + " rebuilt=" + seededCount + " no_copy=" + noCopy + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
+                + " rebuilt=" + seededCount + " no_copy=" + noCopy + " placeholder=" + placeholders + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
                 + " mirror=" + mirrorFound + "/" + missing.size());
         if (seededCount + live > 0) UnsentMarkerHook.refreshVisible();
     }

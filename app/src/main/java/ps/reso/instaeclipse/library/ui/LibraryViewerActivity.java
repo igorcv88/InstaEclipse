@@ -180,7 +180,8 @@ public final class LibraryViewerActivity extends AppCompatActivity {
 
     private boolean valid(LibraryItem item) {
         try {
-            return item != null && !item.isTrashed() && (!item.viewOnce || item.fromMe) && item.isAvailable()
+            // Received view-once/twice copies are exactly what the library keeps: never refuse them.
+            return item != null && !item.isTrashed() && item.isAvailable()
                     && library.blobs().verify(item.sha256, item.sizeBytes);
         } catch (java.io.IOException | RuntimeException failure) { return false; }
     }

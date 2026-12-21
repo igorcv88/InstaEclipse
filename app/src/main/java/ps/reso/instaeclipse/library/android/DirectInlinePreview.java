@@ -193,6 +193,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String sender = (String) senderId.get(rowModel);
                     String key = (String) serverIdOf.invoke(rowModel);
                     String local = (String) clientContextOf.invoke(rowModel);
@@ -564,8 +565,10 @@ final class DirectInlinePreview {
                                     && !key.equals(client.get(id))) {
                                 UnsentMarkerHook.bindDirect(target, scope.accountId, chat, key, null);
                                 DirectTrace.event(scope.accountId, chat, key, "unsent_share", "result=bound kind=" + name);
-                            }
-                        } else DirectTrace.summary("unsent_share", "result=no_target");
+                            } else DirectTrace.summary("unsent_share", "result=" + (scope == null ? "no_scope"
+                                    : !scope.threadId.equals(chat) ? "other_thread" : "no_server_id"));
+                        } else DirectTrace.summary("unsent_share", "result=" + (target == null ? "no_target"
+                                : !propsClass.isInstance(props) ? "no_props" : !idType.isInstance(id) ? "no_id" : "outgoing"));
                     }
                     if (!DirectTrace.enabled()) return;
                     Object owner = definition.get(call.thisObject);
@@ -654,6 +657,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String thread = (String) threadId.get(props);
                     Activity activity = activity(container.getContext());
                     if (activity == null) {
@@ -755,6 +759,7 @@ final class DirectInlinePreview {
                     Object rowProps = props.get(row);
                     if (nativeSession == null || rowProps == null) return;
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String thread = (String) threadId.get(rowProps);
                     Activity activity = activity(container.getContext());
                     if (activity == null) return;

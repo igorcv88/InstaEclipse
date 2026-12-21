@@ -27,7 +27,10 @@ public class GhostViewOnceHook {
         if (DexKitCache.isCacheValid()) {
             List<Method> cached = DexKitCache.loadMethods(CACHE_KEY, Module.hostClassLoader);
             if (cached != null && !cached.isEmpty()) {
-                for (Method m : cached) XposedBridge.hookMethod(m, buildViewOnceHook());
+                for (Method m : cached) {
+                    XposedBridge.hookMethod(m, buildViewOnceHook());
+                    if (m.getParameterCount() == 3 && hooked3(m)) ViewOnceSeenAfterKeep.rememberReporter(m);
+                }
                 ModuleLog.line("(InstaEclipse | ViewOnce): ✅ Hooked (cached) " + cached.size());
                 FeatureStatusTracker.setHooked("GhostViewOnce");
                 return;
@@ -76,6 +79,7 @@ public class GhostViewOnceHook {
                     Method m = method.getMethodInstance(Module.hostClassLoader);
                     if (hooked.contains(m)) continue;
                     XposedBridge.hookMethod(m, buildViewOnceHook());
+                    if (hooked.isEmpty()) ViewOnceSeenAfterKeep.rememberReporter(m); // raven_media anchor comes first
                     hooked.add(m);
                     ModuleLog.line("(InstaEclipse | ViewOnce): ✅ Hooked "
                             + method.getClassName() + "." + method.getName());
@@ -84,6 +88,13 @@ public class GhostViewOnceHook {
         } catch (Throwable e) {
             ModuleLog.line("(InstaEclipse | ViewOnce): ❌ " + e.getMessage());
         }
+    }
+
+    /** The visual item_seen processor: (telemetry, callback, mutation), declared on a class with a session field. */
+    private static boolean hooked3(Method m) {
+        for (java.lang.reflect.Field f : m.getDeclaringClass().getDeclaredFields())
+            if (f.getType().getName().equals("com.instagram.common.session.UserSession")) return true;
+        return false;
     }
 
     private static XC_MethodHook buildViewOnceHook() {

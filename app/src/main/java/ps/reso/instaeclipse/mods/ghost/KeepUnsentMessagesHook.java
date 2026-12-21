@@ -482,6 +482,8 @@ public class KeepUnsentMessagesHook {
     // to the existing reconcile path, which inserts it in native order on the next list update.
 
     private static final int RESTORE_LIMIT = 200;
+    /** Payloads Instagram's reader rejected in this process: not retried on every list update. */
+    private final Set<String> unparsable = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Entry object → history revision it was last seeded for. */
     private final java.util.Map<Object, Long> seeded = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
@@ -533,11 +535,18 @@ public class KeepUnsentMessagesHook {
         for (var row : rows) {
             String payload = json.get(row.item());
             if (payload == null) { absent++; continue; }
+            String attempt = account + "|" + thread + "|" + row.item();
+            if (unparsable.contains(attempt)) { rejected++; continue; }
             Object store = storeRef.get(), entry = entryRef.get();
             if (store == null || entry == null) return;
-            Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(payload);
+            Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(
+                    ownership.sessionOf(store), payload);
             if (model == null || !row.item().equals(ownership.identityOf(model))
-                    || !row.sender().equals(ownership.senderOf(model))) { rejected++; continue; }
+                    || !row.sender().equals(ownership.senderOf(model))) {
+                if (unparsable.size() < 4096) unparsable.add(attempt);
+                rejected++;
+                continue;
+            }
             synchronized (entry) {
                 Owner owner = owners.get(entry);
                 if (owner == null || owner.store.get() != store || !account.equals(owner.account)

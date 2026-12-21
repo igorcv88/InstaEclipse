@@ -57,6 +57,8 @@ public final class DirectNativeHistory {
     private static volatile Context context;
     private static Field pagination, cursorA, cursorB, opSession, sessionUser, opHandler;
     private static Method opThread, answer, makeParser, currentToken, nextToken, parse;
+    /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
+    private static Method sessionParser;
     private static Object parser;
     private static Constructor<?> pageCtor, responseCtor;
 
@@ -90,6 +92,13 @@ public final class DirectNativeHistory {
             Field instance = helper.getField("A00");
             parser = instance.get(null);
             parse = helper.getMethod("parseFromJsonParser", jsonParser);
+            try {
+                Class<?> aware = Class.forName("X.05jn", false, loader);
+                Method made = aware.getMethod("A01", opSession.getType(), String.class);
+                if (Modifier.isStatic(made.getModifiers()) && aware.isAssignableFrom(made.getReturnType())) sessionParser = made;
+            } catch (ReflectiveOperationException | LinkageError absent) {
+                ModuleLog.line("(IE|Mirror) session-aware reader unavailable: " + absent.getClass().getSimpleName());
+            }
             for (Constructor<?> c : page.getConstructors()) {
                 Class<?>[] t = c.getParameterTypes();
                 if (t.length == 9 && t[0] == message && t[3] == String.class && t[4] == String.class
@@ -180,7 +189,7 @@ public final class DirectNativeHistory {
             try {
                 List<Object> messages = new ArrayList<>(items.size());
                 for (String json : items) {
-                    Object m = message(json);
+                    Object m = message(opSession.get(op), json);
                     if (m != null) messages.add(m);
                 }
                 if (messages.isEmpty()) {
@@ -218,12 +227,13 @@ public final class DirectNativeHistory {
      * Instagram's message model for a JSON its own serializer wrote, or null when the reader is
      * unavailable or rejects it. Callers must still verify identity and sender on the result.
      */
-    public static Object parseMessage(String json) {
+    public static Object parseMessage(Object session, String json) {
         if (json == null || json.isEmpty() || parse == null || makeParser == null) return null;
         try {
-            return message(json);
+            return message(session, json);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError rejected) {
-            DirectTrace.summary("unsent_restore", "result=parse_" + rejected.getClass().getSimpleName());
+            Throwable cause = rejected.getCause() != null ? rejected.getCause() : rejected;
+            DirectTrace.summary("unsent_restore", "result=parse_" + cause.getClass().getSimpleName());
             return null;
         }
     }
@@ -247,8 +257,11 @@ public final class DirectNativeHistory {
     }
 
     /** The stored JSON back into Instagram's message model, with Instagram's own reader. */
-    private static Object message(String json) throws ReflectiveOperationException {
-        Object p = makeParser.invoke(null, json);
+    private static Object message(Object session, String json) throws ReflectiveOperationException {
+        // X.01hN.unsafeParseFromJson casts its reader to the session-aware X.05jn: the plain reader
+        // from X.02dt failed every time (ClassCastException inside the invocation).
+        Object p = sessionParser != null && session != null
+                ? sessionParser.invoke(null, session, json) : makeParser.invoke(null, json);
         if (currentToken.invoke(p) == null) nextToken.invoke(p);
         return parse.invoke(parser, p);
     }

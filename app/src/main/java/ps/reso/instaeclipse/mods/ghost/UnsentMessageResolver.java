@@ -234,6 +234,12 @@ final class UnsentMessageResolver {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError invalid) { return null; }
     }
 
+    /** The store's UserSession (Instagram's own reader needs it to parse a message). */
+    Object sessionOf(Object store) {
+        try { return store == null ? null : storeSession.get(store); }
+        catch (IllegalAccessException | RuntimeException unavailable) { return null; }
+    }
+
     String identityOf(Object message) {
         if (!messageClass.isInstance(message)) return null;
         try {

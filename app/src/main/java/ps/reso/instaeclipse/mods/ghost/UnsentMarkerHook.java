@@ -197,6 +197,13 @@ public final class UnsentMarkerHook {
         try {
             if (holderBase != null && holderBase.isInstance(holder)) return itemView(holder);
             if (holder instanceof View v) return v;
+            // Any RecyclerView.ViewHolder: its public itemView is the row (share binders hand the
+            // holder through Instagram's own dispatcher, not the adapter bind hooked above).
+            for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                if (!c.getName().equals("androidx.recyclerview.widget.RecyclerView$ViewHolder")) continue;
+                Field item = c.getField("itemView");
+                if (item.get(holder) instanceof View row) return row;
+            }
             View root = null;
             for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
                 for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
@@ -208,7 +215,7 @@ public final class UnsentMarkerHook {
                 }
             }
             return root;
-        } catch (RuntimeException | IllegalAccessException ignored) { return null; }
+        } catch (RuntimeException | ReflectiveOperationException ignored) { return null; }
     }
 
     private static boolean ancestor(View parent, View child) {

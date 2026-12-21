@@ -100,10 +100,10 @@ public final class ViewOnceSeenAfterKeep {
         return true;
     }
 
-    /** Network filter: a visual seen of a thread passes only while one of its released items is in flight. */
+    /** Native mode never consumes or synthesizes a visual receipt. */
     public static boolean releasesPath(String path) {
-        boolean allowed = SeenAfterKeepPolicy.seenThread(path) != null && FeatureFlags.viewOnceSeenAfterKeep;
-        if (SeenAfterKeepPolicy.seenThread(path) != null) log("network visual_seen allowed=" + allowed);
+        boolean allowed = ViewOnceReadPolicy.nativeReceipt(path, FeatureFlags.viewOnceSeenAfterKeep);
+        if (ViewOnceReadPolicy.blocksPath(path)) log("network visual_seen allowed=" + allowed);
         return allowed;
     }
 

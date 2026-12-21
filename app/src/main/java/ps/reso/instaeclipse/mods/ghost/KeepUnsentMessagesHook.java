@@ -409,7 +409,19 @@ public class KeepUnsentMessagesHook {
                         owners.put(entry, new Owner(new java.lang.ref.WeakReference<>(param.thisObject), account, thread));
                         UnsentMarkerHook.refreshVisible();
                     }
-                    seedFromHistory(param.thisObject, entry, account, thread);
+                    java.util.concurrent.CountDownLatch seeding = seedFromHistory(param.thisObject, entry, account, thread);
+                    // Instagram builds the list right after this lookup: give the rebuild a short,
+                    // bounded head start so restored rows are in the first list, off the UI thread only.
+                    if (seeding != null && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                        long started = System.nanoTime();
+                        try {
+                            boolean done = seeding.await(SEED_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            DirectTrace.event(account, thread, null, "unsent_seed_wait", "done=" + done
+                                    + " ms=" + (System.nanoTime() - started) / 1_000_000L);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
                     if (retained.size() == 0) return;
                     int moved = retained.rebind(entry, param.thisObject, account, thread);
                     if (moved > 0) DirectTrace.event(account, thread, null, "unsent_entry", "rebound=" + moved);
@@ -487,11 +499,15 @@ public class KeepUnsentMessagesHook {
     /** Entry object → history revision it was last seeded for. */
     private final java.util.Map<Object, Long> seeded = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
-    private void seedFromHistory(Object store, Object entry, String account, String thread) {
-        if (ownership == null || !retentionReady) return;
+    private static final long SEED_WAIT_MS = 250;
+
+    /** Starts the rebuild for a new (entry, history revision); its latch, or null when nothing started. */
+    private java.util.concurrent.CountDownLatch seedFromHistory(Object store, Object entry, String account, String thread) {
+        if (ownership == null || !retentionReady) return null;
         long revision = ps.reso.instaeclipse.utils.ghost.UnsentLog.revision();
         Long previous = seeded.put(entry, revision);
-        if (previous != null && previous == revision) return;
+        if (previous != null && previous == revision) return null;
+        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
         java.lang.ref.WeakReference<Object> storeRef = new java.lang.ref.WeakReference<>(store);
         java.lang.ref.WeakReference<Object> entryRef = new java.lang.ref.WeakReference<>(entry);
         HISTORY.execute(() -> {
@@ -501,8 +517,11 @@ public class KeepUnsentMessagesHook {
                 Object e = entryRef.get();
                 if (e != null) seeded.remove(e);
                 DirectTrace.event(account, thread, null, "unsent_restore", "result=" + failure.getClass().getSimpleName());
+            } finally {
+                finished.countDown();
             }
         });
+        return finished;
     }
 
     private void restore(java.lang.ref.WeakReference<Object> storeRef, java.lang.ref.WeakReference<Object> entryRef,

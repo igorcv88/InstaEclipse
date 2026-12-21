@@ -102,7 +102,7 @@ public final class ViewOnceSeenAfterKeep {
 
     /** Network filter: a visual seen of a thread passes only while one of its released items is in flight. */
     public static boolean releasesPath(String path) {
-        boolean allowed = POLICY.networkAllows(path, enabled(), System.currentTimeMillis());
+        boolean allowed = SeenAfterKeepPolicy.seenThread(path) != null && FeatureFlags.viewOnceSeenAfterKeep;
         if (SeenAfterKeepPolicy.seenThread(path) != null) log("network visual_seen allowed=" + allowed);
         return allowed;
     }

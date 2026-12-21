@@ -300,7 +300,7 @@ final class DirectInlinePreview {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
-        if (cached != null) {
+        if (cached != null && !cached.viewOnce) {
             applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
             if (binding.showsCopy()) binding.displayed = cached;
         }
@@ -313,11 +313,6 @@ final class DirectInlinePreview {
                             applyCompose(row, activity, foreground, selection, binding, copy.bitmap);
                             if (binding.showsCopy()) binding.displayed = copy;
                         }
-                    }
-                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
-                        reportPresented(row, selection, () -> composeBindings.get(row) == binding
-                                && binding.generation == generation && copy.matches(binding.displayed)
-                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
                     }
                 });
     }
@@ -391,33 +386,6 @@ final class DirectInlinePreview {
         };
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
                 "result=applied from_me=" + selection.fromMe);
-    }
-
-    /**
-     * The module confirmed this copy during the current conversation open and the row shows it:
-     * once the frame holding it is committed (and the row is still showing that copy), the copy
-     * counts as presented. A bitmap drawn from memory before that confirmation never counts.
-     */
-    private static void reportPresented(View row, ImportRequest selection, java.util.function.BooleanSupplier stillShown) {
-        Runnable check = () -> {
-            if (!stillShown.getAsBoolean() || !row.isAttachedToWindow() || !row.isShown()) {
-                DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
-                        "inline_presented", "result=not_visible");
-                return;
-            }
-            DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
-                    "inline_presented", "result=frame_committed from_me=" + selection.fromMe);
-            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(
-                    selection.accountKey, selection.threadKey, selection.messageKey);
-            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
-                    selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
-        };
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            row.getViewTreeObserver().registerFrameCommitCallback(check);
-            row.invalidate();
-        } else {
-            row.postOnAnimation(check);
-        }
     }
 
     /**
@@ -763,10 +731,11 @@ final class DirectInlinePreview {
     private void load(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
                       ImportRequest selection, Binding binding) {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
+        if (binding.ephemeral) { removeOverlay(frame, binding); return; }
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
                 binding.ephemeral);
-        if (cached != null) {
+        if (cached != null && !cached.viewOnce) {
             apply(frame, activity, foreground, selection, binding, cached.bitmap);
             if (binding.overlay != null) binding.displayed = cached;
         }
@@ -779,11 +748,6 @@ final class DirectInlinePreview {
                             apply(frame, activity, foreground, selection, binding, copy.bitmap);
                             if (binding.overlay != null) binding.displayed = copy;
                         }
-                    }
-                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
-                        reportPresented(frame, selection, () -> current(frame) == binding
-                                && binding.generation == generation && copy.matches(binding.displayed)
-                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
                     }
                 });
     }
@@ -810,7 +774,7 @@ final class DirectInlinePreview {
                                     + (accepted && copy != null && DirectTrace.enabled()
                                     ? " copy=" + DirectTrace.alias(copy.revision) : "")
                                     + " result=" + (!accepted || !attached ? "stale" : copy == null ? "native" : "confirmed"));
-                    if (attached) render.accept(accepted ? copy : null);
+                    if (attached) render.accept(accepted && copy != null && !copy.viewOnce ? copy : null);
                 });
             });
         } catch (RejectedExecutionException busy) {

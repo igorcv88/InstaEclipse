@@ -69,6 +69,8 @@ public final class DirectStoreRow {
     }
 
     public final String accountId, threadId, itemId, messageType, senderId;
+    public enum Mode { PERMANENT, ONCE, REPLAYABLE, UNKNOWN }
+    public final Mode mode;
     public final boolean viewOnce;
     /** For view-once and replayable items: the account appears in {@code seen_user_ids}. */
     public final boolean seenByViewer;
@@ -76,14 +78,15 @@ public final class DirectStoreRow {
     public final List<Part> parts;
 
     private DirectStoreRow(String accountId, String threadId, String itemId, String messageType, String senderId,
-                           boolean viewOnce, boolean seenByViewer, long timestampMs, List<Part> parts) {
+                           Mode mode, boolean seenByViewer, long timestampMs, List<Part> parts) {
+        this.mode = mode;
         this.seenByViewer = seenByViewer;
         this.accountId = accountId;
         this.threadId = threadId;
         this.itemId = itemId;
         this.messageType = messageType;
         this.senderId = senderId;
-        this.viewOnce = viewOnce;
+        this.viewOnce = mode != Mode.PERMANENT;
         this.timestampMs = timestampMs;
         this.parts = parts;
     }
@@ -106,10 +109,10 @@ public final class DirectStoreRow {
             }
         }
         List<Part> merged = new ArrayList<>(partsByKey.values());
-        if (merged.equals(latest.parts)) return latest;
-        if (merged.equals(parts)) return this;
+        Mode resolved = latest.mode == Mode.UNKNOWN ? mode : latest.mode;
+        if (mode != Mode.UNKNOWN && latest.mode != Mode.UNKNOWN && mode != latest.mode) resolved = Mode.UNKNOWN;
         return new DirectStoreRow(accountId, threadId, itemId, latest.messageType, senderId,
-                viewOnce, seenByViewer || latest.seenByViewer, latest.timestampMs, Collections.unmodifiableList(merged));
+                resolved, seenByViewer || latest.seenByViewer, latest.timestampMs, Collections.unmodifiableList(merged));
     }
 
     public static boolean isMediaType(String type) {
@@ -192,7 +195,9 @@ public final class DirectStoreRow {
         } else {
             parts.add(new Part(new DirectCoverage.Discovered(serverItemId, fromMe, "unknown", viewOnce, timestampMs), null));
         }
-        return new DirectStoreRow(accountId, threadId, serverItemId, messageType, sender, viewOnce, seen, timestampMs,
+        return new DirectStoreRow(accountId, threadId, serverItemId, messageType, sender,
+                !viewOnce ? Mode.PERMANENT : "once".equals(mode) ? Mode.ONCE
+                        : ephemeralMode(mode) ? Mode.REPLAYABLE : Mode.UNKNOWN, seen, timestampMs,
                 Collections.unmodifiableList(parts));
     }
 

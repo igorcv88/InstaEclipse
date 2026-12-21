@@ -205,14 +205,21 @@ public final class ConversationGalleryProvider extends ContentProvider {
             for (String item : items) {
                 String json = "";
                 if (ImportRequest.validKey(item)) {
-                    java.util.List<String> revisions = store.revisions(account, thread, item);
-                    if (!revisions.isEmpty()) json = revisions.get(revisions.size() - 1);
+                    // The messages row holds every stored message; revisions only exist after edits.
+                    json = store.latestJson(account, thread, item);
+                    if (json == null) {
+                        java.util.List<String> revisions = store.revisions(account, thread, item);
+                        if (!revisions.isEmpty()) json = revisions.get(revisions.size() - 1);
+                    }
                 }
                 if (json == null || chars + json.length() > PAGE_CHARS) json = "";
                 chars += json.length();
                 out.add(json);
             }
             reply.putStringArrayList(MirrorContract.ITEMS, out);
+            int found = 0;
+            for (String json : out) if (!json.isEmpty()) found++;
+            DirectTrace.summary("mirror_latest", "found=" + found + " of=" + items.size());
         } catch (IOException | RuntimeException failure) {
             DirectTrace.summary("mirror_latest", "result=" + failure.getClass().getSimpleName());
         }

@@ -517,28 +517,50 @@ public class KeepUnsentMessagesHook {
             if (row.json() != null) json.put(row.item(), row.json());
             else missing.add(row);
         }
+        int mirrorFound = 0;
         // Rows saved before payloads were kept: the module mirror may still hold the message.
         for (int from = 0; from < missing.size(); from += ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX) {
             var chunk = missing.subList(from, Math.min(missing.size(), from + ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX));
             List<String> ids = new java.util.ArrayList<>(chunk.size());
             for (var row : chunk) ids.add(row.item());
             List<String> found = ps.reso.instaeclipse.library.android.DirectNativeHistory.latestJson(account, thread, ids);
-            if (found == null) break;
+            if (found == null) { mirrorFound = -1; break; }
             for (int i = 0; i < chunk.size(); i++) {
                 String value = found.get(i);
                 if (value == null || value.isEmpty()) continue;
                 json.put(chunk.get(i).item(), value);
+                mirrorFound++;
                 ps.reso.instaeclipse.utils.ghost.UnsentLog.attachJson(account, thread, chunk.get(i).item(), chunk.get(i).sender(), value);
             }
         }
-        int seededCount = 0, live = 0, rejected = 0, absent = 0;
+        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0;
         for (var row : rows) {
+            Object store = storeRef.get(), entry = entryRef.get();
+            if (store == null || entry == null) return;
+            if (retained.contains(account, thread, row.item(), row.sender())) { kept++; continue; }
+            // 1) Instagram still holds the row (cold start reads its local cache before the server
+            //    sync drops it): protect that exact object now, and keep its JSON for next time.
+            Object current;
+            synchronized (entry) {
+                Owner owner = owners.get(entry);
+                if (owner == null || owner.store.get() != store || !account.equals(owner.account)
+                        || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
+                current = ownership.verifiedLive(store, entry, account, row.item(), row.sender());
+                if (current != null && retained.protect(entry, store, account, thread, row.item(), row.sender(), current)) live++;
+            }
+            if (current != null) {
+                if (json.get(row.item()) == null) {
+                    var serialized = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(current, account, thread);
+                    if (serialized != null && row.item().equals(serialized.itemId))
+                        ps.reso.instaeclipse.utils.ghost.UnsentLog.attachJson(account, thread, row.item(), row.sender(), serialized.json);
+                }
+                continue;
+            }
+            // 2) Rebuild it from the stored JSON with Instagram's own reader.
             String payload = json.get(row.item());
             if (payload == null) { absent++; continue; }
             String attempt = account + "|" + thread + "|" + row.item();
             if (unparsable.contains(attempt)) { rejected++; continue; }
-            Object store = storeRef.get(), entry = entryRef.get();
-            if (store == null || entry == null) return;
             Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(
                     ownership.sessionOf(store), payload);
             if (model == null || !row.item().equals(ownership.identityOf(model))
@@ -552,15 +574,13 @@ public class KeepUnsentMessagesHook {
                 if (owner == null || owner.store.get() != store || !account.equals(owner.account)
                         || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
                 if (retained.contains(account, thread, row.item(), row.sender())) continue;
-                // Prefer Instagram's own object while it still holds the row.
-                Object current = ownership.verifiedLive(store, entry, account, row.item(), row.sender());
-                if (retained.protect(entry, store, account, thread, row.item(), row.sender(), current != null ? current : model)) {
-                    if (current != null) live++; else seededCount++;
-                } else rejected++;
+                if (retained.protect(entry, store, account, thread, row.item(), row.sender(), model)) seededCount++;
+                else rejected++;
             }
         }
-        DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " rebuilt=" + seededCount
-                + " live=" + live + " no_payload=" + absent + " rejected=" + rejected);
+        DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " kept=" + kept
+                + " rebuilt=" + seededCount + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
+                + " mirror=" + mirrorFound + "/" + missing.size());
         if (seededCount + live > 0) UnsentMarkerHook.refreshVisible();
     }
 

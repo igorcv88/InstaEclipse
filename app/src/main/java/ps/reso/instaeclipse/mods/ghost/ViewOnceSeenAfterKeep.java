@@ -72,7 +72,7 @@ public final class ViewOnceSeenAfterKeep {
         // makes this call itself: build the same mutation and hand it to the same processor.
         Object[] call = held != null ? held : NativeVisualSeen.build(account, thread, item);
         if (call == null) {
-            log("released " + alias(key) + " no_native_route");
+            log("released " + alias(key) + " no_native_route reason=" + NativeVisualSeen.lastFailure);
             return;
         }
         log("released " + alias(key) + " source=" + (held != null ? "held" : "native_mutation"));

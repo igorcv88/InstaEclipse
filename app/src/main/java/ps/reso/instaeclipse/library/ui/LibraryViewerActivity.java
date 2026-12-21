@@ -48,6 +48,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     private ArrayList<String> ids;
     private int index;
     private FrameLayout stage;
+    private FrameLayout root;
     private TextView caption;
     private ZoomImageView image;
     private VideoView video;
@@ -79,7 +80,11 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         index = Math.max(0, Math.min(index, ids.size() - 1));
         stage = new FrameLayout(this);
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xff101215);
+        // Instagram's own viewer: dark top fading to graphite, media in a rounded card sized to it.
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff15181d, 0xff1b1e23, 0xff3b3d41}));
+        this.root = root;
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
@@ -100,12 +105,12 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         bar.addView(download, dp(48), dp(48));
         root.addView(bar, new FrameLayout.LayoutParams(-1, dp(60)));
         android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
-        surface.setColor(Color.BLACK);
+        surface.setColor(Color.TRANSPARENT);
         surface.setCornerRadius(dp(18));
         stage.setBackground(surface);
         stage.setClipToOutline(true);
         FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
-        area.setMargins(dp(10), dp(66), dp(10), dp(18));
+        area.setMargins(dp(12), dp(72), dp(12), dp(24));
         root.addView(stage, area);
         setContentView(root);
         submit(() -> {
@@ -245,6 +250,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
             });
             video.setOnPreparedListener(mp -> {
                 if (video != player || isDestroyed() || isFinishing()) return;
+                fitStage(mp.getVideoWidth(), mp.getVideoHeight());
                 if (foreground) player.start();
                 controls(player);
             });
@@ -260,7 +266,10 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                             @Override
                             public void onResourceReady(Drawable resource,
                                                         @Nullable com.bumptech.glide.request.transition.Transition<? super Drawable> transition) {
-                                if (request == generation && !isDestroyed()) ((ZoomImageView) view).setDrawable(resource);
+                                if (request == generation && !isDestroyed()) {
+                                    fitStage(resource.getIntrinsicWidth(), resource.getIntrinsicHeight());
+                                    ((ZoomImageView) view).setDrawable(resource);
+                                }
                             }
 
                             @Override
@@ -355,6 +364,25 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         foreground = false;
         if (video != null) video.pause();
         super.onPause();
+    }
+
+    /**
+     * Sizes the rounded card to the media's aspect inside the free area, so the media fills it
+     * edge to edge (no letterbox bars), centered like Instagram's viewer.
+     */
+    private void fitStage(int mediaWidth, int mediaHeight) {
+        if (root == null || stage == null) return;
+        if (root.getWidth() == 0) { root.post(() -> fitStage(mediaWidth, mediaHeight)); return; }
+        int freeW = root.getWidth() - root.getPaddingLeft() - root.getPaddingRight() - dp(24);
+        int freeH = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - dp(96);
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
+        if (mediaWidth > 0 && mediaHeight > 0 && freeW > 0 && freeH > 0) {
+            float scale = Math.min(freeW / (float) mediaWidth, freeH / (float) mediaHeight);
+            area = new FrameLayout.LayoutParams(Math.round(mediaWidth * scale), Math.round(mediaHeight * scale));
+            area.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+            area.topMargin = dp(72) + Math.max(0, (freeH - area.height) / 2);
+        } else area.setMargins(dp(12), dp(72), dp(12), dp(24));
+        stage.setLayoutParams(area);
     }
 
     /** Matrix-based zoom: pinch, double tap, pan while zoomed, fling to change item at 1x. */

@@ -182,6 +182,16 @@ public final class MessageMirror {
                 account, thread, item, account, thread, item);
     }
 
+    /** The current JSON of one stored message, or null. */
+    public String latestJson(String accountKey, String threadKey, String itemId) {
+        for (Map<String, Object> r : sql.query("SELECT json FROM messages WHERE account_key=? AND thread_key=?"
+                + " AND item_id=? LIMIT 1", accountKey, threadKey, itemId)) {
+            Object packed = r.get("json");
+            if (packed instanceof byte[] bytes) return inflate(bytes);
+        }
+        return null;
+    }
+
     /** Every distinct JSON kept for one message, oldest first. */
     public List<String> revisions(String accountKey, String threadKey, String itemId) {
         List<String> out = new ArrayList<>();

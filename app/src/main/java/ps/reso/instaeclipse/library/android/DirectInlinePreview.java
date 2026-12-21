@@ -559,14 +559,8 @@ final class DirectInlinePreview {
                                 && !outgoing.getBoolean(props)) {
                             String key = (String) server.get(id);
                             String chat = (String) thread.get(props);
-                            Activity host = activity(target.getContext());
-                            var scope = host == null ? null : CurrentConversation.resolve(host);
-                            if (scope != null && scope.threadId.equals(chat) && ImportRequest.validKey(key)
-                                    && !key.equals(client.get(id))) {
-                                UnsentMarkerHook.bindDirect(target, scope.accountId, chat, key, null);
-                                DirectTrace.event(scope.accountId, chat, key, "unsent_share", "result=bound kind=" + name);
-                            } else DirectTrace.summary("unsent_share", "result=" + (scope == null ? "no_scope"
-                                    : !scope.threadId.equals(chat) ? "other_thread" : "no_server_id"));
+                            if (ImportRequest.validKey(key) && !key.equals(client.get(id))) bindShare(target, chat, key, name, 0);
+                            else DirectTrace.summary("unsent_share", "result=no_server_id");
                         } else DirectTrace.summary("unsent_share", "result=" + (target == null ? "no_target"
                                 : !propsClass.isInstance(props) ? "no_props" : !idType.isInstance(id) ? "no_id" : "outgoing"));
                     }
@@ -968,6 +962,21 @@ final class DirectInlinePreview {
     private Binding current(FrameLayout frame) {
         WeakReference<Binding> entry = bindings.get(frame);
         return entry == null ? null : entry.get();
+    }
+
+    /**
+     * The share binder runs while the row is still detached (the thread header may not be resolvable
+     * yet): resolve the open conversation on the next frames, then bind the row to that message.
+     */
+    private static void bindShare(View target, String chat, String key, String kind, int attempt) {
+        Activity host = activity(target.getContext());
+        var scope = host == null ? null : CurrentConversation.resolve(host);
+        if (scope != null && scope.threadId.equals(chat)) {
+            UnsentMarkerHook.bindDirect(target, scope.accountId, chat, key, null);
+            DirectTrace.event(scope.accountId, chat, key, "unsent_share", "result=bound kind=" + kind);
+        } else if (scope == null && attempt < 4) {
+            target.postOnAnimation(() -> bindShare(target, chat, key, kind, attempt + 1));
+        } else DirectTrace.summary("unsent_share", "result=" + (scope == null ? "no_scope" : "other_thread"));
     }
 
     private static boolean mainThread() {

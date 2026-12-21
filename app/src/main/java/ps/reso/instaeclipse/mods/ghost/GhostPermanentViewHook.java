@@ -49,6 +49,13 @@ public class GhostPermanentViewHook {
     public static final java.util.Map<Object, String> ORIGINAL_BY_OBJECT =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    /**
+     * The rewrite is what keeps the media URLs on once/twice models, so the library can save them.
+     * It depends only on its own toggle: receipt settings (Hide View Once Seen, Seen After Keep)
+     * decide when the sender is told, never whether the copy exists.
+     */
+    public static boolean rewriteActive() { return FeatureFlags.permanentViewMode; }
+
     /** The original mode of a model this hook rewrote, or null. */
     public static String originalMode(Object model) {
         return model == null ? null : ORIGINAL_BY_OBJECT.get(model);
@@ -157,7 +164,7 @@ public class GhostPermanentViewHook {
         return new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (FeatureFlags.viewOnceSeenAfterKeep || !FeatureFlags.permanentViewMode) return;
+                if (!rewriteActive()) return;
                 Object result = param.getResult();
                 if (result == null) return;
 

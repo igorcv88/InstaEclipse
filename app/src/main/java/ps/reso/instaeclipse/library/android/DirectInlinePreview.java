@@ -326,6 +326,11 @@ final class DirectInlinePreview {
                             if (binding.showsCopy()) binding.displayed = copy;
                         }
                     }
+                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
+                        reportPresented(row, selection, () -> composeBindings.get(row) == binding
+                                && binding.generation == generation && copy.matches(binding.displayed)
+                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
+                    }
                 });
     }
 
@@ -398,6 +403,33 @@ final class DirectInlinePreview {
         };
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
                 "result=rendered from_me=" + selection.fromMe);
+    }
+
+    /**
+     * The module confirmed this copy during the current conversation open and the row shows it:
+     * once the frame holding it is committed (and the row is still showing that copy), the copy
+     * counts as presented. A bitmap drawn from memory before that confirmation never counts.
+     */
+    private static void reportPresented(View row, ImportRequest selection, java.util.function.BooleanSupplier stillShown) {
+        Runnable check = () -> {
+            if (!stillShown.getAsBoolean() || !row.isAttachedToWindow() || !row.isShown()) {
+                DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                        "inline_presented", "result=not_visible");
+                return;
+            }
+            DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
+                    "inline_presented", "result=frame_committed from_me=" + selection.fromMe);
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.noteViewOnce(
+                    selection.accountKey, selection.threadKey, selection.messageKey);
+            ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.onCopyShown(
+                    selection.accountKey, selection.threadKey, selection.messageKey, selection.fromMe);
+        };
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            row.getViewTreeObserver().registerFrameCommitCallback(check);
+            row.invalidate();
+        } else {
+            row.postOnAnimation(check);
+        }
     }
 
     /**
@@ -790,6 +822,11 @@ final class DirectInlinePreview {
                             apply(frame, activity, foreground, selection, binding, copy.bitmap);
                             if (binding.overlay != null) binding.displayed = copy;
                         }
+                    }
+                    if (copy != null && copy.viewOnce && copy.matches(binding.displayed)) {
+                        reportPresented(frame, selection, () -> current(frame) == binding
+                                && binding.generation == generation && copy.matches(binding.displayed)
+                                && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground));
                     }
                 });
     }

@@ -93,8 +93,6 @@ public class GhostViewOnceHook {
                 // Hooked method is the visual/view-once seen-reporter only (via "raven_media" on 447,
                 // hardcoded "visual_item_seen" on 436). Skipping it suppresses just the view-once
                 // "seen/opened" report; voice/other sends are different methods, untouched.
-                // In native receipt mode Instagram owns both opening and mutation completion.
-                if (FeatureFlags.viewOnceSeenAfterKeep) return;
                 if (param.args.length > 3) {
                     if (!FeatureFlags.isGhostSeen && !FeatureFlags.isGhostViewOnce) return;
                     for (Object a : param.args) {

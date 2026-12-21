@@ -91,7 +91,7 @@ public class ViewOnceBadgeHook {
         return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.permanentViewMode || FeatureFlags.viewOnceSeenAfterKeep) return;
+                if (!GhostPermanentViewHook.rewriteActive()) return;
                 Object[] args = param.args;
                 if (args == null) return;
                 try {

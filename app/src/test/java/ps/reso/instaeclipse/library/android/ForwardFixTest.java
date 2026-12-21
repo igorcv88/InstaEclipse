@@ -7,7 +7,8 @@ import ps.reso.instaeclipse.utils.ghost.HistoryBody;
 public class ForwardFixTest {
     @Test public void conventionalCopyIsNotLostBecauseOfTileLayout() {
         assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, false));
-        assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true));
+        // A kept copy of a once/twice item is exactly what the row must show.
+        assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, true));
         assertEquals(PreviewRoute.ABSENT, PreviewRoute.choose(true, false, false));
         assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, true, false));
         assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, false, false));

@@ -153,7 +153,7 @@ final class InlineCopyCache {
             byte[] bytes = bundled == null ? null : bundled.getByteArray(slot);
             String revision = revisions == null ? null : revisions.getString(slot);
             if (bytes != null && revision != null) {
-                warm(open, decode(key, bytes, revision, viewOnce == null || viewOnce.contains(slot)));
+                warm(open, decode(key, bytes, revision, viewOnce != null && viewOnce.contains(slot)));
             } else {
                 try {
                     BACKGROUND.execute(() -> prefetch(context, partSelection, open));
@@ -199,7 +199,7 @@ final class InlineCopyCache {
         return result == null ? null : decode(new Key(selection),
                 result.getByteArray(ConversationGalleryProvider.INLINE_BYTES),
                 result.getString(ConversationGalleryProvider.INLINE_REVISION),
-                result.getBoolean(ConversationGalleryProvider.INLINE_VIEW_ONCE, true));
+                result.getBoolean(ConversationGalleryProvider.INLINE_VIEW_ONCE, false));
     }
 
     private static Preview decode(Key key, byte[] bytes, String revision, boolean viewOnce) {

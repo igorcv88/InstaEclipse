@@ -100,7 +100,7 @@ public final class UnsentMarkerHook {
 
     private static final java.util.Set<Bound> recovering = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final Map<View, Long> checked = new WeakHashMap<>();
-    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final class Ui { static final Handler main = new Handler(Looper.getMainLooper()); }
 
     static void recover(String account, String thread, String item, String sender) {
         Bound key = new Bound(account, thread, item, sender);
@@ -133,8 +133,8 @@ public final class UnsentMarkerHook {
                     String sender;
                     try { sender = ps.reso.instaeclipse.utils.ghost.UnsentLog.verifiedSender(
                             bound.account, bound.thread, bound.item); }
-                    catch (RuntimeException failure) { main.post(() -> checked.remove(row)); return; }
-                    main.post(() -> {
+                    catch (RuntimeException failure) { Ui.main.post(() -> checked.remove(row)); return; }
+                    Ui.main.post(() -> {
                         if (DIRECT.get(row) != bound) return;
                         try {
                             if (!current(row, bound) || version != ps.reso.instaeclipse.utils.ghost.UnsentLog.revision()) {

@@ -222,6 +222,28 @@ public final class UnsentRetentionState {
         }
     }
 
+    /** This exact entry, owned by this store, already holds the item for this account/thread/sender. */
+    public synchronized boolean containsOn(Object entry, Object store, String account, String thread, String item,
+                                           String sender) {
+        LinkedHashMap<String, Record> records = byEntry.get(entry);
+        Record record = records == null ? null : records.get(item);
+        return record != null && record.store == store && record.accountId.equals(account)
+                && record.threadId.equals(thread) && record.senderId.equals(sender);
+    }
+
+    /**
+     * Drops this item from every other entry of the account/thread, including entries of an older
+     * store (Instagram recreated its message store): the live entry is the only one reconciled.
+     */
+    public synchronized void forgetElsewhere(Object entry, String account, String thread, String item) {
+        for (Object other : new ArrayList<>(entryOrder)) {
+            if (other == entry) continue;
+            LinkedHashMap<String, Record> records = byEntry.get(other);
+            Record record = records == null ? null : records.get(item);
+            if (record != null && record.accountId.equals(account) && record.threadId.equals(thread)) forget(other, item);
+        }
+    }
+
     public synchronized boolean contains(String account, String thread, String item, String sender) {
         for (LinkedHashMap<String, Record> records : byEntry.values()) {
             Record record = records.get(item);

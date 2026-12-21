@@ -510,10 +510,14 @@ public class KeepUnsentMessagesHook {
         if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
         var rows = ps.reso.instaeclipse.utils.ghost.UnsentLog.restorable(account, thread, RESTORE_LIMIT);
         if (rows.isEmpty()) return;
+        Object firstStore = storeRef.get(), firstEntry = entryRef.get();
+        if (firstStore == null || firstEntry == null) return;
         java.util.Map<String, String> json = new java.util.HashMap<>();
         List<ps.reso.instaeclipse.utils.ghost.UnsentLog.Restorable> missing = new java.util.ArrayList<>();
         for (var row : rows) {
-            if (retained.contains(account, thread, row.item(), row.sender())) continue;
+            // Kept only counts on the live entry of the live store: Instagram may have recreated its
+            // store, and records of the old one are never reconciled into the open list.
+            if (retained.containsOn(firstEntry, firstStore, account, thread, row.item(), row.sender())) continue;
             if (row.json() != null) json.put(row.item(), row.json());
             else missing.add(row);
         }
@@ -548,7 +552,7 @@ public class KeepUnsentMessagesHook {
         for (var row : rows) {
             Object store = storeRef.get(), entry = entryRef.get();
             if (store == null || entry == null) return;
-            if (retained.contains(account, thread, row.item(), row.sender())) { kept++; continue; }
+            if (retained.containsOn(entry, store, account, thread, row.item(), row.sender())) { kept++; continue; }
             // 1) Instagram still holds the row (cold start reads its local cache before the server
             //    sync drops it): protect that exact object now, and keep its JSON for next time.
             Object current;
@@ -557,7 +561,10 @@ public class KeepUnsentMessagesHook {
                 if (owner == null || owner.store.get() != store || !account.equals(owner.account)
                         || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
                 current = ownership.verifiedLive(store, entry, account, row.item(), row.sender());
-                if (current != null && retained.protect(entry, store, account, thread, row.item(), row.sender(), current)) live++;
+                if (current != null && retained.protect(entry, store, account, thread, row.item(), row.sender(), current)) {
+                    retained.forgetElsewhere(entry, account, thread, row.item());
+                    live++;
+                }
             }
             if (current != null) {
                 if (json.get(row.item()) == null) {
@@ -590,8 +597,11 @@ public class KeepUnsentMessagesHook {
                 Owner owner = owners.get(entry);
                 if (owner == null || owner.store.get() != store || !account.equals(owner.account)
                         || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
-                if (retained.contains(account, thread, row.item(), row.sender())) continue;
-                if (retained.protect(entry, store, account, thread, row.item(), row.sender(), model)) seededCount++;
+                if (retained.containsOn(entry, store, account, thread, row.item(), row.sender())) continue;
+                if (retained.protect(entry, store, account, thread, row.item(), row.sender(), model)) {
+                    retained.forgetElsewhere(entry, account, thread, row.item());
+                    seededCount++;
+                }
                 else rejected++;
             }
         }

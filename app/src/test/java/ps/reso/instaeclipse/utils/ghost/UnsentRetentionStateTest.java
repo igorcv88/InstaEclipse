@@ -414,4 +414,19 @@ public class UnsentRetentionStateTest {
         assertEquals(2, s.snapshot(current).size());
         assertEquals(0, s.rebind(current, new Object(), "1", "10"));
     }
+
+    @Test public void recordsOfAnOlderStoreDoNotCountAsKeptOnTheLiveEntry() {
+        Object oldStore = new Object(), oldEntry = new Object(), liveStore = new Object(), liveEntry = new Object();
+        assertTrue(state.protect(oldEntry, oldStore, "101", "201", "500", "9", message));
+        assertTrue(state.contains("101", "201", "500", "9"));
+        assertFalse(state.containsOn(liveEntry, liveStore, "101", "201", "500", "9"));
+        // Different store: rebind never carries it over.
+        assertEquals(0, state.rebind(liveEntry, liveStore, "101", "201"));
+        // Restored on the live entry, the old store's copy is dropped.
+        assertTrue(state.protect(liveEntry, liveStore, "101", "201", "500", "9", new Object()));
+        state.forgetElsewhere(liveEntry, "101", "201", "500");
+        assertTrue(state.containsOn(liveEntry, liveStore, "101", "201", "500", "9"));
+        assertTrue(state.snapshot(oldEntry).isEmpty());
+        assertEquals(1, state.size());
+    }
 }

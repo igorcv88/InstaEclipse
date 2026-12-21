@@ -990,7 +990,11 @@ final class DirectInlinePreview {
         // The thread header is often not resolvable while share rows bind: other rows of this same
         // screen were bound from Instagram's own session (account) and row model (thread).
         String via = "scope";
-        if (account == null && host != null && host == boundActivity.get() && chat != null && chat.equals(boundThread)) {
+        Activity bound = boundActivity.get();
+        // A share row may be inflated with a non-activity context: then the thread alone decides,
+        // and only while the activity that bound it is still in front.
+        boolean sameScreen = host != null ? host == bound : bound != null && !bound.isFinishing() && !bound.isDestroyed();
+        if (account == null && sameScreen && chat != null && chat.equals(boundThread)) {
             account = boundAccount;
             via = "rows";
         }
@@ -999,7 +1003,14 @@ final class DirectInlinePreview {
             DirectTrace.event(account, chat, key, "unsent_share", "result=bound via=" + via + " kind=" + kind);
         } else if (scope == null && attempt < 4) {
             target.postOnAnimation(() -> bindShare(target, chat, key, kind, attempt + 1));
-        } else DirectTrace.summary("unsent_share", "result=" + (scope == null ? "no_scope" : "other_thread"));
+        } else {
+            String why = "result=" + (scope == null ? "no_scope" : "other_thread")
+                    + " host=" + (host == null ? "none" : host == bound ? "same" : bound == null ? "unbound" : "other")
+                    + " thread=" + (chat == null ? "none" : chat.equals(boundThread) ? "same" : boundThread == null ? "unbound" : "other");
+            if (ImportRequest.validKey(boundAccount) && ImportRequest.validKey(chat))
+                DirectTrace.event(boundAccount, chat, key, "unsent_share", why + " kind=" + kind);
+            else DirectTrace.summary("unsent_share", why);
+        }
     }
 
     private static boolean mainThread() {

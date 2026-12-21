@@ -3,7 +3,9 @@
 #   bash /sdcard/Download/IE_PR14_Enter.sh
 # Starts collecting at once. Use Instagram normally, come back to Termux and press Enter once.
 # The TXT holds only aliases (chat=N item=N), stages and counters: no message text, URLs,
-# usernames, IDs or file paths. Collector revision: pr14-r2 (module 0.8.8-pr.101 and later).
+# usernames, IDs or file paths. Collector revision: pr14-r3 (module 0.8.8-pr.101 and later).
+# r3: the background logcat no longer shares the terminal (it swallowed Enter); Ctrl+C also
+# finishes and writes the file.
 set -u
 umask 077
 
@@ -18,6 +20,7 @@ su -c id >/dev/null 2>&1 || { echo 'Root (su) indisponível no Termux.'; exit 1;
 
 previous="$(su -c 'getprop log.tag.IEDirectTrace' | tr -d '\r')"
 reader=
+pidfile=/data/local/tmp/ie_pr14_logcat.pid
 
 snapshot() {
     local label="$1"
@@ -41,6 +44,8 @@ snapshot() {
 
 stop_reader() {
     if [ -n "$reader" ]; then
+        # logcat runs as root: stop it as root, then the wrapper exits.
+        su -c "kill \$(cat $pidfile) 2>/dev/null; rm -f $pidfile" </dev/null >/dev/null 2>&1
         kill "$reader" 2>/dev/null
         wait "$reader" 2>/dev/null
         reader_exit=$?
@@ -54,23 +59,29 @@ finish() {
     rm -f "$raw" "$crash"
 }
 trap finish EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
 
 : >"$txt"
-echo "collector=pr14-r2" >>"$txt"
+echo "collector=pr14-r3" >>"$txt"
 echo "trace_level=DEBUG" >>"$txt"
 snapshot before
 
 su -c 'setprop log.tag.IEDirectTrace DEBUG'
 since="$(su -c "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')"
-su -c "logcat -v threadtime -T '$since' -s IEDirectTrace:D InstaEclipse:I '*:S'" >"$raw" 2>/dev/null &
+detach=; command -v setsid >/dev/null 2>&1 && detach=setsid
+# stdin from /dev/null and its own session: su must never take the terminal away from read.
+$detach su -c "echo \$\$ > $pidfile; exec logcat -v threadtime -T '$since' -s IEDirectTrace:D InstaEclipse:I '*:S'" </dev/null >"$raw" 2>/dev/null &
 reader=$!
 reader_exit=0
 
 printf '\nColeta iniciada às %s.\n' "$(date +%H:%M:%S)"
 printf 'Use o Instagram normalmente e reproduza o problema. Depois volte aqui e pressione Enter uma vez.\n'
-read -r _
+stty sane 2>/dev/null
+stopped=no
+trap 'stopped=yes' INT
+# Enter or Ctrl+C both end the collection; the file is written either way.
+IFS= read -r -s -n 1 _ </dev/tty || true
+trap - INT
+printf '\nEncerrando…\n'
 
 alive=yes
 kill -0 "$reader" 2>/dev/null || alive=no

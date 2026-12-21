@@ -160,16 +160,22 @@ final class DirectInlinePreview {
 
         XposedBridge.hookMethod(unbind, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) throws IllegalAccessException {
-                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) clearCompose(row);
+                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) {
+                    ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.unbindDirect(row);
+                    clearCompose(row);
+                }
             }
         });
         XposedBridge.hookMethod(bind, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) throws IllegalAccessException {
-                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) clearCompose(row);
+                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) {
+                    ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.unbindDirect(row);
+                    clearCompose(row);
+                }
             }
 
             @Override protected void afterHookedMethod(MethodHookParam call) {
-                if (call.hasThrowable() || !mainThread() || !FeatureFlags.directMediaLibrary) return;
+                if (call.hasThrowable() || !mainThread()) return;
                 try {
                     if (!(view.get(call.thisObject) instanceof ViewGroup row)) return;
                     Object context = call.args[0];
@@ -178,7 +184,8 @@ final class DirectInlinePreview {
                     Object kind = type.get(rowModel);
                     String name = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
                     DirectTrace.summary("inline_compose", "result=bind kind=" + name);
-                    if (!"EXPIRING_MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name) && !"MEDIA".equals(name)) return;
+                    boolean mediaRow = "EXPIRING_MEDIA".equals(name) || "VISUAL_MEDIA".equals(name) || "MEDIA".equals(name);
+                    if (!mediaRow && !FeatureFlags.keepUnsentInChat) return;
                     Object nativeSession = session.get(context);
                     if (nativeSession == null) {
                         DirectTrace.summary("inline_compose", "result=no_session");
@@ -203,6 +210,10 @@ final class DirectInlinePreview {
                         return;
                     }
                     boolean fromMe = account.equals(sender);
+                    if (!fromMe && FeatureFlags.keepUnsentInChat && FeatureFlags.keepUnsentMessages) {
+                        ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.bindDirect(row, account, thread, key, sender);
+                    }
+                    if (!mediaRow || !FeatureFlags.directMediaLibrary) return;
                     Activity activity = activity(row.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
@@ -781,7 +792,12 @@ final class DirectInlinePreview {
                             "open=" + foreground.openId + " binding=" + generation + " query=" + query.sequence
                                     + (accepted && copy != null && DirectTrace.enabled()
                                     ? " copy=" + DirectTrace.alias(copy.revision) : "")
-                                    + " result=" + route.label);
+                                    + " result=" + route.label + " from_me=" + selection.fromMe
+                                    + " restricted=" + (copy != null && copy.viewOnce)
+                                    + " attempt=" + attempt + " attached=" + attached
+                                    + " hide_dm=" + FeatureFlags.isGhostSeen
+                                    + " hide_visual=" + FeatureFlags.isGhostViewOnce
+                                    + " native_receipt=" + FeatureFlags.viewOnceSeenAfterKeep);
                     // Imports can finish after the initial bind. Retry only the same live generation.
                     if (route == PreviewRoute.ABSENT && attempt < 2) {
                         new android.os.Handler(Looper.getMainLooper()).postDelayed(() -> {
@@ -907,3 +923,4 @@ final class DirectInlinePreview {
         return field;
     }
 }
+

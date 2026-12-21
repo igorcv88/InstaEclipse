@@ -57,7 +57,7 @@ import ps.reso.instaeclipse.xposedcompat.XposedBridge;
  * <p>Fail safe: if the bind method or holder fields can't be resolved, nothing is hooked. Every
  * callback swallows its errors.
  */
-final class UnsentMarkerHook {
+public final class UnsentMarkerHook {
 
     private static final String TAG = "(IE|UnsentMarker) ";
     private static final String BIND_ANCHOR = "RV onBindViewHolder type=0x%X";
@@ -80,6 +80,39 @@ final class UnsentMarkerHook {
 
     /** Decorated rows; touched on the main thread only. */
     private static final Map<View, Mark> MARKS = new WeakHashMap<>();
+    private record Bound(String account, String thread, String item, String sender) {}
+    private static final Map<View, Bound> DIRECT = new WeakHashMap<>();
+
+    public static void unbindDirect(View row) {
+        if (DIRECT.remove(row) != null) clear(row);
+    }
+
+    public static void bindDirect(View row, String account, String thread, String item, String sender) {
+        if (!enabled() || account.equals(sender)) return;
+        Bound bound = new Bound(account, thread, item, sender);
+        DIRECT.put(row, bound);
+        row.post(() -> {
+            if (DIRECT.get(row) == bound) applyDirect(row, bound);
+        });
+    }
+
+    private static void applyDirect(View row, Bound bound) {
+        try {
+            if (!enabled() || !row.isAttachedToWindow() || !row.isShown()) { clear(row); return; }
+            Activity activity = rowActivity(row);
+            if (activity == null) return;
+            var scope = ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
+            if (scope == null || !scope.accountId.equals(bound.account) || !scope.threadId.equals(bound.thread)) {
+                clear(row);
+                return;
+            }
+            if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
+                    bound.account, bound.thread, bound.item, bound.sender)) {
+                mark(row);
+            } else clear(row);
+        } catch (RuntimeException invalid) { clear(row); }
+    }
+
     private UnsentMarkerHook() {}
 
     static void install(DexKitBridge bridge, ClassLoader loader, Class<?> message, Matcher match) {
@@ -175,6 +208,8 @@ final class UnsentMarkerHook {
         if (Looper.myLooper() != Looper.getMainLooper() || matcher == null || !matcher.any()) return;
         View row = itemView(holder);
         if (row == null || !inThreadList(holder, row)) return;
+        Bound direct = DIRECT.get(row);
+        if (direct != null) { applyDirect(row, direct); return; }
         // Mixed adapters can bind an entire page of non-message holders first.
         Object message = messageOf(holder);
         if (message != null && matcher.retained(row, message)) mark(row);
@@ -262,7 +297,13 @@ final class UnsentMarkerHook {
     }
 
     private static void mark(View row) {
-        if (MARKS.containsKey(row)) return;
+        if (MARKS.containsKey(row)) {
+            // A Compose redraw can clear the host overlay without recycling this view.
+            Badge current = MARKS.get(row).badge;
+            row.getOverlay().remove(current);
+            row.getOverlay().add(current);
+            return;
+        }
         Badge badge = new Badge(row);
         View.OnLayoutChangeListener layout = (v, l, t, r, b, ol, ot, or, ob) ->
                 badge.setBounds(0, 0, r - l, b - t);
@@ -279,6 +320,8 @@ final class UnsentMarkerHook {
             }
         }
         MARKS.put(row, m);
+        ps.reso.instaeclipse.library.android.DirectTrace.event(null, null, null, "unsent_marker",
+                DIRECT.containsKey(row) ? "result=direct" : "result=holder");
         row.invalidate();
     }
 
@@ -304,6 +347,10 @@ final class UnsentMarkerHook {
         new Handler(Looper.getMainLooper()).post(() -> {
             refreshQueued.set(false);
             try {
+                for (View direct : new ArrayList<>(DIRECT.keySet())) {
+                    Bound binding = DIRECT.get(direct);
+                    if (binding != null) applyDirect(direct, binding);
+                }
                 Activity a = UIHookManager.getCurrentActivity();
                 if (a == null || a.getWindow() == null) return;
                 @SuppressLint("DiscouragedApi")
@@ -311,12 +358,13 @@ final class UnsentMarkerHook {
                 View list = id != 0 ? a.getWindow().getDecorView().findViewById(id) : null;
                 if (!recyclerView.isInstance(list)) {
                     // No thread on screen: drop every decoration still around.
-                    for (View row : new ArrayList<>(MARKS.keySet())) clear(row);
+                    for (View row : new ArrayList<>(MARKS.keySet())) if (!DIRECT.containsKey(row)) clear(row);
                     return;
                 }
                 ViewGroup rv = (ViewGroup) list;
                 for (int i = 0; i < rv.getChildCount(); i++) {
                     View row = rv.getChildAt(i);
+                    if (DIRECT.containsKey(row)) continue;
                     clear(row);
                     if (!enabled()) continue;
                     Object holder = holderOf(row);
@@ -400,3 +448,4 @@ final class UnsentMarkerHook {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
+

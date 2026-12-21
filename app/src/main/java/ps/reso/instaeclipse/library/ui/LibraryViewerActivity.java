@@ -163,11 +163,13 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         } catch (java.io.IOException | RuntimeException failure) { return false; }
     }
 
+    @androidx.annotation.RequiresApi(29)
     private void export(LibraryItem item) {
         new androidx.appcompat.app.AlertDialog.Builder(this).setMessage(R.string.media_library_export_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.media_library_export, (dialog, which) -> MediaLibraryActivity.IO.execute(() -> {
                     try {
+                        if (android.os.Build.VERSION.SDK_INT < 29) return;
                         LibraryItem current = library.get(item.uuid);
                         if (!valid(current) || !item.sha256.equals(current.sha256)
                                 || !item.accountKey.equals(current.accountKey) || !item.packageName.equals(current.packageName)

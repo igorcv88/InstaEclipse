@@ -250,7 +250,7 @@ public class UnsentLog {
         if (account == null || account.isEmpty()) return entries;
         long before = Long.MAX_VALUE;
         while (true) {
-            List<Entry> batch = page(account, before, 200);
+            List<Entry> batch = page(account, thread, before, 200);
             entries.addAll(batch);
             if (batch.size() < 200) return entries;
             before = batch.get(batch.size() - 1).rowId;

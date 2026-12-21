@@ -270,6 +270,35 @@ public final class DirectNativeHistory {
         }
     }
 
+    /** Positional: which received items have a kept copy; null when the module cannot answer. */
+    public static boolean[] keptCopies(String account, String thread, List<String> items) {
+        Context app = context;
+        if (app == null || items == null || items.isEmpty() || items.size() > MirrorContract.LATEST_MAX) return null;
+        Bundle extras = new Bundle();
+        extras.putString(ConversationGalleryProvider.ACCOUNT, account);
+        extras.putString(ConversationGalleryProvider.THREAD, thread);
+        extras.putStringArrayList(MirrorContract.ITEMS, new ArrayList<>(items));
+        try {
+            Bundle reply = app.getContentResolver().call(ConversationGalleryProvider.URI,
+                    ConversationGalleryProvider.HAS_COPY_METHOD, null, extras);
+            boolean[] out = reply == null ? null : reply.getBooleanArray(MirrorContract.ITEMS);
+            return out != null && out.length == items.size() ? out : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Disappearing media (view once / replay) in Instagram's stored JSON. */
+    public static boolean disappearing(String json) {
+        if (json == null) return false;
+        try {
+            String type = new org.json.JSONObject(json).optString("item_type", "");
+            return "raven_media".equals(type) || "visual_media".equals(type);
+        } catch (org.json.JSONException damaged) {
+            return false;
+        }
+    }
+
     /** The stored JSON back into Instagram's message model, with Instagram's own reader. */
     private static Object message(Object session, String json) throws ReflectiveOperationException {
         // X.01hN.unsafeParseFromJson casts its reader to the session-aware X.05jn: the plain reader

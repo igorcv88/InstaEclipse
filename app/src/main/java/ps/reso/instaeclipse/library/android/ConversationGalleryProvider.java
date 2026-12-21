@@ -35,6 +35,8 @@ public final class ConversationGalleryProvider extends ContentProvider {
     public static final String ENABLED = "directMediaLibrary";
     /** Separate, off by default: consolidation of conventional Direct media from Instagram's cache. */
     static final String INLINE_METHOD = "inline_preview";
+    /** Which of these received items have a kept copy (positional booleans). No bytes, no paths. */
+    static final String HAS_COPY_METHOD = "inline_has";
     static final String INLINE_REVISION = "inline_revision";
     static final String INDEX_REVISIONS = "index_revisions";
     static final String INLINE_BYTES = "preview";
@@ -86,6 +88,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
         if (MirrorContract.PAGE_METHOD.equals(method)) return mirrorPage(context, extras);
         if (MirrorContract.LATEST_METHOD.equals(method)) return mirrorLatest(context, extras);
         if ("mirror_open".equals(method)) return mirrorToken(context, caller, extras);
+        if (HAS_COPY_METHOD.equals(method)) return hasCopies(context, caller, extras);
         boolean preview = INLINE_METHOD.equals(method);
         if ((!preview && !"gallery".equals(method)) || extras == null || !enabled(context)) return null;
         String account = extras.getString(ACCOUNT);
@@ -102,6 +105,28 @@ public final class ConversationGalleryProvider extends ContentProvider {
         result.putString(TOKEN, GalleryAccess.issue(new GalleryAccess.Grant(caller, account, thread, message,
                 fromMe, SystemClock.elapsedRealtime())));
         return result;
+    }
+
+    private static Bundle hasCopies(Context context, String caller, Bundle extras) {
+        if (extras == null) return null;
+        String account = extras.getString(ACCOUNT), thread = extras.getString(THREAD);
+        java.util.ArrayList<String> items = extras.getStringArrayList(MirrorContract.ITEMS);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || items == null
+                || items.isEmpty() || items.size() > MirrorContract.LATEST_MAX) return null;
+        try {
+            MediaLibrary library = MediaLibraryRuntime.get(context);
+            boolean[] found = new boolean[items.size()];
+            for (int i = 0; i < found.length; i++) {
+                String item = items.get(i);
+                found[i] = ImportRequest.validKey(item)
+                        && library.inlineCopy(ImportRequest.forMessage(caller, account, thread, item, false)) != null;
+            }
+            Bundle reply = new Bundle();
+            reply.putBooleanArray(MirrorContract.ITEMS, found);
+            return reply;
+        } catch (IOException | RuntimeException unavailable) {
+            return null;
+        }
     }
 
     /** A bounded preview only. The source file and original bytes stay in the companion. */

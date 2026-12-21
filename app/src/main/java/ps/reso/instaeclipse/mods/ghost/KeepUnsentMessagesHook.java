@@ -533,7 +533,18 @@ public class KeepUnsentMessagesHook {
                 ps.reso.instaeclipse.utils.ghost.UnsentLog.attachJson(account, thread, chunk.get(i).item(), chunk.get(i).sender(), value);
             }
         }
-        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0;
+        // A disappearing photo/video unsent before the module kept its copy has no media left:
+        // rebuilt, it renders an empty tile whose tap opens Instagram's viewer on nothing.
+        Set<String> withoutCopy = new java.util.HashSet<>();
+        List<String> visual = new java.util.ArrayList<>();
+        for (var row : rows)
+            if (ps.reso.instaeclipse.library.android.DirectNativeHistory.disappearing(json.get(row.item()))) visual.add(row.item());
+        for (int from = 0; from < visual.size(); from += ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX) {
+            List<String> chunk = visual.subList(from, Math.min(visual.size(), from + ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX));
+            boolean[] has = ps.reso.instaeclipse.library.android.DirectNativeHistory.keptCopies(account, thread, chunk);
+            for (int i = 0; i < chunk.size(); i++) if (has == null || !has[i]) withoutCopy.add(chunk.get(i));
+        }
+        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0, noCopy = 0;
         for (var row : rows) {
             Object store = storeRef.get(), entry = entryRef.get();
             if (store == null || entry == null) return;
@@ -559,6 +570,7 @@ public class KeepUnsentMessagesHook {
             // 2) Rebuild it from the stored JSON with Instagram's own reader.
             String payload = json.get(row.item());
             if (payload == null) { absent++; continue; }
+            if (withoutCopy.contains(row.item())) { noCopy++; continue; }
             String attempt = account + "|" + thread + "|" + row.item();
             if (unparsable.contains(attempt)) { rejected++; continue; }
             Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(
@@ -579,7 +591,7 @@ public class KeepUnsentMessagesHook {
             }
         }
         DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " kept=" + kept
-                + " rebuilt=" + seededCount + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
+                + " rebuilt=" + seededCount + " no_copy=" + noCopy + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
                 + " mirror=" + mirrorFound + "/" + missing.size());
         if (seededCount + live > 0) UnsentMarkerHook.refreshVisible();
     }

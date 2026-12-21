@@ -212,6 +212,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     boolean fromMe = account.equals(sender);
+                    noteBound(row, account, thread);
                     if (!fromMe && FeatureFlags.keepUnsentInChat && FeatureFlags.keepUnsentMessages) {
                         ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.bindDirect(row, account, thread, key, sender);
                     }
@@ -672,6 +673,7 @@ final class DirectInlinePreview {
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(props));
                     if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                    noteBound(container, account, thread);
                     Binding binding = request(container, activity, foreground, selection);
                     binding.visual = resize;
                     // This is the visual tile layout, not evidence of its viewing permission.
@@ -766,6 +768,7 @@ final class DirectInlinePreview {
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
                     if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                    noteBound(container, account, thread);
                     start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
@@ -968,12 +971,32 @@ final class DirectInlinePreview {
      * The share binder runs while the row is still detached (the thread header may not be resolvable
      * yet): resolve the open conversation on the next frames, then bind the row to that message.
      */
+    private static volatile java.lang.ref.WeakReference<Activity> boundActivity = new java.lang.ref.WeakReference<>(null);
+    private static volatile String boundAccount, boundThread;
+
+    /** The account and thread Instagram's own session and row model gave a row of this activity. */
+    private static void noteBound(View row, String account, String thread) {
+        Activity host = activity(row.getContext());
+        if (host == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return;
+        boundAccount = account;
+        boundThread = thread;
+        boundActivity = new java.lang.ref.WeakReference<>(host);
+    }
+
     private static void bindShare(View target, String chat, String key, String kind, int attempt) {
         Activity host = activity(target.getContext());
         var scope = host == null ? null : CurrentConversation.resolve(host);
-        if (scope != null && scope.threadId.equals(chat)) {
-            UnsentMarkerHook.bindDirect(target, scope.accountId, chat, key, null);
-            DirectTrace.event(scope.accountId, chat, key, "unsent_share", "result=bound kind=" + kind);
+        String account = scope != null && scope.threadId.equals(chat) ? scope.accountId : null;
+        // The thread header is often not resolvable while share rows bind: other rows of this same
+        // screen were bound from Instagram's own session (account) and row model (thread).
+        String via = "scope";
+        if (account == null && host != null && host == boundActivity.get() && chat != null && chat.equals(boundThread)) {
+            account = boundAccount;
+            via = "rows";
+        }
+        if (account != null) {
+            UnsentMarkerHook.bindDirect(target, account, chat, key, null);
+            DirectTrace.event(account, chat, key, "unsent_share", "result=bound via=" + via + " kind=" + kind);
         } else if (scope == null && attempt < 4) {
             target.postOnAnimation(() -> bindShare(target, chat, key, kind, attempt + 1));
         } else DirectTrace.summary("unsent_share", "result=" + (scope == null ? "no_scope" : "other_thread"));

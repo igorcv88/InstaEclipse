@@ -7,10 +7,10 @@ public final class HistoryBody {
         if (kind == null) return null;
         return switch (kind) {
             case "text" -> text == null || text.isEmpty() ? null : text;
-            case "media_share", "xma_media_share" -> "[Shared post unavailable]";
-            case "clip", "clips", "xma_clip" -> "[Reel unavailable]";
-            case "media" -> "[Media unavailable]";
-            case "raven_media", "visual_media" -> "[Visual media event · content unavailable]";
+            case "media_share", "xma_media_share" -> "[Shared post]";
+            case "clip", "clips", "xma_clip", "xma_clips_share" -> "[Shared Reel]";
+            case "media" -> "[Media]";
+            case "raven_media", "visual_media", "expiring_media" -> "[Temporary media]";
             default -> null;
         };
     }

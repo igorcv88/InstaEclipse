@@ -180,7 +180,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
 
     private boolean valid(LibraryItem item) {
         try {
-            return item != null && !item.isTrashed() && !item.viewOnce && item.isAvailable()
+            return item != null && !item.isTrashed() && (!item.viewOnce || item.fromMe) && item.isAvailable()
                     && library.blobs().verify(item.sha256, item.sizeBytes);
         } catch (java.io.IOException | RuntimeException failure) { return false; }
     }
@@ -193,7 +193,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                     try {
                         if (android.os.Build.VERSION.SDK_INT < 29) return;
                         LibraryItem current = library.get(item.uuid);
-                        if (!valid(current) || !item.sha256.equals(current.sha256)
+                        if (!valid(current) || current.fromMe != item.fromMe || !java.util.Objects.equals(current.messageKey, item.messageKey) || !item.sha256.equals(current.sha256)
                                 || !item.accountKey.equals(current.accountKey) || !item.packageName.equals(current.packageName)
                                 || !item.threadKey.equals(current.threadKey)) throw new java.io.IOException();
                         String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(item.mimeType);

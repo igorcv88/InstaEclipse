@@ -178,11 +178,7 @@ final class DirectInlinePreview {
                     Object kind = type.get(rowModel);
                     String name = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
                     DirectTrace.summary("inline_compose", "result=bind kind=" + name);
-                    if ("EXPIRING_MEDIA".equals(name)) {
-                        DirectTrace.summary("inline_compose", "result=native_route");
-                        return;
-                    }
-                    if (!"VISUAL_MEDIA".equals(name) && !"MEDIA".equals(name)) return;
+                    if (!"EXPIRING_MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name) && !"MEDIA".equals(name)) return;
                     Object nativeSession = session.get(context);
                     if (nativeSession == null) {
                         DirectTrace.summary("inline_compose", "result=no_session");
@@ -207,6 +203,10 @@ final class DirectInlinePreview {
                         return;
                     }
                     boolean fromMe = account.equals(sender);
+                    if (PreviewRoute.nativeOnly(name, fromMe)) {
+                        DirectTrace.summary("inline_compose", "result=native_route");
+                        return;
+                    }
                     Activity activity = activity(row.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
@@ -304,7 +304,7 @@ final class DirectInlinePreview {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
-        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce) == PreviewRoute.COPY) {
+        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
             if (binding.showsCopy()) binding.displayed = cached;
         }
@@ -605,14 +605,14 @@ final class DirectInlinePreview {
                             + (type instanceof Enum<?> e ? e.name() : String.valueOf(type)));
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(props));
+                    if (PreviewRoute.nativeOnly(type instanceof Enum<?> e ? e.name() : String.valueOf(type), selection.fromMe)) {
+                        DirectTrace.summary(stage, "result=native_route");
+                        return;
+                    }
                     Binding binding = request(container, activity, foreground, selection);
                     binding.visual = resize;
                     // This is the visual tile layout, not evidence of its viewing permission.
                     binding.ephemeral = true;
-                    if (type instanceof Enum<?> mode && "EXPIRING_MEDIA".equals(mode.name())) {
-                        DirectTrace.summary(stage, "result=native_route");
-                        return;
-                    }
                     List<View> natives = new ArrayList<>();
                     for (Field hidden : hiddenFields) {
                         if (hidden.get(call.args[0]) instanceof View view) natives.add(view);
@@ -671,11 +671,7 @@ final class DirectInlinePreview {
                     Object type = kind.invoke(row);
                     String name = type instanceof Enum<?> e ? e.name() : null;
                     DirectTrace.summary("inline_bind", "result=bind kind=" + name);
-                    if ("EXPIRING_MEDIA".equals(name)) {
-                        DirectTrace.summary("inline_bind", "result=native_route");
-                        return;
-                    }
-                    if (!"MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name)) return;
+                    if (!"MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name) && !"EXPIRING_MEDIA".equals(name)) return;
                     if (!(frame.get(call.args[0]) instanceof FrameLayout container)
                             || !(nativeImage.get(call.args[0]) instanceof View image)
                             || !contains(container, image)) return;
@@ -705,6 +701,10 @@ final class DirectInlinePreview {
                     }
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
+                    if (PreviewRoute.nativeOnly(name, selection.fromMe)) {
+                        DirectTrace.summary("inline_bind", "result=native_route");
+                        return;
+                    }
                     start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
@@ -747,7 +747,7 @@ final class DirectInlinePreview {
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
                 binding.ephemeral);
-        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce) == PreviewRoute.COPY) {
+        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             apply(frame, activity, foreground, selection, binding, cached.bitmap);
             if (binding.overlay != null) binding.displayed = cached;
         }
@@ -781,7 +781,7 @@ final class DirectInlinePreview {
                     boolean active = !activity.isDestroyed() && !activity.isFinishing() && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground);
                     boolean accepted = active && InlineCopyCache.complete(query, copy);
                     boolean attached = bound.getAsBoolean();
-                    PreviewRoute route = PreviewRoute.choose(accepted && attached, copy != null, copy != null && copy.viewOnce);
+                    PreviewRoute route = PreviewRoute.choose(accepted && attached, copy != null, copy != null && copy.viewOnce, selection.fromMe);
                     DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_result",
                             "open=" + foreground.openId + " binding=" + generation + " query=" + query.sequence
                                     + (accepted && copy != null && DirectTrace.enabled()

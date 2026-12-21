@@ -13,6 +13,17 @@ public class ForwardFixTest {
         assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, false, false));
     }
 
+    @Test public void expiringRowsRespectOwnershipInBothRenderers() {
+        assertTrue(PreviewRoute.nativeOnly("EXPIRING_MEDIA", false));
+        assertFalse(PreviewRoute.nativeOnly("EXPIRING_MEDIA", true));
+        assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, true, true));
+        assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true, false));
+        assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, true, true, true));
+        assertEquals(PreviewRoute.ABSENT, PreviewRoute.choose(true, false, true, true));
+        assertEquals("[Shared Reel]", HistoryBody.describe("xma_clips_share", null));
+        assertEquals("[Shared post]", HistoryBody.describe("xma_media_share", null));
+    }
+
     @Test public void metadataNeverBecomesBody() {
         for (String body : new String[]{"A","OK","😀"}) assertEquals(body, HistoryBody.describe("text",body));
         for (String type : new String[]{"raven_media","visual_media","media_share","clip","media"}) {

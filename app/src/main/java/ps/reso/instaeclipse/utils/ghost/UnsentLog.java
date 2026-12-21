@@ -39,6 +39,14 @@ public class UnsentLog {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong REVISION = new java.util.concurrent.atomic.AtomicLong();
+    public static long revision() { return REVISION.get(); }
+    private static void changed() {
+        REVISION.incrementAndGet();
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                ps.reso.instaeclipse.mods.ghost.ConversationMenuHook::refreshAll);
+    }
+
     private static final String FILE_NAME = "ie_unsent_log.json";
     private static android.database.sqlite.SQLiteDatabase db;
     public enum RemovalResult { REMOVED, STALE, FAILED }
@@ -121,6 +129,7 @@ public class UnsentLog {
                     new String[]{Long.toString(selected.rowId), selected.account}) != 1)
                 return RemovalResult.STALE;
         } catch (RuntimeException failure) { return RemovalResult.FAILED; }
+        changed();
         index.remove(new Identity(selected.account, selected.thread, selected.id, selected.senderId));
         ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
                 selected.account, selected.thread, selected.id);
@@ -184,6 +193,7 @@ public class UnsentLog {
             boolean inserted = insert(database(), m.accountKey, m.threadKey, m.itemId, m.senderId, event,
                     m.timestampMicros, m.itemType, body);
             index.put(new Identity(m.accountKey, m.threadKey, m.itemId, m.senderId), true);
+            if (inserted) changed();
             return inserted ? Outcome.inserted : Outcome.already_present;
         } catch (RuntimeException failure) { return Outcome.commit_failed; }
     }
@@ -249,10 +259,11 @@ public class UnsentLog {
         if (account == null || account.isEmpty()) throw new IllegalArgumentException("Unresolved account");
         List<Entry> result = new ArrayList<>();
         String[] args = thread == null ? new String[]{account, Long.toString(before)} : new String[]{account, Long.toString(before), thread};
-        try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender FROM history WHERE account=? AND n<?"
+        try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender,kind FROM history WHERE account=? AND n<?"
                 + (thread == null ? "" : " AND thread=?") + " ORDER BY n DESC LIMIT " + Math.max(1, Math.min(count, 200)), args)) {
             while (c.moveToNext()) {
-                Entry e = new Entry(c.getLong(1), c.getString(2), c.getString(3), "", c.getString(4),
+                String body = HistoryBody.describe(c.getString(7), c.getString(4));
+                Entry e = new Entry(c.getLong(1), c.getString(2), c.getString(3), "", body == null ? c.getString(4) : body,
                         c.getString(5), c.getString(6));
                 e.rowId = c.getLong(0);
                 result.add(e);
@@ -294,6 +305,7 @@ public class UnsentLog {
             if (database().delete("history", thread == null ? "account=?" : "account=? AND thread=?",
                     thread == null ? new String[]{account} : new String[]{account, thread}) == 0) return false;
             index.clear();
+            changed();
             ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(account, thread, null);
             return true;
         } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) delete failed"); return false; }

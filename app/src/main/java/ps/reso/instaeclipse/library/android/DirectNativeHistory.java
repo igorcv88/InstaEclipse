@@ -59,6 +59,12 @@ public final class DirectNativeHistory {
     private static Method opThread, answer, makeParser, currentToken, nextToken, parse;
     /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
     private static Method sessionParser;
+    /**
+     * {@code X.01hK.A04(X.05jn)}: Instagram's own parse + {@code A0Q(session)} post-processing, which
+     * fills the typed content (voice, media, share...) the row renderers cast. The bare
+     * {@code parseFromJsonParser} leaves it null: a rebuilt voice message crashed {@code X.0BXf}.
+     */
+    private static Method finishedMessage;
     private static Object parser;
     private static Constructor<?> pageCtor, responseCtor;
 
@@ -96,6 +102,14 @@ public final class DirectNativeHistory {
                 Class<?> aware = Class.forName("X.05jn", false, loader);
                 Method made = aware.getMethod("A01", opSession.getType(), String.class);
                 if (Modifier.isStatic(made.getModifiers()) && aware.isAssignableFrom(made.getReturnType())) sessionParser = made;
+                // Matched by shape, not a name lookup (Android Lint crashes on obfuscated literals).
+                for (Method finished : message.getDeclaredMethods()) {
+                    Class<?>[] in = finished.getParameterTypes();
+                    if (!finished.getName().equals("A04") || !Modifier.isStatic(finished.getModifiers())
+                            || finished.getReturnType() != message || in.length != 1 || in[0] != aware) continue;
+                    finished.setAccessible(true);
+                    finishedMessage = finished;
+                }
             } catch (ReflectiveOperationException | LinkageError absent) {
                 ModuleLog.line("(IE|Mirror) session-aware reader unavailable: " + absent.getClass().getSimpleName());
             }
@@ -260,10 +274,12 @@ public final class DirectNativeHistory {
     private static Object message(Object session, String json) throws ReflectiveOperationException {
         // X.01hN.unsafeParseFromJson casts its reader to the session-aware X.05jn: the plain reader
         // from X.02dt failed every time (ClassCastException inside the invocation).
-        Object p = sessionParser != null && session != null
-                ? sessionParser.invoke(null, session, json) : makeParser.invoke(null, json);
+        // Without the session reader and Instagram's post-processing a message is never rebuilt:
+        // an unfinished model renders without its content and crashes the row binders.
+        if (sessionParser == null || finishedMessage == null || session == null) return null;
+        Object p = sessionParser.invoke(null, session, json);
         if (currentToken.invoke(p) == null) nextToken.invoke(p);
-        return parse.invoke(parser, p);
+        return finishedMessage.invoke(null, p);
     }
 
     private static String oldestId(List<String> newestFirst) {

@@ -425,6 +425,7 @@ public class KeepUnsentMessagesHook {
                     if (retained.size() == 0) return;
                     int moved = retained.rebind(entry, param.thisObject, account, thread);
                     if (moved > 0) DirectTrace.event(account, thread, null, "unsent_entry", "rebound=" + moved);
+                    placeNow(entry, account, thread);
                 }
             });
         } catch (RuntimeException | LinkageError failure) {
@@ -627,7 +628,11 @@ public class KeepUnsentMessagesHook {
         DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " kept=" + kept
                 + " rebuilt=" + seededCount + " no_copy=" + noCopy + " placeholder=" + placeholders + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
                 + " mirror=" + mirrorFound + "/" + missing.size());
-        if (seededCount + live > 0) UnsentMarkerHook.refreshVisible();
+        if (seededCount + live > 0) {
+            Object entry = entryRef.get();
+            placeNow(entry, account, thread);
+            UnsentMarkerHook.refreshVisible();
+        }
     }
 
     public static void onHistoryRemoved(String account, String thread, String item) {
@@ -675,16 +680,8 @@ public class KeepUnsentMessagesHook {
                             // what Instagram hands the screen as new rows (X.07xo first list).
                             List<Object> announced = args[3] instanceof List && args[3] != live ? (List<Object>) args[3] : null;
                             int announcedBefore = announced == null ? -1 : announced.size();
-                            int restored = retained.reconcile(args[0], live, deltas, announced, new UnsentRetentionState.Validator() {
-                                public String identity(Object message) { return ownership.identityOf(message); }
-                                public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
-                                    return ownership.insertionIndex(messages, record.message);
-                                }
-                                public boolean received(UnsentRetentionState.Record record, Object candidate) {
-                                    return ownership.stillReceived(record.store, args[0], candidate,
-                                            record.accountId, record.messageId, record.senderId);
-                                }
-                            });
+                            learnLiveField(args[0], live);
+                            int restored = retained.reconcile(args[0], live, deltas, announced, validator(args[0]));
                             if (!before.isEmpty()) {
                                 UnsentRetentionState.Record first = before.get(0);
                                 DirectTrace.event(first.accountId, first.threadId, null, "unsent_reconcile",
@@ -703,6 +700,79 @@ public class KeepUnsentMessagesHook {
         } catch (Throwable failure) {
             ModuleLog.line("(IE|KeepUnsent) optional reconcile binding unavailable");
             return false;
+        }
+    }
+
+    private UnsentRetentionState.Validator validator(Object entry) {
+        return new UnsentRetentionState.Validator() {
+            public String identity(Object message) { return ownership.identityOf(message); }
+            public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
+                return ownership.insertionIndex(messages, record.message);
+            }
+            public boolean received(UnsentRetentionState.Record record, Object candidate) {
+                return ownership.stillReceived(record.store, entry, candidate,
+                        record.accountId, record.messageId, record.senderId);
+            }
+        };
+    }
+
+    /** The entry field that holds the loaded message list (X.01pO.A0B), learned from reconcile. */
+    private static volatile Field liveField;
+
+    private static void learnLiveField(Object entry, List<Object> live) throws IllegalAccessException {
+        if (liveField != null && liveField.getDeclaringClass().isInstance(entry)) return;
+        for (Class<?> type = entry.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(type)) {
+                if (Modifier.isStatic(field.getModifiers()) || !List.class.isAssignableFrom(field.getType())) continue;
+                field.setAccessible(true);
+                if (field.get(entry) == live) { liveField = field; return; }
+            }
+        }
+    }
+
+    /**
+     * Before any reconcile ran (cold start): Instagram 454 keeps the loaded messages in the entry's
+     * {@code A0B} list (X.01pO.A0D is always called with it). Only on the verified entry type, and
+     * only a list whose elements are all messages.
+     */
+    private Field liveFieldByShape(Object entry) {
+        if (ownership == null || ownership.entryType() == null || !ownership.entryType().isInstance(entry)) return null;
+        try {
+            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entry.getClass())) {
+                if (!field.getName().equals("A0B") || Modifier.isStatic(field.getModifiers())
+                        || !List.class.isAssignableFrom(field.getType())) continue;
+                field.setAccessible(true);
+                if (!(field.get(entry) instanceof List<?> list)) return null;
+                for (Object element : new java.util.ArrayList<>(list)) if (ownership.identityOf(element) == null) return null;
+                return field;
+            }
+        } catch (Throwable unavailable) { return null; }
+        return null;
+    }
+
+    /**
+     * Puts retained rows into the entry's loaded list right away (under the entry's lock), so the
+     * screen's first list already holds them. Waiting for Instagram's next server update was too
+     * late: the screen builds its list from the cached entry first, and rows that only arrive
+     * later as "added" are not placed into the history (they showed only after a reopen).
+     */
+    private void placeNow(Object entry, String account, String thread) {
+        if (entry == null) return;
+        Field field = liveField;
+        if (field == null || !field.getDeclaringClass().isInstance(entry)) field = liveFieldByShape(entry);
+        if (field == null) return;
+        if (retained.snapshot(entry).isEmpty()) return;
+        try {
+            synchronized (entry) {
+                Owner owner = owners.get(entry);
+                if (owner == null || !account.equals(owner.account) || !thread.equals(owner.thread)) return;
+                if (!(field.get(entry) instanceof List<?> loaded)) return;
+                @SuppressWarnings("unchecked") List<Object> live = (List<Object>) loaded;
+                int placed = retained.reconcile(entry, live, Collections.emptyList(), null, validator(entry));
+                if (placed > 0) DirectTrace.event(account, thread, null, "unsent_place", "placed=" + placed + " live=" + live.size());
+            }
+        } catch (Throwable declined) {
+            ModuleLog.line("(IE|KeepUnsent) immediate placement declined");
         }
     }
 

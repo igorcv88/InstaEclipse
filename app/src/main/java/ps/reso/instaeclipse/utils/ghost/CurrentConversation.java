@@ -380,6 +380,12 @@ public final class CurrentConversation {
         fragments.removeIf(ref -> ref.get() == null || ref.get() == fragment);
     }
     private static Snapshot unresolved(String reason) { state.invalidate(); status(reason); return null; }
+    /** Why the last resolve failed, as a fixed short code (no identifiers). */
+    public static String lastReason() {
+        String s = lastStatus;
+        return s == null ? "none" : s.replaceAll("[^A-Za-z]+", "_");
+    }
+
     private static void status(String status) {
         if (!status.equals(lastStatus)) { lastStatus = status; ModuleLog.line("(IE|Conversation) " + status); }
     }

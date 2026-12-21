@@ -981,7 +981,7 @@ final class DirectInlinePreview {
     /** Share rows that bound before this screen's account/thread was known. Main thread. */
     private static final java.util.Map<View, String[]> PENDING_SHARES = new java.util.WeakHashMap<>();
     /** Frames first, then a few spaced retries while Instagram finishes the first layout. */
-    private static final long[] SHARE_RETRY_MS = {0, 0, 0, 0, 120, 300, 700, 1500, 3000};
+    private static final long[] SHARE_RETRY_MS = {0, 0, 0, 0, 120, 300, 500, 800, 1000, 1000, 1500, 2000, 3000, 3000, 3000};
 
     static {
         DirectScreen.onChanged = () -> {
@@ -1021,6 +1021,9 @@ final class DirectInlinePreview {
         }
         if (scope == null && chat != null) {
             // Wait for the screen: retried when a header or another row names this conversation.
+            if (attempt == 0 || attempt == 4 || attempt == SHARE_RETRY_MS.length - 1)
+                DirectTrace.summary("unsent_share", "result=pending attempt=" + attempt + " front="
+                        + (front == null ? "none" : "activity") + " why=" + CurrentConversation.lastReason());
             PENDING_SHARES.put(target, new String[]{chat, key, kind});
             if (attempt < SHARE_RETRY_MS.length) {
                 Runnable again = () -> { if (PENDING_SHARES.containsKey(target)) bindShare(target, chat, key, kind, attempt + 1); };

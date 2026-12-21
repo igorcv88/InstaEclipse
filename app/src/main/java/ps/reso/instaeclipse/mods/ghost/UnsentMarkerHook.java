@@ -117,9 +117,11 @@ public final class UnsentMarkerHook {
     private static boolean current(View row, Bound bound) {
         if (DIRECT.get(row) != bound || !enabled() || !row.isAttachedToWindow() || !row.isShown()) return false;
         Activity activity = rowActivity(row);
-        if (activity == null) return false;
-        var scope = ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
-        return scope != null && scope.accountId.equals(bound.account) && scope.threadId.equals(bound.thread);
+        var scope = activity == null ? null : ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
+        if (scope != null) return scope.accountId.equals(bound.account) && scope.threadId.equals(bound.thread);
+        // Share rows (posts, Reels) carry no activity context and bind before the header resolves:
+        // accept the account/thread Instagram's own session and row models gave this screen.
+        return ps.reso.instaeclipse.library.android.DirectScreen.shows(activity, bound.account, bound.thread);
     }
 
     /** Rows waiting to be attached or shown before their tag can be decided. Main thread. */

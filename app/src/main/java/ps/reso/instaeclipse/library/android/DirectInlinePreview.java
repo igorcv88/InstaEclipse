@@ -971,16 +971,8 @@ final class DirectInlinePreview {
      * The share binder runs while the row is still detached (the thread header may not be resolvable
      * yet): resolve the open conversation on the next frames, then bind the row to that message.
      */
-    private static volatile java.lang.ref.WeakReference<Activity> boundActivity = new java.lang.ref.WeakReference<>(null);
-    private static volatile String boundAccount, boundThread;
-
-    /** The account and thread Instagram's own session and row model gave a row of this activity. */
     private static void noteBound(View row, String account, String thread) {
-        Activity host = activity(row.getContext());
-        if (host == null || !ImportRequest.validKey(account) || !ImportRequest.validKey(thread)) return;
-        boundAccount = account;
-        boundThread = thread;
-        boundActivity = new java.lang.ref.WeakReference<>(host);
+        DirectScreen.note(activity(row.getContext()), account, thread);
     }
 
     private static void bindShare(View target, String chat, String key, String kind, int attempt) {
@@ -990,12 +982,12 @@ final class DirectInlinePreview {
         // The thread header is often not resolvable while share rows bind: other rows of this same
         // screen were bound from Instagram's own session (account) and row model (thread).
         String via = "scope";
-        Activity bound = boundActivity.get();
+        Activity bound = DirectScreen.activity();
         // A share row may be inflated with a non-activity context: then the thread alone decides,
         // and only while the activity that bound it is still in front.
         boolean sameScreen = host != null ? host == bound : bound != null && !bound.isFinishing() && !bound.isDestroyed();
-        if (account == null && sameScreen && chat != null && chat.equals(boundThread)) {
-            account = boundAccount;
+        if (account == null && sameScreen && chat != null && chat.equals(DirectScreen.thread())) {
+            account = DirectScreen.account();
             via = "rows";
         }
         if (account != null) {
@@ -1006,9 +998,9 @@ final class DirectInlinePreview {
         } else {
             String why = "result=" + (scope == null ? "no_scope" : "other_thread")
                     + " host=" + (host == null ? "none" : host == bound ? "same" : bound == null ? "unbound" : "other")
-                    + " thread=" + (chat == null ? "none" : chat.equals(boundThread) ? "same" : boundThread == null ? "unbound" : "other");
-            if (ImportRequest.validKey(boundAccount) && ImportRequest.validKey(chat))
-                DirectTrace.event(boundAccount, chat, key, "unsent_share", why + " kind=" + kind);
+                    + " thread=" + (chat == null ? "none" : chat.equals(DirectScreen.thread()) ? "same" : DirectScreen.thread() == null ? "unbound" : "other");
+            if (ImportRequest.validKey(DirectScreen.account()) && ImportRequest.validKey(chat))
+                DirectTrace.event(DirectScreen.account(), chat, key, "unsent_share", why + " kind=" + kind);
             else DirectTrace.summary("unsent_share", why);
         }
     }

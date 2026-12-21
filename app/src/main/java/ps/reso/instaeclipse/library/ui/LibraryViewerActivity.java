@@ -108,7 +108,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         area.setMargins(dp(10), dp(66), dp(10), dp(18));
         root.addView(stage, area);
         setContentView(root);
-        MediaLibraryActivity.IO.execute(() -> {
+        submit(() -> {
             try {
                 MediaLibrary loaded = MediaLibraryRuntime.get(getApplicationContext());
                 runOnUiThread(() -> {
@@ -128,6 +128,22 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         outState.putInt(EXTRA_INDEX, index);
     }
 
+    private void submit(Runnable work) {
+        try {
+            MediaLibraryActivity.IO.execute(() -> {
+                try { work.run(); }
+                catch (RuntimeException unavailable) { unavailable(); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) { unavailable(); }
+    }
+
+    private void unavailable() {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed())
+                Toast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void step(int delta) {
         int next = index + delta;
         if (next < 0 || next >= ids.size()) return;
@@ -136,7 +152,13 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     }
 
     private void show() {
-        if (video != null) video.stopPlayback();
+        VideoView old = video;
+        video = null;
+        if (old != null) {
+            old.setOnPreparedListener(null);
+            old.setOnErrorListener(null);
+            old.stopPlayback();
+        }
         if (image != null) Glide.with(this).clear(image);
         stage.removeAllViews();
         image = null;
@@ -145,7 +167,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         String uuid = ids.get(index);
         download.setVisibility(View.GONE);
         caption.setText(null);
-        MediaLibraryActivity.IO.execute(() -> {
+        submit(() -> {
             LibraryItem item = library.get(uuid);
             boolean valid = valid(item);
             runOnUiThread(() -> {
@@ -167,7 +189,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     private void export(LibraryItem item) {
         new androidx.appcompat.app.AlertDialog.Builder(this).setMessage(R.string.media_library_export_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.media_library_export, (dialog, which) -> MediaLibraryActivity.IO.execute(() -> {
+                .setPositiveButton(R.string.media_library_export, (dialog, which) -> submit(() -> {
                     try {
                         if (android.os.Build.VERSION.SDK_INT < 29) return;
                         LibraryItem current = library.get(item.uuid);
@@ -216,17 +238,19 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                 return;
             }
             video.setOnErrorListener((mp, what, extra) -> {
+                if (video != player || isDestroyed() || isFinishing()) return true;
                 Toast.makeText(this, R.string.media_library_cannot_play, Toast.LENGTH_LONG).show();
                 return true;
             });
             video.setOnPreparedListener(mp -> {
-                if (video != player || isDestroyed()) return;
+                if (video != player || isDestroyed() || isFinishing()) return;
                 if (foreground) player.start();
                 controls(player);
             });
             attachSwipe(video);
         } else {
             image = new ZoomImageView(this);
+            int request = generation;
             stage.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
             try {
@@ -235,7 +259,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                             @Override
                             public void onResourceReady(Drawable resource,
                                                         @Nullable com.bumptech.glide.request.transition.Transition<? super Drawable> transition) {
-                                ((ZoomImageView) view).setDrawable(resource);
+                                if (request == generation && !isDestroyed()) ((ZoomImageView) view).setDrawable(resource);
                             }
 
                             @Override
@@ -245,7 +269,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
 
                             @Override
                             public void onLoadFailed(@Nullable Drawable errorDrawable) {
-                                caption.setText(R.string.media_library_item_unavailable);
+                                if (request == generation && !isDestroyed()) caption.setText(R.string.media_library_item_unavailable);
                             }
                         });
             } catch (java.io.IOException invalid) {
@@ -296,7 +320,13 @@ public final class LibraryViewerActivity extends AppCompatActivity {
 
     @Override protected void onDestroy() {
         generation++;
-        if (video != null) video.stopPlayback();
+        VideoView old = video;
+        video = null;
+        if (old != null) {
+            old.setOnPreparedListener(null);
+            old.setOnErrorListener(null);
+            old.stopPlayback();
+        }
         video = null;
         super.onDestroy();
     }

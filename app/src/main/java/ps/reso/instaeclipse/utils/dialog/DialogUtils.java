@@ -869,22 +869,75 @@ public class DialogUtils {
     public static void showThreadUnsent(Context context, String threadId, String chatName, Runnable onBack) {
         pendingBackTarget = onBack;
         LinearLayout layout = createSwitchLayout(context);
+        String account = ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId);
+        String title = chatName == null || chatName.isEmpty() ? I18n.t(context, R.string.ig_dialog_unsent_title) : chatName;
+        showSectionDialog(context, title, layout, () -> {});
+        loadHistory(context, layout, threadId, chatName, account, Long.MAX_VALUE);
+    }
 
-        // Never widen to every chat: an unknown thread (null) shows only the entries that were
-        // logged without a chat, so one chat's unsent messages can't appear inside another.
-        final java.util.List<ps.reso.instaeclipse.utils.ghost.UnsentLog.Entry> entries =
-                ps.reso.instaeclipse.utils.ghost.UnsentLog.getForThread(threadId != null ? threadId : "");
+    private static void loadHistory(Context context, LinearLayout layout, String threadId, String chatName,
+                                    String account, long before) {
+        layout.removeAllViews();
+        if (account == null || account.isEmpty() || threadId == null || threadId.isEmpty()) {
+            layout.addView(createInfoSection(context, "History unavailable", "Open the conversation to verify the account."));
+            return;
+        }
+        layout.addView(createInfoSection(context, "History", "Loading…"));
+        ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+            try {
+                var rows = ps.reso.instaeclipse.utils.ghost.UnsentLog.page(account, threadId, before, 51);
+                int unassigned = ps.reso.instaeclipse.utils.ghost.UnsentLog.unassignedCount();
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (!layout.isAttachedToWindow()) return;
+                    layout.removeAllViews();
+                    if (!account.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId))) {
+                        layout.addView(createInfoSection(context, "History unavailable", "Account or conversation changed."));
+                        return;
+                    }
+                    renderHistory(context, layout, threadId, chatName, account, rows.subList(0, Math.min(50, rows.size())));
+                    if (rows.size() > 50) layout.addView(createActionRow(context, R.drawable.ic_folder,
+                            "Older messages", "#0A84FF", v -> loadHistory(context, layout, threadId, chatName, account, rows.get(49).cursor())));
+                    if (before != Long.MAX_VALUE) layout.addView(createActionRow(context, R.drawable.ic_folder,
+                            "Newest messages", "#0A84FF", v -> loadHistory(context, layout, threadId, chatName, account, Long.MAX_VALUE)));
+                    if (unassigned > 0) layout.addView(createInfoSection(context, "Unassigned legacy records · " + unassigned,
+                            "Stored separately on this device. Account and sender could not be verified."));
+                });
+            } catch (RuntimeException failure) {
+                layout.post(() -> {
+                    layout.removeAllViews();
+                    layout.addView(createInfoSection(context, "History unavailable", "Database read failed. Reopen to retry."));
+                });
+            }
+        });
+    }
 
+    private static void renderHistory(Context context, LinearLayout layout, String threadId, String chatName,
+                                      String account, java.util.List<ps.reso.instaeclipse.utils.ghost.UnsentLog.Entry> entries) {
         java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("MMM d, HH:mm", java.util.Locale.getDefault());
         final String who = (chatName != null && !chatName.trim().isEmpty()) ? chatName.trim()
                 : (threadId != null ? threadId : "unknown");
 
         if (!entries.isEmpty()) {
             layout.addView(createActionRow(context, R.drawable.ic_upload, I18n.t(context, R.string.ig_dialog_unsent_export), "#0A84FF", v -> {
-                String path = exportUnsentJson(context, who, entries);
+                if (!account.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId))) return;
+                ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+                    java.util.List<ps.reso.instaeclipse.utils.ghost.UnsentLog.Entry> all = new java.util.ArrayList<>();
+                    try {
+                        long cursor = Long.MAX_VALUE;
+                        while (true) {
+                            var part = ps.reso.instaeclipse.utils.ghost.UnsentLog.page(account, threadId, cursor, 200);
+                            all.addAll(part);
+                            if (part.size() < 200) break;
+                            cursor = part.get(part.size() - 1).cursor();
+                        }
+                    } catch (RuntimeException failure) { all.clear(); }
+                    String path = all.isEmpty() ? null : exportUnsentJson(context, who, all);
+                    layout.post(() -> {
                 ps.reso.instaeclipse.utils.toast.IeToast.makeText(context, path != null
                         ? I18n.t(context, R.string.ig_dialog_unsent_exported, path)
                         : I18n.t(context, R.string.ig_toast_download_failed, "export"), Toast.LENGTH_LONG).show();
+                    });
+                });
             }));
             layout.addView(createActionRow(context, R.drawable.ic_delete, I18n.t(context, R.string.ig_dialog_unsent_clear), "#FF453A", v -> {
                 try {
@@ -893,7 +946,10 @@ public class DialogUtils {
                             .message(I18n.t(context, R.string.ig_dialog_unsent_clear_confirm));
                     dlg.secondary(context.getString(android.R.string.cancel), null);
                     dlg.primary(I18n.t(context, R.string.ig_dialog_unsent_clear_yes), () -> {
-                        ps.reso.instaeclipse.utils.ghost.UnsentLog.clearThread(threadId != null ? threadId : "");
+                        if (!account.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId)) || !ps.reso.instaeclipse.utils.ghost.UnsentLog.delete(account, threadId)) {
+                            Toast.makeText(context, I18n.t(context, R.string.ie_unsent_copy_remove_failed), Toast.LENGTH_SHORT).show();
+                            return;
+                        }
                         ps.reso.instaeclipse.utils.toast.IeToast.makeText(context, I18n.t(context, R.string.ig_dialog_unsent_cleared), Toast.LENGTH_SHORT).show();
                         showThreadUnsent(context, threadId);
                     });
@@ -955,7 +1011,7 @@ public class DialogUtils {
                     confirmation.secondary(context.getString(android.R.string.cancel), null);
                     confirmation.primary(I18n.t(context, R.string.ie_unsent_remove_copy), () -> {
                                 ps.reso.instaeclipse.utils.ghost.UnsentLog.RemovalResult result =
-                                        ps.reso.instaeclipse.utils.ghost.UnsentLog.removeEntry(e);
+                                        ps.reso.instaeclipse.utils.ghost.UnsentLog.removeEntry(e, ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId));
                                 int notice = result == ps.reso.instaeclipse.utils.ghost.UnsentLog.RemovalResult.REMOVED
                                         ? R.string.ie_unsent_copy_removed
                                         : result == ps.reso.instaeclipse.utils.ghost.UnsentLog.RemovalResult.STALE
@@ -975,7 +1031,6 @@ public class DialogUtils {
             }
         }
 
-        showSectionDialog(context, who != null && !who.isEmpty() ? who : I18n.t(context, R.string.ig_dialog_unsent_title), layout, () -> {});
     }
 
     /** Write the thread's unsent messages as JSON into Download/InstaEclipse/<chat>/ ; returns a

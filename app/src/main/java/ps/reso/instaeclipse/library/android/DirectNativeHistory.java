@@ -57,6 +57,14 @@ public final class DirectNativeHistory {
     private static volatile Context context;
     private static Field pagination, cursorA, cursorB, opSession, sessionUser, opHandler;
     private static Method opThread, answer, makeParser, currentToken, nextToken, parse;
+    /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
+    private static Method sessionParser;
+    /**
+     * {@code X.01hK.A04(X.05jn)}: Instagram's own parse + {@code A0Q(session)} post-processing, which
+     * fills the typed content (voice, media, share...) the row renderers cast. The bare
+     * {@code parseFromJsonParser} leaves it null: a rebuilt voice message crashed {@code X.0BXf}.
+     */
+    private static Method finishedMessage;
     private static Object parser;
     private static Constructor<?> pageCtor, responseCtor;
 
@@ -90,6 +98,21 @@ public final class DirectNativeHistory {
             Field instance = helper.getField("A00");
             parser = instance.get(null);
             parse = helper.getMethod("parseFromJsonParser", jsonParser);
+            try {
+                Class<?> aware = Class.forName("X.05jn", false, loader);
+                Method made = aware.getMethod("A01", opSession.getType(), String.class);
+                if (Modifier.isStatic(made.getModifiers()) && aware.isAssignableFrom(made.getReturnType())) sessionParser = made;
+                // Matched by shape, not a name lookup (Android Lint crashes on obfuscated literals).
+                for (Method finished : message.getDeclaredMethods()) {
+                    Class<?>[] in = finished.getParameterTypes();
+                    if (!finished.getName().equals("A04") || !Modifier.isStatic(finished.getModifiers())
+                            || finished.getReturnType() != message || in.length != 1 || in[0] != aware) continue;
+                    finished.setAccessible(true);
+                    finishedMessage = finished;
+                }
+            } catch (ReflectiveOperationException | LinkageError absent) {
+                ModuleLog.line("(IE|Mirror) session-aware reader unavailable: " + absent.getClass().getSimpleName());
+            }
             for (Constructor<?> c : page.getConstructors()) {
                 Class<?>[] t = c.getParameterTypes();
                 if (t.length == 9 && t[0] == message && t[3] == String.class && t[4] == String.class
@@ -180,7 +203,7 @@ public final class DirectNativeHistory {
             try {
                 List<Object> messages = new ArrayList<>(items.size());
                 for (String json : items) {
-                    Object m = message(json);
+                    Object m = message(opSession.get(op), json);
                     if (m != null) messages.add(m);
                 }
                 if (messages.isEmpty()) {
@@ -214,11 +237,78 @@ public final class DirectNativeHistory {
         }
     }
 
+    /**
+     * Instagram's message model for a JSON its own serializer wrote, or null when the reader is
+     * unavailable or rejects it. Callers must still verify identity and sender on the result.
+     */
+    public static Object parseMessage(Object session, String json) {
+        if (json == null || json.isEmpty() || parse == null || makeParser == null) return null;
+        try {
+            return message(session, json);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError rejected) {
+            Throwable cause = rejected.getCause() != null ? rejected.getCause() : rejected;
+            DirectTrace.summary("unsent_restore", "result=parse_" + cause.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Newest mirror JSON per item (positional, "" when absent); null when the mirror cannot answer. Worker thread. */
+    public static List<String> latestJson(String account, String thread, List<String> items) {
+        Context app = context;
+        if (app == null || items == null || items.isEmpty() || items.size() > MirrorContract.LATEST_MAX) return null;
+        Bundle extras = new Bundle();
+        extras.putString(ConversationGalleryProvider.ACCOUNT, account);
+        extras.putString(ConversationGalleryProvider.THREAD, thread);
+        extras.putStringArrayList(MirrorContract.ITEMS, new ArrayList<>(items));
+        try {
+            Bundle reply = app.getContentResolver().call(ConversationGalleryProvider.URI,
+                    MirrorContract.LATEST_METHOD, null, extras);
+            ArrayList<String> out = reply == null ? null : reply.getStringArrayList(MirrorContract.ITEMS);
+            return out != null && out.size() == items.size() ? out : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Positional: which received items have a kept copy; null when the module cannot answer. */
+    public static boolean[] keptCopies(String account, String thread, List<String> items) {
+        Context app = context;
+        if (app == null || items == null || items.isEmpty() || items.size() > MirrorContract.LATEST_MAX) return null;
+        Bundle extras = new Bundle();
+        extras.putString(ConversationGalleryProvider.ACCOUNT, account);
+        extras.putString(ConversationGalleryProvider.THREAD, thread);
+        extras.putStringArrayList(MirrorContract.ITEMS, new ArrayList<>(items));
+        try {
+            Bundle reply = app.getContentResolver().call(ConversationGalleryProvider.URI,
+                    ConversationGalleryProvider.HAS_COPY_METHOD, null, extras);
+            boolean[] out = reply == null ? null : reply.getBooleanArray(MirrorContract.ITEMS);
+            return out != null && out.length == items.size() ? out : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    /** Disappearing media (view once / replay) in Instagram's stored JSON. */
+    public static boolean disappearing(String json) {
+        if (json == null) return false;
+        try {
+            String type = new org.json.JSONObject(json).optString("item_type", "");
+            return "raven_media".equals(type) || "visual_media".equals(type);
+        } catch (org.json.JSONException damaged) {
+            return false;
+        }
+    }
+
     /** The stored JSON back into Instagram's message model, with Instagram's own reader. */
-    private static Object message(String json) throws ReflectiveOperationException {
-        Object p = makeParser.invoke(null, json);
+    private static Object message(Object session, String json) throws ReflectiveOperationException {
+        // X.01hN.unsafeParseFromJson casts its reader to the session-aware X.05jn: the plain reader
+        // from X.02dt failed every time (ClassCastException inside the invocation).
+        // Without the session reader and Instagram's post-processing a message is never rebuilt:
+        // an unfinished model renders without its content and crashes the row binders.
+        if (sessionParser == null || finishedMessage == null || session == null) return null;
+        Object p = sessionParser.invoke(null, session, json);
         if (currentToken.invoke(p) == null) nextToken.invoke(p);
-        return parse.invoke(parser, p);
+        return finishedMessage.invoke(null, p);
     }
 
     private static String oldestId(List<String> newestFirst) {

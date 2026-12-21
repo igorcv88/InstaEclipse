@@ -46,6 +46,12 @@ public final class ViewOnceSeenAfterKeep {
         return FeatureFlags.viewOnceSeenAfterKeep && FeatureFlags.isGhostViewOnce;
     }
 
+    /** The live UserSession of an account, for building Instagram's own seen mutation. */
+    public static void rememberSession(String account, Object session) { NativeVisualSeen.session(account, session); }
+
+    /** Ghost View Once hooked this raven_media reporter. */
+    static void rememberReporter(Method method) { NativeVisualSeen.reporter(method); }
+
     /** The module's copy of this message is view-once (from the inline preview answer). */
     public static void noteViewOnce(String account, String thread, String item) {
         POLICY.noteViewOnce(SeenAfterKeepPolicy.key(account, thread, item));
@@ -59,11 +65,17 @@ public final class ViewOnceSeenAfterKeep {
         String key = SeenAfterKeepPolicy.key(account, thread, item);
         if (!POLICY.onCopyShown(key, fromMe, enabled())) return;
         persist();
-        Object[] call = HELD.remove(key);
+        // Every committed frame reports the copy again: one request at a time per item.
+        if (POLICY.inFlight(key, System.currentTimeMillis())) return;
+        Object[] held = HELD.remove(key);
+        // A copy shown in place of the bubble never opens Instagram's viewer, so Instagram never
+        // makes this call itself: build the same mutation and hand it to the same processor.
+        Object[] call = held != null ? held : NativeVisualSeen.build(account, thread, item);
         if (call == null) {
-            log("released " + alias(key) + " waiting_for_instagram_call");
+            log("released " + alias(key) + " no_native_route reason=" + NativeVisualSeen.lastFailure);
             return;
         }
+        log("released " + alias(key) + " source=" + (held != null ? "held" : "native_mutation"));
         SENDER.execute(() -> replay(key, call));
     }
 
@@ -73,6 +85,7 @@ public final class ViewOnceSeenAfterKeep {
      */
     static boolean onReporter(Object processor, Method method, Object[] args) {
         restore();
+        NativeVisualSeen.reporter(method);
         String[] ids = identify(processor, args);
         String key = ids == null ? null : SeenAfterKeepPolicy.key(ids[0], ids[1], ids[2]);
         boolean whitelisted = ids != null && ReadReceiptWhitelist.isAllowed(ids[1]);

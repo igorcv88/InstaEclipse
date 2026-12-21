@@ -91,7 +91,7 @@ public class ViewOnceBadgeHook {
         return new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.permanentViewMode) return;
+                if (!GhostPermanentViewHook.rewriteActive()) return;
                 Object[] args = param.args;
                 if (args == null) return;
                 try {
@@ -111,11 +111,12 @@ public class ViewOnceBadgeHook {
                     String original = null;
                     for (Long k : candidates) {
                         String hit = GhostPermanentViewHook.ORIGINAL_BY_KEY.get(k);
-                        if (hit != null) { original = hit; break; }
+                        if (hit == null) continue;
+                        if (original != null && !original.equals(hit)) return;
+                        original = hit;
                     }
-                    args[modeIdx] = (original != null) ? original : "once";
-                    ModuleLog.line("(IE|VOBadge|PROBE) resolved=" + args[modeIdx]
-                            + " match=" + (original != null) + " candLongs=" + candidates);
+                    // A permanent photo has no entry. Never manufacture a once badge.
+                    if ("once".equals(original) || "replayable".equals(original)) args[modeIdx] = original;
                 } catch (Throwable t) {
                     ModuleLog.line("(IE|VOBadge) ❌ hook body: " + t);
                 }

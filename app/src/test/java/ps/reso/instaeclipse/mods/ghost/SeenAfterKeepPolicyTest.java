@@ -137,4 +137,19 @@ public class SeenAfterKeepPolicyTest {
         assertNull(SeenAfterKeepPolicy.seenThread("/api/v1/direct_v2/threads/9/item_seen/"));
         assertNull(SeenAfterKeepPolicy.seenThread("/api/v1/direct_v2/visual_threads/9/x/item_seen/"));
     }
+
+    @Test public void oneRequestAtATimePerItemUntilCallbackOrDeadline() {
+        SeenAfterKeepPolicy p = new SeenAfterKeepPolicy();
+        p.noteViewOnce(KEY);
+        assertTrue(p.onCopyShown(KEY, false, true));
+        assertFalse(p.inFlight(KEY, 0));
+        assertEquals(SeenAfterKeepPolicy.Decision.SEND, p.onReporter(KEY, true, false, 0));
+        assertTrue(p.inFlight(KEY, 1));
+        assertFalse(p.inFlight(KEY, SeenAfterKeepPolicy.IN_FLIGHT_MS + 1));
+        p.onReporter(KEY, true, false, 10);
+        p.onDelivered(KEY, true, 20);
+        assertFalse(p.inFlight(KEY, 21));
+        assertTrue(p.wasConfirmed(KEY));
+        assertFalse(p.onCopyShown(KEY, false, true));
+    }
 }

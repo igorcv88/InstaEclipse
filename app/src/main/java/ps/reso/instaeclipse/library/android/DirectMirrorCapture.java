@@ -48,6 +48,17 @@ public final class DirectMirrorCapture {
     private static final ConcurrentLinkedQueue<MirrorOfferQueue.Entry> UNJOURNALED = new ConcurrentLinkedQueue<>();
 
     /** Serializes a message model to Instagram's JSON; null when unavailable. */
+    public static ps.reso.instaeclipse.library.core.MirrorMessage historyModel(
+            Object model, String account, String thread) {
+        Serializer current = serializer;
+        if (current == null) return null;
+        try {
+            return ps.reso.instaeclipse.library.core.MirrorMessage.parseVerifiedScope(account, thread, current.json(model));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
     interface Serializer { String json(Object model) throws ReflectiveOperationException; }
 
     private static volatile Context context;

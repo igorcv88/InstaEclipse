@@ -137,6 +137,14 @@ public final class SeenAfterKeepPolicy {
 
     public synchronized boolean wasConfirmed(String key) { return confirmed.contains(key); }
 
+    /** A request for this item is still waiting for Instagram's callback: do not start another. */
+    public synchronized boolean inFlight(String key, long nowMs) {
+        Long deadline = key == null ? null : inFlight.get(key);
+        if (deadline == null) return false;
+        if (deadline < nowMs) { inFlight.remove(key); return false; }
+        return true;
+    }
+
     public synchronized boolean isReleased(String key) { return released.contains(key); }
 
     public synchronized List<String> releasedKeys() { return new ArrayList<>(released); }

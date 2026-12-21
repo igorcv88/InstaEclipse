@@ -34,5 +34,13 @@ public final class MirrorContract {
     public static final String BOUNDARY_KNOWN = "mirror_boundary_known";
     public static final String MORE = "mirror_more";
 
+    /**
+     * The newest stored JSON of each message in {@link #ITEMS} (item ids) of (ACCOUNT, THREAD),
+     * answered positionally in {@link #ITEMS}; an empty string where nothing is stored. Used only
+     * to rebuild rows the host history already verified as unsent by the other side.
+     */
+    public static final String LATEST_METHOD = "mirror_latest";
+    public static final int LATEST_MAX = 50;
+
     private MirrorContract() {}
 }

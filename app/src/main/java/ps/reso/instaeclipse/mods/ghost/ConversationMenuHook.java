@@ -345,3 +345,5 @@ public final class ConversationMenuHook {
         if (a != null) ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, resource), Toast.LENGTH_LONG).show();
     }
 }
+
+

@@ -13,7 +13,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.MediaController;
+import android.widget.LinearLayout;
+import android.widget.SeekBar;
+import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.VideoView;
@@ -46,9 +48,24 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     private ArrayList<String> ids;
     private int index;
     private FrameLayout stage;
+    private FrameLayout root;
     private TextView caption;
     private ZoomImageView image;
     private VideoView video;
+    private ImageButton download;
+    private int generation;
+    private boolean foreground;
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private ImageButton action(int icon, int label) {
+        ImageButton button = new ImageButton(this);
+        button.setBackgroundColor(Color.TRANSPARENT);
+        button.setImageResource(icon);
+        button.setColorFilter(Color.WHITE);
+        button.setContentDescription(getString(label));
+        return button;
+    }
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -62,18 +79,41 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         }
         index = Math.max(0, Math.min(index, ids.size() - 1));
         stage = new FrameLayout(this);
-        stage.setBackgroundColor(Color.BLACK);
+        FrameLayout root = new FrameLayout(this);
+        // Instagram's own viewer: dark top fading to graphite, media in a rounded card sized to it.
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff15181d, 0xff1b1e23, 0xff3b3d41}));
+        this.root = root;
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        ImageButton close = action(android.R.drawable.ic_menu_close_clear_cancel, android.R.string.cancel);
+        close.setOnClickListener(v -> finish());
+        bar.addView(close, dp(48), dp(48));
         caption = new TextView(this);
         caption.setTextColor(Color.WHITE);
-        caption.setBackgroundColor(0x99000000);
-        int pad = (int) (12 * getResources().getDisplayMetrics().density);
-        caption.setPadding(pad, pad, pad, pad);
-        FrameLayout root = new FrameLayout(this);
-        root.addView(stage, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(caption, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        caption.setMaxLines(2);
+        caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        bar.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
+        download = action(android.R.drawable.stat_sys_download, R.string.media_library_export);
+        download.setVisibility(View.GONE);
+        bar.addView(download, dp(48), dp(48));
+        root.addView(bar, new FrameLayout.LayoutParams(-1, dp(60)));
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        surface.setColor(Color.TRANSPARENT);
+        surface.setCornerRadius(dp(18));
+        stage.setBackground(surface);
+        stage.setClipToOutline(true);
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
+        area.setMargins(dp(12), dp(72), dp(12), dp(24));
+        root.addView(stage, area);
         setContentView(root);
-        MediaLibraryActivity.IO.execute(() -> {
+        submit(() -> {
             try {
                 MediaLibrary loaded = MediaLibraryRuntime.get(getApplicationContext());
                 runOnUiThread(() -> {
@@ -93,6 +133,22 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         outState.putInt(EXTRA_INDEX, index);
     }
 
+    private void submit(Runnable work) {
+        try {
+            MediaLibraryActivity.IO.execute(() -> {
+                try { work.run(); }
+                catch (RuntimeException unavailable) { unavailable(); }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) { unavailable(); }
+    }
+
+    private void unavailable() {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed())
+                Toast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void step(int delta) {
         int next = index + delta;
         if (next < 0 || next >= ids.size()) return;
@@ -101,20 +157,74 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     }
 
     private void show() {
-        if (video != null) video.stopPlayback();
+        VideoView old = video;
+        video = null;
+        if (old != null) {
+            old.setOnPreparedListener(null);
+            old.setOnErrorListener(null);
+            old.stopPlayback();
+        }
         if (image != null) Glide.with(this).clear(image);
         stage.removeAllViews();
         image = null;
         video = null;
-        LibraryItem item = library.get(ids.get(index));
-        if (item == null || !item.isAvailable()) {
-            caption.setText(R.string.media_library_item_unavailable);
-            return;
+        int request = ++generation;
+        String uuid = ids.get(index);
+        download.setVisibility(View.GONE);
+        caption.setText(null);
+        submit(() -> {
+            LibraryItem item = library.get(uuid);
+            boolean valid = valid(item);
+            runOnUiThread(() -> {
+                if (request != generation || isFinishing() || isDestroyed()) return;
+                if (!valid) { caption.setText(R.string.media_library_item_unavailable); return; }
+                render(item);
+            });
+        });
+    }
+
+    private boolean valid(LibraryItem item) {
+        try {
+            // Received view-once/twice copies are exactly what the library keeps: never refuse them.
+            return item != null && !item.isTrashed() && item.isAvailable()
+                    && library.blobs().verify(item.sha256, item.sizeBytes);
+        } catch (java.io.IOException | RuntimeException failure) { return false; }
+    }
+
+    @androidx.annotation.RequiresApi(29)
+    private void export(LibraryItem item) {
+        new androidx.appcompat.app.AlertDialog.Builder(this).setMessage(R.string.media_library_export_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.media_library_export, (dialog, which) -> submit(() -> {
+                    try {
+                        if (android.os.Build.VERSION.SDK_INT < 29) return;
+                        LibraryItem current = library.get(item.uuid);
+                        if (!valid(current) || current.fromMe != item.fromMe || !java.util.Objects.equals(current.messageKey, item.messageKey) || !item.sha256.equals(current.sha256)
+                                || !item.accountKey.equals(current.accountKey) || !item.packageName.equals(current.packageName)
+                                || !item.threadKey.equals(current.threadKey)) throw new java.io.IOException();
+                        String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(item.mimeType);
+                        try (var in = library.blobs().open(item.sha256)) {
+                            ps.reso.instaeclipse.library.android.GallerySaver.save(getApplicationContext(), in,
+                                    item.mimeType, "InstaEclipse-" + item.uuid + (ext == null ? "" : "." + ext),
+                                    "DCIM/Instagram Library/");
+                        }
+                        runOnUiThread(() -> Toast.makeText(this, R.string.media_library_exported, Toast.LENGTH_SHORT).show());
+                    } catch (Exception failure) {
+                        runOnUiThread(() -> Toast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_LONG).show());
+                    }
+                })).show();
+    }
+
+    private void render(LibraryItem item) {
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            download.setVisibility(View.VISIBLE);
+            download.setOnClickListener(v -> export(item));
         }
         StringBuilder text = new StringBuilder();
-        text.append(index + 1).append('/').append(ids.size());
+        if (ids.size() > 1) text.append(index + 1).append('/').append(ids.size());
         if (item.messageTimestamp > 0) {
-            text.append(" · ").append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+            if (text.length() > 0) text.append(" · ");
+            text.append(DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
                     .format(new Date(item.messageTimestamp)));
         }
         if (item.caption != null) text.append('\n').append(item.caption);
@@ -126,9 +236,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
             FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
             stage.addView(video, params);
-            MediaController controller = new MediaController(this);
-            controller.setAnchorView(video);
-            video.setMediaController(controller);
+            VideoView player = video;
             try {
                 video.setVideoPath(library.fileOf(item).getAbsolutePath());
             } catch (java.io.IOException invalid) {
@@ -136,13 +244,20 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                 return;
             }
             video.setOnErrorListener((mp, what, extra) -> {
+                if (video != player || isDestroyed() || isFinishing()) return true;
                 Toast.makeText(this, R.string.media_library_cannot_play, Toast.LENGTH_LONG).show();
                 return true;
             });
-            video.setOnPreparedListener(mp -> video.start());
+            video.setOnPreparedListener(mp -> {
+                if (video != player || isDestroyed() || isFinishing()) return;
+                fitStage(mp.getVideoWidth(), mp.getVideoHeight());
+                if (foreground) player.start();
+                controls(player);
+            });
             attachSwipe(video);
         } else {
             image = new ZoomImageView(this);
+            int request = generation;
             stage.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT));
             try {
@@ -151,7 +266,10 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                             @Override
                             public void onResourceReady(Drawable resource,
                                                         @Nullable com.bumptech.glide.request.transition.Transition<? super Drawable> transition) {
-                                ((ZoomImageView) view).setDrawable(resource);
+                                if (request == generation && !isDestroyed()) {
+                                    fitStage(resource.getIntrinsicWidth(), resource.getIntrinsicHeight());
+                                    ((ZoomImageView) view).setDrawable(resource);
+                                }
                             }
 
                             @Override
@@ -161,13 +279,66 @@ public final class LibraryViewerActivity extends AppCompatActivity {
 
                             @Override
                             public void onLoadFailed(@Nullable Drawable errorDrawable) {
-                                caption.setText(R.string.media_library_item_unavailable);
+                                if (request == generation && !isDestroyed()) caption.setText(R.string.media_library_item_unavailable);
                             }
                         });
             } catch (java.io.IOException invalid) {
                 caption.setText(R.string.media_library_item_unavailable);
             }
         }
+    }
+
+    private void controls(VideoView player) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(0x66000000);
+        ImageButton toggle = action(android.R.drawable.ic_media_play, android.R.string.ok);
+        toggle.setOnClickListener(v -> {
+            if (player.isPlaying()) player.pause(); else player.start();
+        });
+        bar.addView(toggle, dp(48), dp(48));
+        SeekBar seek = new SeekBar(this);
+        seek.setMax(Math.max(1, player.getDuration()));
+        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean user) {
+                if (user) player.seekTo(value);
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        bar.addView(seek, new LinearLayout.LayoutParams(0, dp(48), 1));
+        TextView time = new TextView(this);
+        time.setTextColor(Color.WHITE);
+        time.setPadding(0, 0, dp(12), 0);
+        bar.addView(time);
+        stage.addView(bar, new FrameLayout.LayoutParams(-1, dp(48), Gravity.BOTTOM));
+        bar.post(new Runnable() {
+            @Override public void run() {
+                if (player != video || isDestroyed() || !bar.isAttachedToWindow()) return;
+                boolean playing = player.isPlaying();
+                toggle.setImageResource(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play);
+                toggle.setContentDescription(playing ? "Pause" : "Play");
+                if (!seek.isPressed()) seek.setProgress(player.getCurrentPosition());
+                int seconds = (seek.getMax() - seek.getProgress() + 999) / 1000;
+                time.setText(String.format(java.util.Locale.getDefault(), "%d:%02d", seconds / 60, seconds % 60));
+                bar.postDelayed(this, playing ? 200 : 400);
+            }
+        });
+    }
+
+    @Override protected void onResume() { super.onResume(); foreground = true; }
+
+    @Override protected void onDestroy() {
+        generation++;
+        VideoView old = video;
+        video = null;
+        if (old != null) {
+            old.setOnPreparedListener(null);
+            old.setOnErrorListener(null);
+            old.stopPlayback();
+        }
+        video = null;
+        super.onDestroy();
     }
 
     private void attachSwipe(View view) {
@@ -183,14 +354,35 @@ public final class LibraryViewerActivity extends AppCompatActivity {
         });
         view.setOnTouchListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_UP) v.performClick();
-            return detector.onTouchEvent(event) || v.onTouchEvent(event);
+            detector.onTouchEvent(event);
+            return true;
         });
     }
 
     @Override
     protected void onPause() {
+        foreground = false;
         if (video != null) video.pause();
         super.onPause();
+    }
+
+    /**
+     * Sizes the rounded card to the media's aspect inside the free area, so the media fills it
+     * edge to edge (no letterbox bars), centered like Instagram's viewer.
+     */
+    private void fitStage(int mediaWidth, int mediaHeight) {
+        if (root == null || stage == null) return;
+        if (root.getWidth() == 0) { root.post(() -> fitStage(mediaWidth, mediaHeight)); return; }
+        int freeW = root.getWidth() - root.getPaddingLeft() - root.getPaddingRight() - dp(24);
+        int freeH = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - dp(96);
+        FrameLayout.LayoutParams area = new FrameLayout.LayoutParams(-1, -1);
+        if (mediaWidth > 0 && mediaHeight > 0 && freeW > 0 && freeH > 0) {
+            float scale = Math.min(freeW / (float) mediaWidth, freeH / (float) mediaHeight);
+            area = new FrameLayout.LayoutParams(Math.round(mediaWidth * scale), Math.round(mediaHeight * scale));
+            area.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
+            area.topMargin = dp(72) + Math.max(0, (freeH - area.height) / 2);
+        } else area.setMargins(dp(12), dp(72), dp(12), dp(24));
+        stage.setLayoutParams(area);
     }
 
     /** Matrix-based zoom: pinch, double tap, pan while zoomed, fling to change item at 1x. */

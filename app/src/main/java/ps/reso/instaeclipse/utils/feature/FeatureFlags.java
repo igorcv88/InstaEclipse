@@ -95,7 +95,7 @@ public class FeatureFlags {
     public static volatile boolean directMediaLibrary;
     /** Separate from the shortcut and off by default: consolidate conventional media from the local Direct cache. */
     public static volatile boolean directMediaConsolidation;
-    /** On by default: send a received view-once's seen once its kept copy replaces the bubble. */
+    /** When enabled, native visual opens own receipts and expiry. */
     public static volatile boolean viewOnceSeenAfterKeep = false;
     /** Off by default: keep every Direct message in the module's offline mirror. */
     public static volatile boolean directMessageMirror;
@@ -301,3 +301,4 @@ public class FeatureFlags {
     public static volatile String  downloaderCustomPath = "";   // human-readable display path
     public static volatile String  downloaderCustomUri  = "";   // SAF tree URI string for actual writes
 }
+

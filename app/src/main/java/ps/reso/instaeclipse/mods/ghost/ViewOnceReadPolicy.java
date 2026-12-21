@@ -9,6 +9,10 @@ package ps.reso.instaeclipse.mods.ghost;
 public final class ViewOnceReadPolicy {
     private ViewOnceReadPolicy() {}
 
+    public static boolean nativeReceipt(String path, boolean nativeMode) {
+        return nativeMode && blocksPath(path);
+    }
+
     public static boolean blocksPath(String path) {
         if (path == null) return false;
         // Replay endpoints are independent of normal "mark thread seen" processing.

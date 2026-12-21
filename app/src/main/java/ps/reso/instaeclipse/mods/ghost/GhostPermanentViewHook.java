@@ -49,6 +49,13 @@ public class GhostPermanentViewHook {
     public static final java.util.Map<Object, String> ORIGINAL_BY_OBJECT =
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
+    /**
+     * The rewrite is what keeps the media URLs on once/twice models, so the library can save them.
+     * It depends only on its own toggle: receipt settings (Hide View Once Seen, Seen After Keep)
+     * decide when the sender is told, never whether the copy exists.
+     */
+    public static boolean rewriteActive() { return FeatureFlags.permanentViewMode; }
+
     /** The original mode of a model this hook rewrote, or null. */
     public static String originalMode(Object model) {
         return model == null ? null : ORIGINAL_BY_OBJECT.get(model);
@@ -157,9 +164,19 @@ public class GhostPermanentViewHook {
         return new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.permanentViewMode) return;
+                if (!rewriteActive()) return;
                 Object result = param.getResult();
                 if (result == null) return;
+                // No media link (your own sent view-once: the server never returns it to the sender;
+                // or an expired one): a "permanent" item without media renders an empty black bubble
+                // whose tap opens the viewer on nothing. Keep Instagram's own once/twice rendering.
+                int[] walked = {0};
+                boolean url = carriesMediaUrl(result, 0, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()), walked);
+                // Fail open: a graph too large to walk keeps the previous behavior (rewrite).
+                if (!url && walked[0] <= URL_WALK_LIMIT) {
+                    ModuleLog.line("(IE|ViewOnceMedia) kept native mode: no media url");
+                    return;
+                }
 
                 // Pass 1: read seen_count (small int field) to avoid un-consuming media whose CDN
                 // URL is already gone; collect id/timestamp keys from the object graph (parsed model
@@ -211,6 +228,44 @@ public class GhostPermanentViewHook {
         };
     }
 
+    /** True when the parsed graph holds a media URL (image or video version). Bounded walk. */
+    static final int URL_WALK_LIMIT = 4000;
+
+    static boolean carriesMediaUrl(Object obj, int depth, java.util.Set<Object> seen, int[] visited) {
+        if (obj == null || depth > 10 || ++visited[0] > URL_WALK_LIMIT) return false;
+        if (obj instanceof String text) return text.startsWith("https://") || text.startsWith("http://");
+        if (obj instanceof Number || obj instanceof Boolean || obj instanceof Enum<?> || !seen.add(obj)) return false;
+        if (obj instanceof Object[] array) {
+            for (Object e : array) if (carriesMediaUrl(e, depth + 1, seen, visited)) return true;
+            return false;
+        }
+        if (obj instanceof Iterable<?> items) {
+            int n = 0;
+            for (Object e : items) {
+                if (++n > 40) break;
+                if (carriesMediaUrl(e, depth + 1, seen, visited)) return true;
+            }
+            return false;
+        }
+        if (obj instanceof java.util.Map<?, ?> map) return carriesMediaUrl(map.values(), depth + 1, seen, visited);
+        String cn = obj.getClass().getName();
+        // Instagram's and Meta's own models (Media may be backed by a com.facebook tree), never platform objects.
+        if (cn.startsWith("java.") || cn.startsWith("javax.") || cn.startsWith("android.") || cn.startsWith("kotlin.")
+                || cn.startsWith("dalvik.") || cn.startsWith("sun.") || cn.startsWith("libcore.")
+                // People (sender, owner) carry profile picture URLs, not the item's media.
+                || cn.startsWith("com.instagram.user.model.")) return false;
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                try {
+                    f.setAccessible(true);
+                    if (carriesMediaUrl(f.get(obj), depth + 1, seen, visited)) return true;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return false;
+    }
+
     /**
      * Walks the parsed model's object graph (depth-limited), collecting id/timestamp longs and
      * numeric-string ids (e.g. the nested Media / ExtendedImageUrl media id) — the same keys the
@@ -246,3 +301,4 @@ public class GhostPermanentViewHook {
         }
     }
 }
+

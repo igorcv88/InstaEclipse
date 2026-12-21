@@ -27,6 +27,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import ps.reso.instaeclipse.R;
+import ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook;
 import ps.reso.instaeclipse.library.core.ImportRequest;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
@@ -160,16 +161,22 @@ final class DirectInlinePreview {
 
         XposedBridge.hookMethod(unbind, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) throws IllegalAccessException {
-                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) clearCompose(row);
+                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) {
+                    ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.unbindDirect(row);
+                    clearCompose(row);
+                }
             }
         });
         XposedBridge.hookMethod(bind, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam call) throws IllegalAccessException {
-                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) clearCompose(row);
+                if (mainThread() && view.get(call.thisObject) instanceof ViewGroup row) {
+                    ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.unbindDirect(row);
+                    clearCompose(row);
+                }
             }
 
             @Override protected void afterHookedMethod(MethodHookParam call) {
-                if (call.hasThrowable() || !mainThread() || !FeatureFlags.directMediaLibrary) return;
+                if (call.hasThrowable() || !mainThread()) return;
                 try {
                     if (!(view.get(call.thisObject) instanceof ViewGroup row)) return;
                     Object context = call.args[0];
@@ -178,13 +185,15 @@ final class DirectInlinePreview {
                     Object kind = type.get(rowModel);
                     String name = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
                     DirectTrace.summary("inline_compose", "result=bind kind=" + name);
-                    if (!"EXPIRING_MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name)) return;
+                    boolean mediaRow = "EXPIRING_MEDIA".equals(name) || "VISUAL_MEDIA".equals(name) || "MEDIA".equals(name);
+                    if (!mediaRow && !FeatureFlags.keepUnsentInChat) return;
                     Object nativeSession = session.get(context);
                     if (nativeSession == null) {
                         DirectTrace.summary("inline_compose", "result=no_session");
                         return;
                     }
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String sender = (String) senderId.get(rowModel);
                     String key = (String) serverIdOf.invoke(rowModel);
                     String local = (String) clientContextOf.invoke(rowModel);
@@ -203,9 +212,15 @@ final class DirectInlinePreview {
                         return;
                     }
                     boolean fromMe = account.equals(sender);
+                    noteBound(row, account, thread);
+                    if (!fromMe && FeatureFlags.keepUnsentInChat && FeatureFlags.keepUnsentMessages) {
+                        ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook.bindDirect(row, account, thread, key, sender);
+                    }
+                    if (!mediaRow || !FeatureFlags.directMediaLibrary) return;
                     Activity activity = activity(row.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, "inline_compose", "result=scope_unavailable");
@@ -279,7 +294,7 @@ final class DirectInlinePreview {
         composeBindings.put(row, binding);
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View attached) {
-                if (composeBindings.get(row) == binding && !binding.applied) {
+                if (composeBindings.get(row) == binding) {
                     loadCompose(row, activity, foreground, selection, binding);
                 }
             }
@@ -300,12 +315,12 @@ final class DirectInlinePreview {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
-        if (cached != null) {
+        if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
             if (binding.showsCopy()) binding.displayed = cached;
         }
         lookup(activity, selection, foreground, generation,
-                () -> composeBindings.get(row) == binding && binding.generation == generation,
+                () -> row.isAttachedToWindow() && composeBindings.get(row) == binding && binding.generation == generation,
                 copy -> {
                     if (copy == null || !copy.matches(binding.displayed)) {
                         restoreCompose(row, binding);
@@ -390,7 +405,7 @@ final class DirectInlinePreview {
             }
         };
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_compose",
-                "result=applied from_me=" + selection.fromMe);
+                "result=rendered from_me=" + selection.fromMe);
     }
 
     /**
@@ -505,7 +520,7 @@ final class DirectInlinePreview {
     }
 
     /**
-     * Diagnostic, trace only: names each (dispatcher, definition, model, kind) combination once, so a
+     * Bind shared rows to verified history and trace each (dispatcher, definition, model, kind) combination once, so a
      * row type that no hook above covers (the view-once pill) can be identified on the device.
      */
     private void traceBinders(ClassLoader loader, String dispatcherName, String wrapperName, String modelGetter)
@@ -516,6 +531,14 @@ final class DirectInlinePreview {
         Method model = wrapper.getMethod(modelGetter);
         Method kind = rowBase.getMethod("BrO");
         Field definition = field(dispatcher, "A01");
+        Field delegate = field(rowBase, "A00");
+        Class<?> propsClass = DirectLibraryHook.hostClass(loader, "X.03QJ");
+        Field thread = field(propsClass, "A05");
+        Field outgoing = field(propsClass, "A09");
+        Method identifier = rowBase.getMethod("CpM");
+        Class<?> idType = DirectLibraryHook.hostClass(loader, "com.instagram.model.direct.messageid.MessageIdentifier");
+        Field server = field(idType, "A01");
+        Field client = field(idType, "A00");
         Method entry = null;
         for (Method candidate : dispatcher.getDeclaredMethods()) {
             if (candidate.getName().equals("A0R") && candidate.getParameterTypes().length == 2) entry = candidate;
@@ -523,11 +546,27 @@ final class DirectInlinePreview {
         if (entry == null) throw new NoSuchMethodException(dispatcherName + ".A0R");
         XposedBridge.hookMethod(entry, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam call) {
-                if (!DirectTrace.enabled() || call.hasThrowable()) return;
+                if (call.hasThrowable() || !mainThread() || (!DirectTrace.enabled() && !FeatureFlags.keepUnsentInChat)) return;
                 try {
                     Object item = call.args[1];
                     Object row = wrapper.isInstance(item) ? model.invoke(item) : null;
                     Object type = rowBase.isInstance(row) ? kind.invoke(row) : null;
+                    String name = type instanceof Enum<?> value ? value.name() : String.valueOf(type);
+                    if (FeatureFlags.keepUnsentInChat && FeatureFlags.keepUnsentMessages && rowBase.isInstance(row)
+                            && (name.contains("SHARE") || name.contains("CLIP") || name.contains("REEL"))) {
+                        View target = UnsentMarkerHook.holderRoot(call.args[0]);
+                        Object props = delegate.get(row);
+                        Object id = identifier.invoke(row);
+                        if (target != null && propsClass.isInstance(props) && idType.isInstance(id)
+                                && !outgoing.getBoolean(props)) {
+                            String key = (String) server.get(id);
+                            String chat = (String) thread.get(props);
+                            if (ImportRequest.validKey(key) && !key.equals(client.get(id))) bindShare(target, chat, key, name, 0);
+                            else DirectTrace.summary("unsent_share", "result=no_server_id");
+                        } else DirectTrace.summary("unsent_share", "result=" + (target == null ? "no_target"
+                                : !propsClass.isInstance(props) ? "no_props" : !idType.isInstance(id) ? "no_id" : "outgoing"));
+                    }
+                    if (!DirectTrace.enabled()) return;
                     Object owner = definition.get(call.thisObject);
                     String combo = dispatcherName + " def=" + (owner == null ? "null" : owner.getClass().getName())
                             + " item=" + (item == null ? "null" : item.getClass().getName())
@@ -614,6 +653,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String thread = (String) threadId.get(props);
                     Activity activity = activity(container.getContext());
                     if (activity == null) {
@@ -621,6 +661,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, stage, "result=scope_unavailable foreground="
@@ -633,8 +674,11 @@ final class DirectInlinePreview {
                             + (type instanceof Enum<?> e ? e.name() : String.valueOf(type)));
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(props));
+                    if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                    noteBound(container, account, thread);
                     Binding binding = request(container, activity, foreground, selection);
                     binding.visual = resize;
+                    // This is the visual tile layout, not evidence of its viewing permission.
                     binding.ephemeral = true;
                     List<View> natives = new ArrayList<>();
                     for (Field hidden : hiddenFields) {
@@ -694,8 +738,7 @@ final class DirectInlinePreview {
                     Object type = kind.invoke(row);
                     String name = type instanceof Enum<?> e ? e.name() : null;
                     DirectTrace.summary("inline_bind", "result=bind kind=" + name);
-                    // Ephemeral media the client renders as a conventional row also get their copy.
-                    if (!"MEDIA".equals(name) && !"EXPIRING_MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name)) return;
+                    if (!"MEDIA".equals(name) && !"VISUAL_MEDIA".equals(name) && !"EXPIRING_MEDIA".equals(name)) return;
                     if (!(frame.get(call.args[0]) instanceof FrameLayout container)
                             || !(nativeImage.get(call.args[0]) instanceof View image)
                             || !contains(container, image)) return;
@@ -714,10 +757,12 @@ final class DirectInlinePreview {
                     Object rowProps = props.get(row);
                     if (nativeSession == null || rowProps == null) return;
                     String account = (String) accountId.get(nativeSession);
+                    ps.reso.instaeclipse.mods.ghost.ViewOnceSeenAfterKeep.rememberSession(account, nativeSession);
                     String thread = (String) threadId.get(rowProps);
                     Activity activity = activity(container.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, "inline_bind", "result=scope_unavailable");
@@ -725,6 +770,8 @@ final class DirectInlinePreview {
                     }
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
+                    if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                    noteBound(container, account, thread);
                     start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
@@ -739,7 +786,7 @@ final class DirectInlinePreview {
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
                 // A copy may already have been applied during bind.
-                if (current(frame) == binding && binding.overlay == null) load(frame, activity, foreground, selection, binding);
+                if (current(frame) == binding) load(frame, activity, foreground, selection, binding);
             }
 
             @Override public void onViewDetachedFromWindow(View view) {
@@ -763,15 +810,16 @@ final class DirectInlinePreview {
     private void load(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
                       ImportRequest selection, Binding binding) {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
+        // Permanent visual tiles can use a verified conventional preview.
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
                 binding.ephemeral);
-        if (cached != null) {
+        if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             apply(frame, activity, foreground, selection, binding, cached.bitmap);
             if (binding.overlay != null) binding.displayed = cached;
         }
         lookup(activity, selection, foreground, generation,
-                () -> current(frame) == binding && binding.generation == generation,
+                () -> frame.isAttachedToWindow() && current(frame) == binding && binding.generation == generation,
                 copy -> {
                     if (copy == null || !copy.matches(binding.displayed)) {
                         removeOverlay(frame, binding);
@@ -791,6 +839,13 @@ final class DirectInlinePreview {
     private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
                                int generation, java.util.function.BooleanSupplier bound,
                                java.util.function.Consumer<InlineCopyCache.Preview> render) {
+        lookup(activity, selection, foreground, generation, bound, render, 0);
+    }
+
+    private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
+                               int generation, java.util.function.BooleanSupplier bound,
+                               java.util.function.Consumer<InlineCopyCache.Preview> render, int attempt) {
+        if (!bound.getAsBoolean() || activity.isDestroyed() || activity.isFinishing()) return;
         InlineCopyCache.Query query = InlineCopyCache.begin(selection, foreground.openId);
         try {
             READS.execute(() -> {
@@ -802,15 +857,30 @@ final class DirectInlinePreview {
                 }
                 InlineCopyCache.Preview copy = result;
                 activity.runOnUiThread(() -> {
-                    boolean active = FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground);
+                    boolean active = !activity.isDestroyed() && !activity.isFinishing() && FeatureFlags.directMediaLibrary && CurrentConversation.stillOpen(activity, foreground);
                     boolean accepted = active && InlineCopyCache.complete(query, copy);
                     boolean attached = bound.getAsBoolean();
+                    PreviewRoute route = PreviewRoute.choose(accepted && attached, copy != null, copy != null && copy.viewOnce, selection.fromMe);
                     DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey, "inline_result",
                             "open=" + foreground.openId + " binding=" + generation + " query=" + query.sequence
                                     + (accepted && copy != null && DirectTrace.enabled()
                                     ? " copy=" + DirectTrace.alias(copy.revision) : "")
-                                    + " result=" + (!accepted || !attached ? "stale" : copy == null ? "native" : "confirmed"));
-                    if (attached) render.accept(accepted ? copy : null);
+                                    + " result=" + route.label + " from_me=" + selection.fromMe
+                                    + " restricted=" + (copy != null && copy.viewOnce)
+                                    + " attempt=" + attempt + " attached=" + attached
+                                    + " hide_dm=" + FeatureFlags.isGhostSeen
+                                    + " hide_visual=" + FeatureFlags.isGhostViewOnce
+                                    + " native_receipt=" + FeatureFlags.viewOnceSeenAfterKeep);
+                    // Imports can finish after the initial bind. Retry only the same live generation.
+                    if (route == PreviewRoute.ABSENT && attempt < 2) {
+                        new android.os.Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            if (bound.getAsBoolean() && FeatureFlags.directMediaLibrary
+                                    && CurrentConversation.stillOpen(activity, foreground))
+                                lookup(activity, selection, foreground, generation, bound, render, attempt + 1);
+                        }, attempt == 0 ? 650L : 1800L);
+                    }
+                    if (route != PreviewRoute.STALE) render.accept(route == PreviewRoute.COPY ? copy : null);
+                    else if (attached && !active) render.accept(null);
                 });
             });
         } catch (RejectedExecutionException busy) {
@@ -867,10 +937,11 @@ final class DirectInlinePreview {
 
         DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                 binding.visual ? "inline_visual" : binding.ephemeral ? "inline_tile" : "inline_bind",
-                "result=applied from_me=" + selection.fromMe);
+                "result=rendered from_me=" + selection.fromMe);
     }
 
     private void clear(FrameLayout frame) {
+        UnsentMarkerHook.unbindDirect(frame);
         Binding binding = current(frame);
         bindings.remove(frame);
         if (binding == null) return;
@@ -897,6 +968,76 @@ final class DirectInlinePreview {
     private Binding current(FrameLayout frame) {
         WeakReference<Binding> entry = bindings.get(frame);
         return entry == null ? null : entry.get();
+    }
+
+    /**
+     * The share binder runs while the row is still detached (the thread header may not be resolvable
+     * yet): resolve the open conversation on the next frames, then bind the row to that message.
+     */
+    private static void noteBound(View row, String account, String thread) {
+        DirectScreen.note(activity(row.getContext()), account, thread);
+    }
+
+    /** Share rows that bound before this screen's account/thread was known. Main thread. */
+    private static final java.util.Map<View, String[]> PENDING_SHARES = new java.util.WeakHashMap<>();
+    /** Frames first, then a few spaced retries while Instagram finishes the first layout. */
+    private static final long[] SHARE_RETRY_MS = {0, 0, 0, 0, 120, 300, 500, 800, 1000, 1000, 1500, 2000, 3000, 3000, 3000};
+
+    static {
+        DirectScreen.onChanged = () -> {
+            for (var waiting : new ArrayList<>(PENDING_SHARES.entrySet())) {
+                View row = waiting.getKey();
+                String[] share = waiting.getValue();
+                if (row == null || share == null || !share[0].equals(DirectScreen.thread())) continue;
+                PENDING_SHARES.remove(row);
+                bindShare(row, share[0], share[1], share[2], SHARE_RETRY_MS.length);
+            }
+        };
+    }
+
+    private static void bindShare(View target, String chat, String key, String kind, int attempt) {
+        Activity host = activity(target.getContext());
+        // Share rows have no activity context: ask the Direct screen in front instead.
+        Activity front = host != null ? host : CurrentConversation.foregroundActivity();
+        var scope = front == null ? null : CurrentConversation.resolve(front);
+        if (scope != null) DirectScreen.note(front, scope.accountId, scope.threadId);
+        String account = scope != null && scope.threadId.equals(chat) ? scope.accountId : null;
+        // The thread header is often not resolvable while share rows bind: other rows of this same
+        // screen were bound from Instagram's own session (account) and row model (thread).
+        String via = "scope";
+        Activity bound = DirectScreen.activity();
+        // A share row may be inflated with a non-activity context: then the thread alone decides,
+        // and only while the activity that bound it is still in front.
+        boolean sameScreen = host != null ? host == bound : bound != null && !bound.isFinishing() && !bound.isDestroyed();
+        if (account == null && sameScreen && chat != null && chat.equals(DirectScreen.thread())) {
+            account = DirectScreen.account();
+            via = "rows";
+        }
+        if (account != null) {
+            PENDING_SHARES.remove(target);
+            UnsentMarkerHook.bindDirect(target, account, chat, key, null);
+            DirectTrace.event(account, chat, key, "unsent_share", "result=bound via=" + via + " attempt=" + attempt + " kind=" + kind);
+            return;
+        }
+        if (scope == null && chat != null) {
+            // Wait for the screen: retried when a header or another row names this conversation.
+            if (attempt == 0 || attempt == 4 || attempt == SHARE_RETRY_MS.length - 1)
+                DirectTrace.summary("unsent_share", "result=pending attempt=" + attempt + " front="
+                        + (front == null ? "none" : "activity") + " why=" + CurrentConversation.lastReason());
+            PENDING_SHARES.put(target, new String[]{chat, key, kind});
+            if (attempt < SHARE_RETRY_MS.length) {
+                Runnable again = () -> { if (PENDING_SHARES.containsKey(target)) bindShare(target, chat, key, kind, attempt + 1); };
+                if (SHARE_RETRY_MS[attempt] == 0) target.postOnAnimation(again);
+                else target.postDelayed(again, SHARE_RETRY_MS[attempt]);
+                return;
+            }
+        }
+        String why = "result=" + (scope == null ? "waiting" : "other_thread")
+                + " host=" + (host == null ? "none" : host == bound ? "same" : bound == null ? "unbound" : "other")
+                + " thread=" + (chat == null ? "none" : chat.equals(DirectScreen.thread()) ? "same" : DirectScreen.thread() == null ? "unbound" : "other");
+        if (ImportRequest.validKey(DirectScreen.account()) && ImportRequest.validKey(chat))
+            DirectTrace.event(DirectScreen.account(), chat, key, "unsent_share", why + " kind=" + kind);
+        else DirectTrace.summary("unsent_share", why);
     }
 
     private static boolean mainThread() {
@@ -926,3 +1067,5 @@ final class DirectInlinePreview {
         return field;
     }
 }
+
+

@@ -61,6 +61,8 @@ public final class UnsentRetentionState {
             records = new LinkedHashMap<>();
             byEntry.put(threadEntry, records);
             entryOrder.addLast(threadEntry);
+            // Instagram replaced the entry of this conversation: carry the earlier records along.
+            absorb(threadEntry, store, accountId, threadId);
         }
         if (records.remove(messageId) == null) messageCount++;
         records.put(messageId, new Record(store, accountId, threadId, messageId, senderId, message));
@@ -74,27 +76,51 @@ public final class UnsentRetentionState {
         return true;
     }
 
-    /** Rebind transitively only from the same verified native store and live account/thread. */
+    /**
+     * Rebind transitively only from the same verified native store and live account/thread. Every
+     * earlier entry of that conversation is merged into this one, also when this entry already holds
+     * records (a new removal arrived on the replacement entry before the reopen).
+     */
     public synchronized int rebind(Object entry, Object store, String account, String thread) {
-        if (entry == null || store == null || !ConversationIdentity.validId(account) || !validKey(thread)
-                || byEntry.containsKey(entry)) return 0;
+        if (entry == null || store == null || !ConversationIdentity.validId(account) || !validKey(thread)) return 0;
+        LinkedHashMap<String, Record> own = byEntry.get(entry);
+        if (own != null && !own.isEmpty()) {
+            Record owner = own.values().iterator().next();
+            if (owner.store != store || !owner.accountId.equals(account) || !owner.threadId.equals(thread)) return 0;
+        }
+        return absorb(entry, store, account, thread);
+    }
+
+    /** Moves the records of every other entry of the same store/account/thread into {@code entry}. */
+    private int absorb(Object entry, Object store, String account, String thread) {
+        int moved = 0;
         for (Object previous : new ArrayList<>(entryOrder)) {
+            if (previous == entry) continue;
             LinkedHashMap<String, Record> records = byEntry.get(previous);
             if (records == null || records.isEmpty()) continue;
             Record owner = records.values().iterator().next();
             if (owner.store != store || !owner.accountId.equals(account) || !owner.threadId.equals(thread)) continue;
-            byEntry.remove(previous);
-            byEntry.put(entry, records);
+            LinkedHashMap<String, Record> target = byEntry.get(entry);
+            if (target == null) {
+                target = new LinkedHashMap<>();
+                byEntry.put(entry, target);
+                entryOrder.addLast(entry);
+            }
+            clearOwner(previous);
+            for (Record record : records.values()) {
+                if (target.containsKey(record.messageId)) continue;
+                target.put(record.messageId, record);
+                messageCount++;
+                moved++;
+            }
+        }
+        if (moved > 0) {
             for (Iterator<Object> entries = entryOrder.iterator(); entries.hasNext();) {
-                if (entries.next() == previous) {
-                    entries.remove();
-                    break;
-                }
+                if (entries.next() == entry) { entries.remove(); break; }
             }
             entryOrder.addLast(entry);
-            return records.size();
         }
-        return 0;
+        return moved;
     }
 
     /** Detached immutable list; neither later purges nor caller list edits can change this state. */
@@ -110,6 +136,16 @@ public final class UnsentRetentionState {
      */
     public synchronized int reconcile(Object threadEntry, List<Object> live,
             List<? extends List<Object>> deltas, Validator validator) {
+        return reconcile(threadEntry, live, deltas, null, validator);
+    }
+
+    /**
+     * As above; every record put back into {@code live} is also appended to {@code announced}
+     * (Instagram's "added" list of this update), so the open screen receives it now instead of
+     * only on its next full reload.
+     */
+    public synchronized int reconcile(Object threadEntry, List<Object> live,
+            List<? extends List<Object>> deltas, List<Object> announced, Validator validator) {
         if (live == null || validator == null) { clearOwner(threadEntry); return 0; }
         int added = 0;
         for (Record record : snapshot(threadEntry)) {
@@ -150,6 +186,12 @@ public final class UnsentRetentionState {
                 for (Iterator<Object> candidates = delta.iterator(); candidates.hasNext();) {
                     if (receivedDeltas.containsKey(candidates.next())) candidates.remove();
                 }
+            }
+            // After the removal scrub: the same object may have just been scrubbed from a delta.
+            if (!present && announced != null && announced != live) {
+                boolean listed = false;
+                for (Object candidate : announced) if (candidate == record.message) { listed = true; break; }
+                if (!listed) announced.add(record.message);
             }
         }
         return added;
@@ -193,6 +235,28 @@ public final class UnsentRetentionState {
                     || (thread != null && !thread.equals(owner.threadId))) continue;
             if (item == null) clearOwner(entry);
             else forget(entry, item);
+        }
+    }
+
+    /** This exact entry, owned by this store, already holds the item for this account/thread/sender. */
+    public synchronized boolean containsOn(Object entry, Object store, String account, String thread, String item,
+                                           String sender) {
+        LinkedHashMap<String, Record> records = byEntry.get(entry);
+        Record record = records == null ? null : records.get(item);
+        return record != null && record.store == store && record.accountId.equals(account)
+                && record.threadId.equals(thread) && record.senderId.equals(sender);
+    }
+
+    /**
+     * Drops this item from every other entry of the account/thread, including entries of an older
+     * store (Instagram recreated its message store): the live entry is the only one reconciled.
+     */
+    public synchronized void forgetElsewhere(Object entry, String account, String thread, String item) {
+        for (Object other : new ArrayList<>(entryOrder)) {
+            if (other == entry) continue;
+            LinkedHashMap<String, Record> records = byEntry.get(other);
+            Record record = records == null ? null : records.get(item);
+            if (record != null && record.accountId.equals(account) && record.threadId.equals(thread)) forget(other, item);
         }
     }
 

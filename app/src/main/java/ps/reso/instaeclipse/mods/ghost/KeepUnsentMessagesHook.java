@@ -49,7 +49,7 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  * <p>Robustness: no obfuscated X.* names are hardcoded. The store is anchored by its "Posted
  * RemoveThreadEvent..." string; the thread entry class by its reconcile's "...deleted locally or
  * not" string. The message is matched by scanning its String fields for the removed id, and its
- * body is the longest human-looking String in its object graph.
+ * history is sourced exclusively from verified typed messages.
  */
 public class KeepUnsentMessagesHook {
 
@@ -295,10 +295,9 @@ public class KeepUnsentMessagesHook {
                     return; // Do not save our own message; native deletion still runs.
                 }
                 if (selected != null) {
-                    logMessage(selected.message, thread, selected.identity(),
-                            selected.accountId + ":" + thread + ":" + selected.identity(),
-                            selected.serverIdentity() == null || thread == null ? "" : selected.accountId,
-                            selected.senderId);
+                    if (selected.serverIdentity() != null && thread != null) {
+                        logMessage(selected.message, thread, selected.serverIdentity(), selected.accountId, selected.senderId);
+                    }
                     ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
                             selected.accountId, thread, selected.serverIdentity(), selected.senderId);
                     boolean kept = selected.serverIdentity() != null && FeatureFlags.keepUnsentInChat && retentionReady
@@ -312,13 +311,9 @@ public class KeepUnsentMessagesHook {
                     }
                     return;
                 }
-                // Unknown ownership is history-only, preserving the upstream logger fallback.
+                // Do not guess ownership by walking arbitrary fields.
                 retained.forgetRemoval(param.thisObject, thread, id, client);
                 DirectTrace.event(null, thread, id, "unsent_remove", "result=unresolved");
-                String threadId = threadIdOf(param.args[0]);
-                for (Object a : param.args) {
-                    if (a instanceof String && ((String) a).length() >= 6) logRemoved(param.thisObject, param.args[0], threadId, (String) a);
-                }
             }
         };
 
@@ -366,17 +361,71 @@ public class KeepUnsentMessagesHook {
         }
     }
 
+    private record Owner(java.lang.ref.WeakReference<Object> store, String account, String thread) {}
+    private final java.util.Map<Object, Owner> owners = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile KeepUnsentMessagesHook instance;
+
+    // Only re-arm an object Instagram still has in its own exact conversation.
+    // SQLite supplies identity, never a fabricated model or attachment.
+    static void recoverVisible(String account, String thread, String item, String sender) {
+        KeepUnsentMessagesHook self = instance;
+        if (self == null || retained.contains(account, thread, item, sender)) return;
+        java.util.List<Object> candidates = new java.util.ArrayList<>();
+        synchronized (self.owners) {
+            self.owners.forEach((entry, owner) -> {
+                if (account.equals(owner.account) && thread.equals(owner.thread)) candidates.add(entry);
+            });
+        }
+        for (Object entry : candidates) {
+            Owner owner = self.owners.get(entry);
+            if (owner == null || !account.equals(owner.account) || !thread.equals(owner.thread)) continue;
+            Object store = owner.store.get();
+            if (store == null) continue;
+            synchronized (entry) {
+                if (self.owners.get(entry) != owner || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) continue;
+                Object model = self.ownership.verifiedLive(store, entry, account, item, sender);
+                if (model == null) continue;
+                if (retained.protect(entry, store, account, thread, item, sender, model)) {
+                    DirectTrace.event(account, thread, item, "unsent_rebind", "result=verified_live");
+                    return;
+                }
+            }
+        }
+    }
+
     private void hookEntryLookup() {
+        instance = this;
         try {
             XposedBridge.hookMethod(ownership.entryLookupMethod(), new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.hasThrowable() || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat
-                            || retained.size() == 0) return;
+                    if (param.hasThrowable() || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
                     Object entry = param.getResult();
                     String account = ownership.accountOfEntry(param.thisObject, entry);
                     String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                    if (account == null || thread == null || entry == null) return;
+                    Owner old = owners.get(entry);
+                    if (old == null || old.store.get() != param.thisObject || !account.equals(old.account)
+                            || !thread.equals(old.thread)) {
+                        owners.put(entry, new Owner(new java.lang.ref.WeakReference<>(param.thisObject), account, thread));
+                        UnsentMarkerHook.refreshVisible();
+                    }
+                    java.util.concurrent.CountDownLatch seeding = seedFromHistory(param.thisObject, entry, account, thread);
+                    // Instagram builds the list right after this lookup: give the rebuild a short,
+                    // bounded head start so restored rows are in the first list, off the UI thread only.
+                    if (seeding != null && android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                        long started = System.nanoTime();
+                        try {
+                            boolean done = seeding.await(SEED_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                            DirectTrace.event(account, thread, null, "unsent_seed_wait", "done=" + done
+                                    + " ms=" + (System.nanoTime() - started) / 1_000_000L);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    if (retained.size() == 0) return;
                     int moved = retained.rebind(entry, param.thisObject, account, thread);
                     if (moved > 0) DirectTrace.event(account, thread, null, "unsent_entry", "rebound=" + moved);
+                    placeNow(entry, account, thread);
                 }
             });
         } catch (RuntimeException | LinkageError failure) {
@@ -416,16 +465,174 @@ public class KeepUnsentMessagesHook {
                 CurrentConversation.Snapshot scope = CurrentConversation.resolve(activity);
                 if (scope == null || scope.accountId.equals(sender)) return false;
                 try {
-                    if (scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)
-                            && scope.threadId.equals(CurrentConversation.threadIdOfKey(scopedThread.get(message)))) {
-                        return retained.contains(scope.accountId, scope.threadId, id, sender)
-                                || ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
-                                        scope.accountId, scope.threadId, id, sender);
+                    String modelScope = scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)
+                            ? CurrentConversation.threadIdOfKey(scopedThread.get(message)) : null;
+                    if (modelScope != null && !scope.threadId.equals(modelScope)) return false;
+                    if (modelScope != null && retained.contains(scope.accountId, scope.threadId, id, sender)) return true;
+                    // Rehydrated rows can lack A0T. Require attachment to this activity's
+                    // actual message list and a verified four-field database identity.
+                    if (modelScope != null || UnsentMarkerHook.inCurrentList(activity, row)) {
+                        if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
+                                scope.accountId, scope.threadId, id, sender)) {
+                            UnsentMarkerHook.recover(scope.accountId, scope.threadId, id, sender);
+                            return true;
+                        }
                     }
                 } catch (IllegalAccessException ignored) {}
                 return retained.containsNative(scope.accountId, scope.threadId, id, sender, message);
             }
         });
+    }
+
+    public static void historyReady() { UnsentMarkerHook.refreshVisible(); }
+
+    // ── Durable retention ──────────────────────────────────────────────────────
+    // Session retention holds Instagram's own objects, which die with the process; Instagram's
+    // database already dropped the row, so after a restart or a later refresh the message used to
+    // vanish for good. Each verified history row (account, conversation, item, sender) keeps the
+    // message JSON Instagram's own serializer wrote. When Instagram opens that conversation's entry,
+    // the row is rebuilt with Instagram's own reader, checked against the same identity, and handed
+    // to the existing reconcile path, which inserts it in native order on the next list update.
+
+    private static final int RESTORE_LIMIT = 200;
+    /** Payloads Instagram's reader rejected in this process: not retried on every list update. */
+    private final Set<String> unparsable = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Entry object → history revision it was last seeded for. */
+    private final java.util.Map<Object, Long> seeded = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static final long SEED_WAIT_MS = 250;
+
+    /** Starts the rebuild for a new (entry, history revision); its latch, or null when nothing started. */
+    private java.util.concurrent.CountDownLatch seedFromHistory(Object store, Object entry, String account, String thread) {
+        if (ownership == null || !retentionReady) return null;
+        long revision = ps.reso.instaeclipse.utils.ghost.UnsentLog.revision();
+        Long previous = seeded.put(entry, revision);
+        if (previous != null && previous == revision) return null;
+        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        java.lang.ref.WeakReference<Object> storeRef = new java.lang.ref.WeakReference<>(store);
+        java.lang.ref.WeakReference<Object> entryRef = new java.lang.ref.WeakReference<>(entry);
+        HISTORY.execute(() -> {
+            try {
+                restore(storeRef, entryRef, account, thread);
+            } catch (RuntimeException | LinkageError failure) {
+                Object e = entryRef.get();
+                if (e != null) seeded.remove(e);
+                DirectTrace.event(account, thread, null, "unsent_restore", "result=" + failure.getClass().getSimpleName());
+            } finally {
+                finished.countDown();
+            }
+        });
+        return finished;
+    }
+
+    private void restore(java.lang.ref.WeakReference<Object> storeRef, java.lang.ref.WeakReference<Object> entryRef,
+                         String account, String thread) {
+        if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
+        var rows = ps.reso.instaeclipse.utils.ghost.UnsentLog.restorable(account, thread, RESTORE_LIMIT);
+        if (rows.isEmpty()) return;
+        Object firstStore = storeRef.get(), firstEntry = entryRef.get();
+        if (firstStore == null || firstEntry == null) return;
+        java.util.Map<String, String> json = new java.util.HashMap<>();
+        List<ps.reso.instaeclipse.utils.ghost.UnsentLog.Restorable> missing = new java.util.ArrayList<>();
+        for (var row : rows) {
+            // Kept only counts on the live entry of the live store: Instagram may have recreated its
+            // store, and records of the old one are never reconciled into the open list.
+            if (retained.containsOn(firstEntry, firstStore, account, thread, row.item(), row.sender())) continue;
+            if (row.json() != null) json.put(row.item(), row.json());
+            else missing.add(row);
+        }
+        int mirrorFound = 0;
+        // Rows saved before payloads were kept: the module mirror may still hold the message.
+        for (int from = 0; from < missing.size(); from += ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX) {
+            var chunk = missing.subList(from, Math.min(missing.size(), from + ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX));
+            List<String> ids = new java.util.ArrayList<>(chunk.size());
+            for (var row : chunk) ids.add(row.item());
+            List<String> found = ps.reso.instaeclipse.library.android.DirectNativeHistory.latestJson(account, thread, ids);
+            if (found == null) { mirrorFound = -1; break; }
+            for (int i = 0; i < chunk.size(); i++) {
+                String value = found.get(i);
+                if (value == null || value.isEmpty()) continue;
+                json.put(chunk.get(i).item(), value);
+                mirrorFound++;
+                ps.reso.instaeclipse.utils.ghost.UnsentLog.attachJson(account, thread, chunk.get(i).item(), chunk.get(i).sender(), value);
+            }
+        }
+        // A disappearing photo/video unsent before the module kept its copy has no media left:
+        // rebuilt, it renders an empty tile whose tap opens Instagram's viewer on nothing.
+        Set<String> withoutCopy = new java.util.HashSet<>();
+        List<String> visual = new java.util.ArrayList<>();
+        for (var row : rows)
+            if (ps.reso.instaeclipse.library.android.DirectNativeHistory.disappearing(json.get(row.item()))) visual.add(row.item());
+        for (int from = 0; from < visual.size(); from += ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX) {
+            List<String> chunk = visual.subList(from, Math.min(visual.size(), from + ps.reso.instaeclipse.library.android.MirrorContract.LATEST_MAX));
+            boolean[] has = ps.reso.instaeclipse.library.android.DirectNativeHistory.keptCopies(account, thread, chunk);
+            for (int i = 0; i < chunk.size(); i++) if (has == null || !has[i]) withoutCopy.add(chunk.get(i));
+        }
+        int seededCount = 0, live = 0, rejected = 0, absent = 0, kept = 0, noCopy = 0, placeholders = 0;
+        for (var row : rows) {
+            Object store = storeRef.get(), entry = entryRef.get();
+            if (store == null || entry == null) return;
+            if (retained.containsOn(entry, store, account, thread, row.item(), row.sender())) { kept++; continue; }
+            // 1) Instagram still holds the row (cold start reads its local cache before the server
+            //    sync drops it): protect that exact object now, and keep its JSON for next time.
+            Object current;
+            synchronized (entry) {
+                Owner owner = owners.get(entry);
+                if (owner == null || owner.store.get() != store || !account.equals(owner.account)
+                        || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
+                current = ownership.verifiedLive(store, entry, account, row.item(), row.sender());
+                if (current != null && retained.protect(entry, store, account, thread, row.item(), row.sender(), current)) {
+                    retained.forgetElsewhere(entry, account, thread, row.item());
+                    live++;
+                }
+            }
+            if (current != null) {
+                if (json.get(row.item()) == null) {
+                    var serialized = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(current, account, thread);
+                    if (serialized != null && row.item().equals(serialized.itemId))
+                        ps.reso.instaeclipse.utils.ghost.UnsentLog.attachJson(account, thread, row.item(), row.sender(), serialized.json);
+                }
+                continue;
+            }
+            // 2) Rebuild it from the stored JSON with Instagram's own reader.
+            String payload = json.get(row.item());
+            if (payload == null) { absent++; continue; }
+            if (withoutCopy.contains(row.item())) {
+                // No media left: rebuild it as a text note with the same identity, or not at all.
+                payload = ps.reso.instaeclipse.library.core.LostMediaPlaceholder.of(payload, java.util.Locale.getDefault());
+                if (payload == null) { noCopy++; continue; }
+                placeholders++;
+            }
+            String attempt = account + "|" + thread + "|" + row.item();
+            if (unparsable.contains(attempt)) { rejected++; continue; }
+            Object model = ps.reso.instaeclipse.library.android.DirectNativeHistory.parseMessage(
+                    ownership.sessionOf(store), payload);
+            if (model == null || !row.item().equals(ownership.identityOf(model))
+                    || !row.sender().equals(ownership.senderOf(model))) {
+                if (unparsable.size() < 4096) unparsable.add(attempt);
+                rejected++;
+                continue;
+            }
+            synchronized (entry) {
+                Owner owner = owners.get(entry);
+                if (owner == null || owner.store.get() != store || !account.equals(owner.account)
+                        || !thread.equals(owner.thread) || !FeatureFlags.keepUnsentInChat) return;
+                if (retained.containsOn(entry, store, account, thread, row.item(), row.sender())) continue;
+                if (retained.protect(entry, store, account, thread, row.item(), row.sender(), model)) {
+                    retained.forgetElsewhere(entry, account, thread, row.item());
+                    seededCount++;
+                }
+                else rejected++;
+            }
+        }
+        DirectTrace.event(account, thread, null, "unsent_restore", "rows=" + rows.size() + " kept=" + kept
+                + " rebuilt=" + seededCount + " no_copy=" + noCopy + " placeholder=" + placeholders + " live=" + live + " no_payload=" + absent + " rejected=" + rejected
+                + " mirror=" + mirrorFound + "/" + missing.size());
+        if (seededCount + live > 0) {
+            Object entry = entryRef.get();
+            placeNow(entry, account, thread);
+            UnsentMarkerHook.refreshVisible();
+        }
     }
 
     public static void onHistoryRemoved(String account, String thread, String item) {
@@ -455,6 +662,13 @@ public class KeepUnsentMessagesHook {
             Method method = candidates.iterator().next();
             method.setAccessible(true);
             XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
+                    try { keepThroughMerge(param.args); }
+                    catch (Throwable failure) { ModuleLog.line("(IE|KeepUnsent) merge guard declined incompatible data"); }
+                }
+
                 @Override @SuppressWarnings("unchecked")
                 protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     onSettingsChanged();
@@ -469,20 +683,18 @@ public class KeepUnsentMessagesHook {
                             for (int i = 1; i < args.length; i++)
                                 if (args[i] instanceof List && args[i] != live) deltas.add((List<Object>) args[i]);
                             List<UnsentRetentionState.Record> before = retained.snapshot(args[0]);
-                            int restored = retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
-                                public String identity(Object message) { return ownership.identityOf(message); }
-                                public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
-                                    return ownership.insertionIndex(messages, record.message);
-                                }
-                                public boolean received(UnsentRetentionState.Record record, Object candidate) {
-                                    return ownership.stillReceived(record.store, args[0], candidate,
-                                            record.accountId, record.messageId, record.senderId);
-                                }
-                            });
+                            // X.01pO.A0D(entry, live, incoming, added, updated, removed): the third list is
+                            // what Instagram hands the screen as new rows (X.07xo first list).
+                            List<Object> announced = args[3] instanceof List && args[3] != live ? (List<Object>) args[3] : null;
+                            int announcedBefore = announced == null ? -1 : announced.size();
+                            learnLiveField(args[0], live);
+                            int restored = retained.reconcile(args[0], live, deltas, announced, validator(args[0]));
                             if (!before.isEmpty()) {
                                 UnsentRetentionState.Record first = before.get(0);
                                 DirectTrace.event(first.accountId, first.threadId, null, "unsent_reconcile",
                                         "protected=" + before.size() + " restored=" + restored
+                                                + " announced=" + (announced == null ? "none" : String.valueOf(announced.size() - announcedBefore))
+                                                + " live=" + live.size() + " incoming=" + (args[2] instanceof List<?> in ? in.size() : -1)
                                                 + " remaining=" + retained.snapshot(args[0]).size());
                             }
                         }
@@ -495,6 +707,124 @@ public class KeepUnsentMessagesHook {
         } catch (Throwable failure) {
             ModuleLog.line("(IE|KeepUnsent) optional reconcile binding unavailable");
             return false;
+        }
+    }
+
+    /**
+     * X.01pO.A0D(entry, cached, incoming, added, removed, updated) drops every cached row the
+     * server page does not carry: retained rows went out as "removed" and the open screen took them
+     * off (re-adding them afterwards was not shown). Before the merge, each retained row that is in
+     * the cached list is also put into the incoming page at its native position, so the merge sees
+     * it as unchanged (same object: equals) and announces nothing. When the cached list is only a
+     * slice (load-more), a row is added only strictly inside the page so its cursors do not move.
+     */
+    @SuppressWarnings("unchecked")
+    private void keepThroughMerge(Object[] args) {
+        if (args == null || args.length != 6 || args[0] == null) return;
+        if (!(args[1] instanceof List<?> cachedRaw) || !(args[2] instanceof List<?> incomingRaw) || args[1] == args[2]) return;
+        Object entry = args[0];
+        List<UnsentRetentionState.Record> records = retained.snapshot(entry);
+        if (records.isEmpty()) return;
+        List<Object> cached = (List<Object>) cachedRaw;
+        List<Object> incoming = (List<Object>) incomingRaw;
+        Field field = liveField;
+        boolean whole = false;
+        try { whole = field != null && field.getDeclaringClass().isInstance(entry) && field.get(entry) == cached; }
+        catch (Throwable ignored) { }
+        Set<Object> present = Collections.newSetFromMap(new IdentityHashMap<>());
+        present.addAll(cached);
+        Set<Object> already = Collections.newSetFromMap(new IdentityHashMap<>());
+        already.addAll(incoming);
+        int kept = 0;
+        synchronized (entry) {
+            for (UnsentRetentionState.Record record : records) {
+                Object message = record.message;
+                if (message == null || !present.contains(message) || already.contains(message)) continue;
+                int index = ownership.insertionIndex(incoming, message);
+                if (index < 0 || (!whole && (index == 0 || index >= incoming.size()))) continue;
+                try { incoming.add(index, message); }
+                catch (UnsupportedOperationException readOnly) { return; }
+                already.add(message);
+                kept++;
+            }
+        }
+        if (kept > 0) {
+            UnsentRetentionState.Record first = records.get(0);
+            DirectTrace.event(first.accountId, first.threadId, null, "unsent_merge_keep",
+                    "kept=" + kept + " whole=" + whole + " incoming=" + incoming.size());
+        }
+    }
+
+    private UnsentRetentionState.Validator validator(Object entry) {
+        return new UnsentRetentionState.Validator() {
+            public String identity(Object message) { return ownership.identityOf(message); }
+            public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
+                return ownership.insertionIndex(messages, record.message);
+            }
+            public boolean received(UnsentRetentionState.Record record, Object candidate) {
+                return ownership.stillReceived(record.store, entry, candidate,
+                        record.accountId, record.messageId, record.senderId);
+            }
+        };
+    }
+
+    /** The entry field that holds the loaded message list (X.01pO.A0B), learned from reconcile. */
+    private static volatile Field liveField;
+
+    private static void learnLiveField(Object entry, List<Object> live) throws IllegalAccessException {
+        if (liveField != null && liveField.getDeclaringClass().isInstance(entry)) return;
+        for (Class<?> type = entry.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(type)) {
+                if (Modifier.isStatic(field.getModifiers()) || !List.class.isAssignableFrom(field.getType())) continue;
+                field.setAccessible(true);
+                if (field.get(entry) == live) { liveField = field; return; }
+            }
+        }
+    }
+
+    /**
+     * Before any reconcile ran (cold start): Instagram 454 keeps the loaded messages in the entry's
+     * {@code A0B} list (X.01pO.A0D is always called with it). Only on the verified entry type, and
+     * only a list whose elements are all messages.
+     */
+    private Field liveFieldByShape(Object entry) {
+        if (ownership == null || ownership.entryType() == null || !ownership.entryType().isInstance(entry)) return null;
+        try {
+            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entry.getClass())) {
+                if (!field.getName().equals("A0B") || Modifier.isStatic(field.getModifiers())
+                        || !List.class.isAssignableFrom(field.getType())) continue;
+                field.setAccessible(true);
+                if (!(field.get(entry) instanceof List<?> list)) return null;
+                for (Object element : new java.util.ArrayList<>(list)) if (ownership.identityOf(element) == null) return null;
+                return field;
+            }
+        } catch (Throwable unavailable) { return null; }
+        return null;
+    }
+
+    /**
+     * Puts retained rows into the entry's loaded list right away (under the entry's lock), so the
+     * screen's first list already holds them. Waiting for Instagram's next server update was too
+     * late: the screen builds its list from the cached entry first, and rows that only arrive
+     * later as "added" are not placed into the history (they showed only after a reopen).
+     */
+    private void placeNow(Object entry, String account, String thread) {
+        if (entry == null) return;
+        Field field = liveField;
+        if (field == null || !field.getDeclaringClass().isInstance(entry)) field = liveFieldByShape(entry);
+        if (field == null) return;
+        if (retained.snapshot(entry).isEmpty()) return;
+        try {
+            synchronized (entry) {
+                Owner owner = owners.get(entry);
+                if (owner == null || !account.equals(owner.account) || !thread.equals(owner.thread)) return;
+                if (!(field.get(entry) instanceof List<?> loaded)) return;
+                @SuppressWarnings("unchecked") List<Object> live = (List<Object>) loaded;
+                int placed = retained.reconcile(entry, live, Collections.emptyList(), null, validator(entry));
+                if (placed > 0) DirectTrace.event(account, thread, null, "unsent_place", "placed=" + placed + " live=" + live.size());
+            }
+        } catch (Throwable declined) {
+            ModuleLog.line("(IE|KeepUnsent) immediate placement declined");
         }
     }
 
@@ -535,112 +865,40 @@ public class KeepUnsentMessagesHook {
         }
     }
 
-    /** Ids already logged; the 3-arg remove calls the 4-arg one, so each removal is seen twice. */
-    private static final Set<String> loggedIds = Collections.synchronizedSet(new LinkedHashSet<String>() {
-        @Override public boolean add(String e) {
-            if (size() >= 500) { java.util.Iterator<String> it = iterator(); if (it.hasNext()) { it.next(); it.remove(); } }
-            return super.add(e);
+    private static final java.util.concurrent.Executor HISTORY =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private static void logMessage(Object model, String thread, String item, String account, String sender) {
+        if (account == null || sender == null || sender.isEmpty() || account.equals(sender)) return;
+        long event = System.currentTimeMillis();
+        // Freeze the typed projection before the host mutates the removed model.
+        var message = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(model, account, thread);
+        if (message == null) {
+            // The identity was verified by Instagram's own lookup; keep the row (and its tag)
+            // even when the content cannot be serialized, described as unavailable.
+            ModuleLog.line("(IE|UnsentLog) serialize_failed");
+            HISTORY.execute(() -> {
+                var result = ps.reso.instaeclipse.utils.ghost.UnsentLog.recordIdentity(account, thread, item, sender, event);
+                ModuleLog.line("(IE|UnsentLog) identity_only " + result.name());
+                if (result == ps.reso.instaeclipse.utils.ghost.UnsentLog.Outcome.inserted
+                        || result == ps.reso.instaeclipse.utils.ghost.UnsentLog.Outcome.already_present)
+                    UnsentMarkerHook.refreshVisible();
+            });
+            return;
         }
-    });
-
-    /** Finds message {@code id} in the store's entry for {@code threadKey} and logs its text. */
-    @SuppressWarnings("unchecked")
-    private static void logRemoved(Object store, Object threadKey, String threadId, String id) {
-        if (entryClass == null || store == null || threadKey == null
-                || loggedIds.contains("unresolved:" + threadId + ":" + id)) return;
-        if (BulkUnsend.isOwnUnsend(id)) return; // our own bulk unsend, not the other side's
-        try {
-            Object entry = null;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(store.getClass())) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0].getName().equals(DTK) && m.getReturnType() == entryClass) {
-                    m.setAccessible(true);
-                    entry = m.invoke(store, threadKey);
-                    break;
-                }
-            }
-            if (entry == null) return;
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entryClass)) {
-                if (!List.class.isAssignableFrom(f.getType()) || Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v = f.get(entry);
-                if (!(v instanceof List)) continue;
-                synchronized (v) {
-                    for (Object msg : (List<Object>) v) {
-                        if (!carriesId(msg, id, 0, Collections.newSetFromMap(new IdentityHashMap<>()))) continue;
-                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id, "", "");
-                        return;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) local history lookup unavailable");
+        if (!item.equals(message.itemId) || !sender.equals(message.senderId)) {
+            ModuleLog.line("(IE|UnsentLog) invalid_scope");
+            return;
         }
-    }
-
-    private static void logMessage(Object message, String threadId, String messageId, String identity, String account, String sender) {
-        if (loggedIds.contains(identity)) return;
-        String body = bodyOf(message);
-        if (body == null) return;
-        loggedIds.add(identity);
-        ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, ThreadNames.resolve(threadId), body, account, sender);
-        ModuleLog.line("(IE|KeepUnsent) saved local history entry; thread resolved=" + (threadId != null));
-    }
-
-    /** The longest human-looking String in the message's object graph (its text). */
-    private static String bodyOf(Object msg) {
-        String[] best = new String[1];
-        findBody(msg, 0, Collections.newSetFromMap(new IdentityHashMap<>()), best);
-        return best[0];
-    }
-
-    private static void findBody(Object obj, int depth, Set<Object> seen, String[] best) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (v instanceof String) {
-                    String s = (String) v;
-                    if (looksLikeBody(s) && (best[0] == null || s.length() > best[0].length())) best[0] = s;
-                } else if (v != null && !f.getType().isPrimitive()) {
-                    findBody(v, depth + 1, seen, best);
-                }
+        HISTORY.execute(() -> {
+            var result = ps.reso.instaeclipse.utils.ghost.UnsentLog.record(message, event);
+            ModuleLog.line("(IE|UnsentLog) " + result.name());
+            switch (result) {
+                case inserted, already_present -> UnsentMarkerHook.refreshVisible();
+                default -> { }
             }
-        }
-    }
-
-    private static boolean looksLikeBody(String s) {
-        if (s == null || s.length() < 2) return false;
-        if (s.startsWith("mid.") || s.contains("://") || s.contains("cdn")) return false;
-        if (s.matches("[0-9]+") || s.matches("[a-z0-9_]+")) return false;   // ids / snake_case tokens
-        // Reject enum/type tokens: strings with letters that are ALL uppercase (TEXT, ACTION_LOG,
-        // RAVEN_MEDIA, EXPIRING_MEDIA, LINK, …). Real message text is not all-caps.
-        if (s.equals(s.toUpperCase()) && !s.equals(s.toLowerCase())) return false;
-        boolean hasLetter = false;
-        for (int i = 0; i < s.length(); i++) if (Character.isLetter(s.charAt(i))) { hasLetter = true; break; }
-        return hasLetter;
-    }
-
-    /** True when {@code id} is one of the message's String fields (depth-limited). */
-    private static boolean carriesId(Object obj, String id, int depth, Set<Object> seen) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return false;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return false;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (id.equals(v)) return true;
-                if (v != null && !(v instanceof String) && !f.getType().isPrimitive() && carriesId(v, id, depth + 1, seen)) return true;
-            }
-        }
-        return false;
+        });
     }
 }
+
+

@@ -57,7 +57,7 @@ import ps.reso.instaeclipse.xposedcompat.XposedBridge;
  * <p>Fail safe: if the bind method or holder fields can't be resolved, nothing is hooked. Every
  * callback swallows its errors.
  */
-final class UnsentMarkerHook {
+public final class UnsentMarkerHook {
 
     private static final String TAG = "(IE|UnsentMarker) ";
     private static final String BIND_ANCHOR = "RV onBindViewHolder type=0x%X";
@@ -80,8 +80,151 @@ final class UnsentMarkerHook {
 
     /** Decorated rows; touched on the main thread only. */
     private static final Map<View, Mark> MARKS = new WeakHashMap<>();
-    /** Adapter classes seen binding rows of the thread list without any DM message: skipped. */
-    private static final Map<Class<?>, int[]> ADAPTERS = Collections.synchronizedMap(new WeakHashMap<>());
+    private record Bound(String account, String thread, String item, String sender) {}
+    private static final Map<View, Bound> DIRECT = new WeakHashMap<>();
+
+    public static void unbindDirect(View row) {
+        checked.remove(row);
+        if (DIRECT.remove(row) != null) clear(row);
+    }
+
+    public static void bindDirect(View row, String account, String thread, String item, String sender) {
+        if (!enabled() || account.equals(sender)) return;
+        checked.remove(row);
+        Bound bound = new Bound(account, thread, item, sender);
+        DIRECT.put(row, bound);
+        row.post(() -> {
+            if (DIRECT.get(row) == bound) applyDirect(row, bound);
+        });
+    }
+
+    private static final java.util.Set<Bound> recovering = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Map<View, Long> checked = new WeakHashMap<>();
+    private static final class Ui { static final Handler main = new Handler(Looper.getMainLooper()); }
+
+    static void recover(String account, String thread, String item, String sender) {
+        Bound key = new Bound(account, thread, item, sender);
+        if (!recovering.add(key)) return;
+        ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+            try {
+                if (sender.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.verifiedSender(account, thread, item)))
+                    KeepUnsentMessagesHook.recoverVisible(account, thread, item, sender);
+            } catch (RuntimeException ignored) {}
+            finally { recovering.remove(key); }
+        });
+    }
+
+    private static boolean current(View row, Bound bound) {
+        if (DIRECT.get(row) != bound || !enabled() || !row.isAttachedToWindow() || !row.isShown()) return false;
+        Activity activity = rowActivity(row);
+        var scope = activity == null ? null : ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
+        if (scope != null) return scope.accountId.equals(bound.account) && scope.threadId.equals(bound.thread);
+        // Share rows (posts, Reels) carry no activity context and bind before the header resolves:
+        // accept the account/thread Instagram's own session and row models gave this screen.
+        return ps.reso.instaeclipse.library.android.DirectScreen.shows(activity, bound.account, bound.thread);
+    }
+
+    /** Rows waiting to be attached or shown before their tag can be decided. Main thread. */
+    private static final Map<View, View.OnAttachStateChangeListener> WAITING = new WeakHashMap<>();
+
+    /**
+     * Compose and RecyclerView bind rows before attaching them. Deciding the tag then and never
+     * again left some unsent rows untagged at random; re-decide once the row is on screen.
+     */
+    private static void retryWhenVisible(View row, Bound bound) {
+        if (DIRECT.get(row) != bound || !enabled()) return;
+        if (row.isAttachedToWindow()) {
+            // Attached but not laid out/shown yet: one more look on the next frame.
+            row.postOnAnimation(() -> {
+                if (DIRECT.get(row) == bound && row.isAttachedToWindow() && row.isShown()) applyDirect(row, bound);
+            });
+            return;
+        }
+        if (WAITING.containsKey(row)) return;
+        View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View attached) {
+                attached.removeOnAttachStateChangeListener(this);
+                WAITING.remove(attached);
+                attached.post(() -> {
+                    Bound now = DIRECT.get(attached);
+                    if (now != null) applyDirect(attached, now);
+                });
+            }
+            @Override public void onViewDetachedFromWindow(View detached) {}
+        };
+        WAITING.put(row, listener);
+        row.addOnAttachStateChangeListener(listener);
+    }
+
+    private static void applyDirect(View row, Bound bound) {
+        try {
+            if (!current(row, bound)) {
+                clear(row);
+                checked.remove(row);
+                if (DIRECT.get(row) == bound && (!row.isAttachedToWindow() || !row.isShown())) retryWhenVisible(row, bound);
+                return;
+            }
+            long version = ps.reso.instaeclipse.utils.ghost.UnsentLog.revision();
+            if (bound.sender == null) {
+                if (Long.valueOf(version).equals(checked.get(row))) return;
+                checked.put(row, version);
+                ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+                    String sender;
+                    try { sender = ps.reso.instaeclipse.utils.ghost.UnsentLog.verifiedSender(
+                            bound.account, bound.thread, bound.item); }
+                    catch (RuntimeException failure) { Ui.main.post(() -> checked.remove(row)); return; }
+                    Ui.main.post(() -> {
+                        if (DIRECT.get(row) != bound) return;
+                        try {
+                            if (!current(row, bound) || version != ps.reso.instaeclipse.utils.ghost.UnsentLog.revision()) {
+                                checked.remove(row);
+                                return;
+                            }
+                            if (sender == null) { clear(row); return; }
+                            bindDirect(row, bound.account, bound.thread, bound.item, sender);
+                        } catch (RuntimeException invalid) { clear(row); }
+                    });
+                });
+                return;
+            }
+            if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
+                    bound.account, bound.thread, bound.item, bound.sender)) {
+                if (!MARKS.containsKey(row)) recover(bound.account, bound.thread, bound.item, bound.sender);
+                mark(row);
+            } else clear(row);
+        } catch (RuntimeException invalid) { clear(row); }
+    }
+
+    public static View holderRoot(Object holder) {
+        try {
+            if (holderBase != null && holderBase.isInstance(holder)) return itemView(holder);
+            if (holder instanceof View v) return v;
+            // Any RecyclerView.ViewHolder: its public itemView is the row (share binders hand the
+            // holder through Instagram's own dispatcher, not the adapter bind hooked above).
+            for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                if (!c.getName().equals("androidx.recyclerview.widget.RecyclerView$ViewHolder")) continue;
+                Field item = c.getField("itemView");
+                if (item.get(holder) instanceof View row) return row;
+            }
+            View root = null;
+            for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                    if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    if (!(f.get(holder) instanceof View candidate)) continue;
+                    if (root == null || ancestor(candidate, root)) root = candidate;
+                    else if (!ancestor(root, candidate)) return null;
+                }
+            }
+            return root;
+        } catch (RuntimeException | ReflectiveOperationException ignored) { return null; }
+    }
+
+    private static boolean ancestor(View parent, View child) {
+        for (View v = child; v != null; v = v.getParent() instanceof View owner ? owner : null)
+            if (v == parent) return true;
+        return false;
+    }
 
     private UnsentMarkerHook() {}
 
@@ -108,14 +251,29 @@ final class UnsentMarkerHook {
             XposedBridge.hookMethod(bind, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                    if (MARKS.isEmpty() || param.args.length == 0) return;
-                    try { clear(itemView(param.args[0])); } catch (Throwable ignored) {}
+                    if (param.args.length == 0 || (MARKS.isEmpty() && DIRECT.isEmpty())) return;
+                    try {
+                        View recycled = itemView(param.args[0]);
+                        unbindDirect(recycled);
+                        clear(recycled);
+                    } catch (Throwable ignored) {}
                 }
 
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     if (param.hasThrowable() || param.args.length == 0 || !enabled()) return;
-                    try { apply(param.thisObject, param.args[0]); } catch (Throwable ignored) {}
+                    try {
+                        Object holder = param.args[0];
+                        View row = itemView(holder);
+                        if (row == null) return;
+                        apply(param.thisObject, holder);
+                        if (!row.isAttachedToWindow()) row.post(() -> {
+                            try {
+                                if (enabled() && row.isAttachedToWindow() && holderOf(row) == holder
+                                        && itemView(holder) == row) apply(null, holder);
+                            } catch (ReflectiveOperationException | RuntimeException ignored) {}
+                        });
+                    } catch (Throwable ignored) {}
                 }
             });
             installed = true;
@@ -167,14 +325,10 @@ final class UnsentMarkerHook {
         if (Looper.myLooper() != Looper.getMainLooper() || matcher == null || !matcher.any()) return;
         View row = itemView(holder);
         if (row == null || !inThreadList(holder, row)) return;
-        int[] stats = adapter != null ? ADAPTERS.get(adapter.getClass()) : null;
-        if (stats != null && stats[1] == 0 && stats[0] >= 40) return; // not a message adapter
+        Bound direct = DIRECT.get(row);
+        if (direct != null) { applyDirect(row, direct); return; }
+        // Mixed adapters can bind an entire page of non-message holders first.
         Object message = messageOf(holder);
-        if (adapter != null) {
-            if (stats == null) { stats = new int[2]; ADAPTERS.put(adapter.getClass(), stats); }
-            stats[0]++;
-            if (message != null) stats[1]++;
-        }
         if (message != null && matcher.retained(row, message)) mark(row);
     }
 
@@ -187,6 +341,17 @@ final class UnsentMarkerHook {
             context = base;
         }
         return null;
+    }
+
+    @SuppressLint("DiscouragedApi")
+    static boolean inCurrentList(Activity activity, View row) {
+        if (!row.isAttachedToWindow()) return false;
+        int id = activity.getResources().getIdentifier("message_list", "id", activity.getPackageName());
+        View list = id == 0 ? null : activity.findViewById(id);
+        if (list == null || !list.isShown()) return false;
+        for (View v = row; v != null; v = v.getParent() instanceof View parent ? parent : null)
+            if (v == list) return true;
+        return false;
     }
 
     private static boolean inThreadList(Object holder, View row) {
@@ -249,7 +414,13 @@ final class UnsentMarkerHook {
     }
 
     private static void mark(View row) {
-        if (MARKS.containsKey(row)) return;
+        if (MARKS.containsKey(row)) {
+            // A Compose redraw can clear the host overlay without recycling this view.
+            Badge current = MARKS.get(row).badge;
+            row.getOverlay().remove(current);
+            row.getOverlay().add(current);
+            return;
+        }
         Badge badge = new Badge(row);
         View.OnLayoutChangeListener layout = (v, l, t, r, b, ol, ot, or, ob) ->
                 badge.setBounds(0, 0, r - l, b - t);
@@ -266,6 +437,10 @@ final class UnsentMarkerHook {
             }
         }
         MARKS.put(row, m);
+        Bound identity = DIRECT.get(row);
+        ps.reso.instaeclipse.library.android.DirectTrace.event(identity == null ? null : identity.account,
+                identity == null ? null : identity.thread, identity == null ? null : identity.item, "unsent_marker",
+                DIRECT.containsKey(row) ? "result=direct" : "result=holder");
         row.invalidate();
     }
 
@@ -285,10 +460,16 @@ final class UnsentMarkerHook {
     }
 
     /** Re-evaluates the rows on screen: after a message is kept, or the settings change. */
+    private static final java.util.concurrent.atomic.AtomicBoolean refreshQueued = new java.util.concurrent.atomic.AtomicBoolean();
     static void refreshVisible() {
-        if (!installed) return;
+        if (!installed || !refreshQueued.compareAndSet(false, true)) return;
         new Handler(Looper.getMainLooper()).post(() -> {
+            refreshQueued.set(false);
             try {
+                for (View direct : new ArrayList<>(DIRECT.keySet())) {
+                    Bound binding = DIRECT.get(direct);
+                    if (binding != null) applyDirect(direct, binding);
+                }
                 Activity a = UIHookManager.getCurrentActivity();
                 if (a == null || a.getWindow() == null) return;
                 @SuppressLint("DiscouragedApi")
@@ -296,12 +477,13 @@ final class UnsentMarkerHook {
                 View list = id != 0 ? a.getWindow().getDecorView().findViewById(id) : null;
                 if (!recyclerView.isInstance(list)) {
                     // No thread on screen: drop every decoration still around.
-                    for (View row : new ArrayList<>(MARKS.keySet())) clear(row);
+                    for (View row : new ArrayList<>(MARKS.keySet())) if (!DIRECT.containsKey(row)) clear(row);
                     return;
                 }
                 ViewGroup rv = (ViewGroup) list;
                 for (int i = 0; i < rv.getChildCount(); i++) {
                     View row = rv.getChildAt(i);
+                    if (DIRECT.containsKey(row)) continue;
                     clear(row);
                     if (!enabled()) continue;
                     Object holder = holderOf(row);
@@ -385,3 +567,5 @@ final class UnsentMarkerHook {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
+
+

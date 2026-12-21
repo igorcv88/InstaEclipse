@@ -136,6 +136,16 @@ public final class UnsentRetentionState {
      */
     public synchronized int reconcile(Object threadEntry, List<Object> live,
             List<? extends List<Object>> deltas, Validator validator) {
+        return reconcile(threadEntry, live, deltas, null, validator);
+    }
+
+    /**
+     * As above; every record put back into {@code live} is also appended to {@code announced}
+     * (Instagram's "added" list of this update), so the open screen receives it now instead of
+     * only on its next full reload.
+     */
+    public synchronized int reconcile(Object threadEntry, List<Object> live,
+            List<? extends List<Object>> deltas, List<Object> announced, Validator validator) {
         if (live == null || validator == null) { clearOwner(threadEntry); return 0; }
         int added = 0;
         for (Record record : snapshot(threadEntry)) {
@@ -176,6 +186,12 @@ public final class UnsentRetentionState {
                 for (Iterator<Object> candidates = delta.iterator(); candidates.hasNext();) {
                     if (receivedDeltas.containsKey(candidates.next())) candidates.remove();
                 }
+            }
+            // After the removal scrub: the same object may have just been scrubbed from a delta.
+            if (!present && announced != null && announced != live) {
+                boolean listed = false;
+                for (Object candidate : announced) if (candidate == record.message) { listed = true; break; }
+                if (!listed) announced.add(record.message);
             }
         }
         return added;

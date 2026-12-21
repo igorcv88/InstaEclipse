@@ -190,7 +190,10 @@ public final class CurrentConversation {
         ConversationState.Token token = state.bind(owner, header, account, threads.iterator().next());
         if (token == null) return unresolved("invalid identity");
         status("foreground account and thread resolved");
-        return new Snapshot(activity, token);
+        Snapshot resolved = new Snapshot(activity, token);
+        // Rows that bound before the header resolved (posts, Reels) wait for this conversation.
+        ps.reso.instaeclipse.library.android.DirectScreen.note(activity, resolved.accountId, resolved.threadId);
+        return resolved;
     }
     public static boolean revalidate(Activity activity, Snapshot previous) {
         if (previous == null || previous.activity.get() != activity || !state.matches(previous.token)) return false;

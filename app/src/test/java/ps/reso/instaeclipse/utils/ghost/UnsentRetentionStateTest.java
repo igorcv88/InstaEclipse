@@ -429,4 +429,18 @@ public class UnsentRetentionStateTest {
         assertTrue(state.snapshot(oldEntry).isEmpty());
         assertEquals(1, state.size());
     }
+
+    @Test public void reinsertedRowIsAnnouncedToTheScreenOnce() {
+        Message incoming = new Message("received", "102");
+        assertTrue(remember(entry, incoming));
+        List<Object> live = new ArrayList<>(), added = new ArrayList<>(), removed = new ArrayList<>(Collections.singletonList(incoming));
+        assertEquals(1, state.reconcile(entry, live, Arrays.asList(added, removed), added, validator));
+        assertEquals(Collections.singletonList(incoming), live);
+        assertEquals(Collections.singletonList(incoming), added);
+        assertTrue(removed.isEmpty());
+        // Already in the live list: neither reinserted nor announced again.
+        List<Object> nextAdded = new ArrayList<>();
+        assertEquals(0, state.reconcile(entry, live, Collections.singletonList(nextAdded), nextAdded, validator));
+        assertTrue(nextAdded.isEmpty());
+    }
 }

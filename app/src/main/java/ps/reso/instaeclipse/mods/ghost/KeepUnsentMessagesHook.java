@@ -671,7 +671,10 @@ public class KeepUnsentMessagesHook {
                             for (int i = 1; i < args.length; i++)
                                 if (args[i] instanceof List && args[i] != live) deltas.add((List<Object>) args[i]);
                             List<UnsentRetentionState.Record> before = retained.snapshot(args[0]);
-                            int restored = retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
+                            // X.01pO.A0D(entry, live, incoming, added, updated, removed): the third list is
+                            // what Instagram hands the screen as new rows (X.07xo first list).
+                            List<Object> announced = args[3] instanceof List && args[3] != live ? (List<Object>) args[3] : null;
+                            int restored = retained.reconcile(args[0], live, deltas, announced, new UnsentRetentionState.Validator() {
                                 public String identity(Object message) { return ownership.identityOf(message); }
                                 public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
                                     return ownership.insertionIndex(messages, record.message);

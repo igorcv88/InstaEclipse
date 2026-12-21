@@ -20,7 +20,7 @@ public final class DirectScreen {
     /** Runs (main thread) when this screen gets a new account/thread: rows waiting for it retry. */
     static volatile Runnable onChanged;
 
-    static void note(Activity host, String accountId, String threadId) {
+    public static void note(Activity host, String accountId, String threadId) {
         if (host == null || !ImportRequest.validKey(accountId) || !ImportRequest.validKey(threadId)) return;
         boolean changed = host != activity.get() || !accountId.equals(account) || !threadId.equals(thread);
         account = accountId;

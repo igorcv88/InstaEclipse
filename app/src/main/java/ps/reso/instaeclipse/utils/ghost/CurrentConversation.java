@@ -380,6 +380,9 @@ public final class CurrentConversation {
         fragments.removeIf(ref -> ref.get() == null || ref.get() == fragment);
     }
     private static Snapshot unresolved(String reason) { state.invalidate(); status(reason); return null; }
+    /** The resumed activity (the Direct thread may run above the main activity). */
+    public static Activity foregroundActivity() { return foreground.get(); }
+
     /** Why the last resolve failed, as a fixed short code (no identifiers). */
     public static String lastReason() {
         String s = lastStatus;

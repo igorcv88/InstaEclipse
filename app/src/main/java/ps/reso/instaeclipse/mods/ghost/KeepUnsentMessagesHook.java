@@ -662,6 +662,13 @@ public class KeepUnsentMessagesHook {
             Method method = candidates.iterator().next();
             method.setAccessible(true);
             XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
+                    try { keepThroughMerge(param.args); }
+                    catch (Throwable failure) { ModuleLog.line("(IE|KeepUnsent) merge guard declined incompatible data"); }
+                }
+
                 @Override @SuppressWarnings("unchecked")
                 protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     onSettingsChanged();
@@ -700,6 +707,51 @@ public class KeepUnsentMessagesHook {
         } catch (Throwable failure) {
             ModuleLog.line("(IE|KeepUnsent) optional reconcile binding unavailable");
             return false;
+        }
+    }
+
+    /**
+     * X.01pO.A0D(entry, cached, incoming, added, removed, updated) drops every cached row the
+     * server page does not carry: retained rows went out as "removed" and the open screen took them
+     * off (re-adding them afterwards was not shown). Before the merge, each retained row that is in
+     * the cached list is also put into the incoming page at its native position, so the merge sees
+     * it as unchanged (same object: equals) and announces nothing. When the cached list is only a
+     * slice (load-more), a row is added only strictly inside the page so its cursors do not move.
+     */
+    @SuppressWarnings("unchecked")
+    private void keepThroughMerge(Object[] args) {
+        if (args == null || args.length != 6 || args[0] == null) return;
+        if (!(args[1] instanceof List<?> cachedRaw) || !(args[2] instanceof List<?> incomingRaw) || args[1] == args[2]) return;
+        Object entry = args[0];
+        List<UnsentRetentionState.Record> records = retained.snapshot(entry);
+        if (records.isEmpty()) return;
+        List<Object> cached = (List<Object>) cachedRaw;
+        List<Object> incoming = (List<Object>) incomingRaw;
+        Field field = liveField;
+        boolean whole = false;
+        try { whole = field != null && field.getDeclaringClass().isInstance(entry) && field.get(entry) == cached; }
+        catch (Throwable ignored) { }
+        Set<Object> present = Collections.newSetFromMap(new IdentityHashMap<>());
+        present.addAll(cached);
+        Set<Object> already = Collections.newSetFromMap(new IdentityHashMap<>());
+        already.addAll(incoming);
+        int kept = 0;
+        synchronized (entry) {
+            for (UnsentRetentionState.Record record : records) {
+                Object message = record.message;
+                if (message == null || !present.contains(message) || already.contains(message)) continue;
+                int index = ownership.insertionIndex(incoming, message);
+                if (index < 0 || (!whole && (index == 0 || index >= incoming.size()))) continue;
+                try { incoming.add(index, message); }
+                catch (UnsupportedOperationException readOnly) { return; }
+                already.add(message);
+                kept++;
+            }
+        }
+        if (kept > 0) {
+            UnsentRetentionState.Record first = records.get(0);
+            DirectTrace.event(first.accountId, first.threadId, null, "unsent_merge_keep",
+                    "kept=" + kept + " whole=" + whole + " incoming=" + incoming.size());
         }
     }
 

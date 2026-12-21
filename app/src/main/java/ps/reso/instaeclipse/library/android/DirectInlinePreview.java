@@ -998,7 +998,7 @@ final class DirectInlinePreview {
     private static void bindShare(View target, String chat, String key, String kind, int attempt) {
         Activity host = activity(target.getContext());
         // Share rows have no activity context: ask the Direct screen in front instead.
-        Activity front = host != null ? host : ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+        Activity front = host != null ? host : CurrentConversation.foregroundActivity();
         var scope = front == null ? null : CurrentConversation.resolve(front);
         if (scope != null) DirectScreen.note(front, scope.accountId, scope.threadId);
         String account = scope != null && scope.threadId.equals(chat) ? scope.accountId : null;

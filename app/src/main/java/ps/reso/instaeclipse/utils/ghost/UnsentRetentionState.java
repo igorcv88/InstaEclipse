@@ -61,6 +61,8 @@ public final class UnsentRetentionState {
             records = new LinkedHashMap<>();
             byEntry.put(threadEntry, records);
             entryOrder.addLast(threadEntry);
+            // Instagram replaced the entry of this conversation: carry the earlier records along.
+            absorb(threadEntry, store, accountId, threadId);
         }
         if (records.remove(messageId) == null) messageCount++;
         records.put(messageId, new Record(store, accountId, threadId, messageId, senderId, message));
@@ -74,27 +76,51 @@ public final class UnsentRetentionState {
         return true;
     }
 
-    /** Rebind transitively only from the same verified native store and live account/thread. */
+    /**
+     * Rebind transitively only from the same verified native store and live account/thread. Every
+     * earlier entry of that conversation is merged into this one, also when this entry already holds
+     * records (a new removal arrived on the replacement entry before the reopen).
+     */
     public synchronized int rebind(Object entry, Object store, String account, String thread) {
-        if (entry == null || store == null || !ConversationIdentity.validId(account) || !validKey(thread)
-                || byEntry.containsKey(entry)) return 0;
+        if (entry == null || store == null || !ConversationIdentity.validId(account) || !validKey(thread)) return 0;
+        LinkedHashMap<String, Record> own = byEntry.get(entry);
+        if (own != null && !own.isEmpty()) {
+            Record owner = own.values().iterator().next();
+            if (owner.store != store || !owner.accountId.equals(account) || !owner.threadId.equals(thread)) return 0;
+        }
+        return absorb(entry, store, account, thread);
+    }
+
+    /** Moves the records of every other entry of the same store/account/thread into {@code entry}. */
+    private int absorb(Object entry, Object store, String account, String thread) {
+        int moved = 0;
         for (Object previous : new ArrayList<>(entryOrder)) {
+            if (previous == entry) continue;
             LinkedHashMap<String, Record> records = byEntry.get(previous);
             if (records == null || records.isEmpty()) continue;
             Record owner = records.values().iterator().next();
             if (owner.store != store || !owner.accountId.equals(account) || !owner.threadId.equals(thread)) continue;
-            byEntry.remove(previous);
-            byEntry.put(entry, records);
+            LinkedHashMap<String, Record> target = byEntry.get(entry);
+            if (target == null) {
+                target = new LinkedHashMap<>();
+                byEntry.put(entry, target);
+                entryOrder.addLast(entry);
+            }
+            clearOwner(previous);
+            for (Record record : records.values()) {
+                if (target.containsKey(record.messageId)) continue;
+                target.put(record.messageId, record);
+                messageCount++;
+                moved++;
+            }
+        }
+        if (moved > 0) {
             for (Iterator<Object> entries = entryOrder.iterator(); entries.hasNext();) {
-                if (entries.next() == previous) {
-                    entries.remove();
-                    break;
-                }
+                if (entries.next() == entry) { entries.remove(); break; }
             }
             entryOrder.addLast(entry);
-            return records.size();
         }
-        return 0;
+        return moved;
     }
 
     /** Detached immutable list; neither later purges nor caller list edits can change this state. */

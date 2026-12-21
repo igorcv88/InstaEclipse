@@ -73,7 +73,7 @@ public class UnsentRetentionStateTest {
         Object otherEntry = new Object();
         assertTrue(protect(entry, "same-id", "102"));
         assertTrue(protect(entry, "other-id", "102"));
-        assertTrue(protect(otherEntry, "same-id", "102"));
+        assertTrue(state.protect(otherEntry, store, "101", "202", "same-id", "102", message));
         assertFalse(protect(entry, "same-id", null));
         assertEquals(2, state.size());
         assertEquals("other-id", state.snapshot(entry).get(0).messageId);
@@ -144,7 +144,7 @@ public class UnsentRetentionStateTest {
         List<Object> entries = new ArrayList<>();
         for (int i = 0; i < UnsentRetentionState.MAX_THREADS + 1; i++) {
             Object owner = new Object(); entries.add(owner);
-            assertTrue(protect(owner, "same-id", "102"));
+            assertTrue(state.protect(owner, store, "101", String.valueOf(300 + i), "same-id", "102", message));
         }
         assertEquals(UnsentRetentionState.MAX_THREADS, state.size());
         assertTrue(state.snapshot(entries.get(0)).isEmpty());
@@ -155,7 +155,8 @@ public class UnsentRetentionStateTest {
     @Test public void messageBoundAppliesAcrossAllThreadsAndClearReleasesTheirRecords() {
         Object second = new Object();
         for (int i = 0; i < 300; i++) assertTrue(protect(entry, "first-" + i, "102"));
-        for (int i = 0; i < 300; i++) assertTrue(protect(second, "second-" + i, "102"));
+        for (int i = 0; i < 300; i++)
+            assertTrue(state.protect(second, store, "101", "202", "second-" + i, "102", message));
         assertEquals(UnsentRetentionState.MAX_MESSAGES, state.size());
         assertEquals(200, state.snapshot(entry).size());
         assertEquals("first-100", state.snapshot(entry).get(0).messageId);
@@ -385,5 +386,32 @@ public class UnsentRetentionStateTest {
         })));
         assertEquals(Collections.singletonList(existing), live);
         assertEquals(Collections.singletonList(cached), removed); assertEquals(0, state.size());
+    }
+
+    @Test public void replacementEntryKeepsEarlierRecordsOfTheSameConversation() {
+        Object replacement = new Object();
+        for (int i = 0; i < 46; i++) assertTrue(protect(entry, String.valueOf(1000 + i), "9"));
+        // A new removal lands on Instagram's replacement entry before any reopen.
+        assertTrue(protect(replacement, "2000", "9"));
+        assertEquals(47, state.snapshot(replacement).size());
+        assertTrue(state.snapshot(entry).isEmpty());
+        assertEquals(47, state.size());
+        // A later rebind of a third entry carries all of them, and never duplicates.
+        Object third = new Object();
+        assertEquals(47, state.rebind(third, store, "101", "201"));
+        assertEquals(0, state.rebind(third, store, "101", "201"));
+        assertEquals(47, state.size());
+        // Another conversation is never merged.
+        assertTrue(state.protect(new Object(), store, "101", "202", "3000", "9", message));
+        assertEquals(47, state.snapshot(third).size());
+    }
+
+    @Test public void rebindMergesIntoAnEntryThatAlreadyHasRecords() {
+        UnsentRetentionState s = new UnsentRetentionState();
+        Object old = new Object(), current = new Object(), st = new Object();
+        assertTrue(s.protect(old, st, "1", "10", "100", "2", new Object()));
+        s.protect(current, st, "1", "10", "101", "2", new Object());
+        assertEquals(2, s.snapshot(current).size());
+        assertEquals(0, s.rebind(current, new Object(), "1", "10"));
     }
 }

@@ -111,6 +111,10 @@ public final class DirectStoreRow {
         List<Part> merged = new ArrayList<>(partsByKey.values());
         Mode resolved = latest.mode == Mode.UNKNOWN ? mode : latest.mode;
         if (mode != Mode.UNKNOWN && latest.mode != Mode.UNKNOWN && mode != latest.mode) resolved = Mode.UNKNOWN;
+        // The live queue uses object identity to distinguish duplicates from newer offers.
+        boolean seen = seenByViewer || latest.seenByViewer;
+        if (resolved == latest.mode && seen == latest.seenByViewer && merged.equals(latest.parts)) return latest;
+        if (resolved == mode && seen == seenByViewer && merged.equals(parts)) return this;
         return new DirectStoreRow(accountId, threadId, itemId, latest.messageType, senderId,
                 resolved, seenByViewer || latest.seenByViewer, latest.timestampMs, Collections.unmodifiableList(merged));
     }

@@ -157,7 +157,7 @@ public class GhostPermanentViewHook {
         return new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.permanentViewMode) return;
+                if (FeatureFlags.viewOnceSeenAfterKeep || !FeatureFlags.permanentViewMode) return;
                 Object result = param.getResult();
                 if (result == null) return;
 
@@ -246,3 +246,4 @@ public class GhostPermanentViewHook {
         }
     }
 }
+

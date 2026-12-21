@@ -423,6 +423,8 @@ public class KeepUnsentMessagesHook {
         });
     }
 
+    public static void historyReady() { UnsentMarkerHook.refreshVisible(); }
+
     public static void onHistoryRemoved(String account, String thread, String item) {
         retained.forgetHistory(account == null || account.isEmpty() ? null : account, thread, item);
         UnsentMarkerHook.refreshVisible();

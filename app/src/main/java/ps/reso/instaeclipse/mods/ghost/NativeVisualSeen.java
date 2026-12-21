@@ -57,8 +57,11 @@ final class NativeVisualSeen {
             Constructor<?> mutationCtor = mutationType.getDeclaredConstructor();
             mutationCtor.setAccessible(true);
             Object mutation = mutationCtor.newInstance();
-            Field slot = mutationType.getDeclaredField("A00");
-            if (slot.getType() != markerType) return null;
+            // Matched by type, not by name lookup (Android Lint crashes resolving "X.0Ccr" literals).
+            Field slot = null;
+            for (Field f : mutationType.getDeclaredFields())
+                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == markerType) slot = f;
+            if (slot == null) return null;
             slot.setAccessible(true);
             slot.set(mutation, marker);
             return new Object[] {method, owner, telemetry, params[1], mutation};

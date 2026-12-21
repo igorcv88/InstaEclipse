@@ -49,7 +49,7 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  * <p>Robustness: no obfuscated X.* names are hardcoded. The store is anchored by its "Posted
  * RemoveThreadEvent..." string; the thread entry class by its reconcile's "...deleted locally or
  * not" string. The message is matched by scanning its String fields for the removed id, and its
- * body is the longest human-looking String in its object graph.
+ * history is sourced exclusively from verified typed messages.
  */
 public class KeepUnsentMessagesHook {
 
@@ -295,10 +295,9 @@ public class KeepUnsentMessagesHook {
                     return; // Do not save our own message; native deletion still runs.
                 }
                 if (selected != null) {
-                    logMessage(selected.message, thread, selected.identity(),
-                            selected.accountId + ":" + thread + ":" + selected.identity(),
-                            selected.serverIdentity() == null || thread == null ? "" : selected.accountId,
-                            selected.senderId);
+                    if (selected.serverIdentity() != null && thread != null) {
+                        logMessage(selected.message, thread, selected.serverIdentity(), selected.accountId, selected.senderId);
+                    }
                     ps.reso.instaeclipse.library.android.DirectMirrorCapture.markUnsent(
                             selected.accountId, thread, selected.serverIdentity(), selected.senderId);
                     boolean kept = selected.serverIdentity() != null && FeatureFlags.keepUnsentInChat && retentionReady
@@ -312,13 +311,9 @@ public class KeepUnsentMessagesHook {
                     }
                     return;
                 }
-                // Unknown ownership is history-only, preserving the upstream logger fallback.
+                // Do not guess ownership by walking arbitrary fields.
                 retained.forgetRemoval(param.thisObject, thread, id, client);
                 DirectTrace.event(null, thread, id, "unsent_remove", "result=unresolved");
-                String threadId = threadIdOf(param.args[0]);
-                for (Object a : param.args) {
-                    if (a instanceof String && ((String) a).length() >= 6) logRemoved(param.thisObject, param.args[0], threadId, (String) a);
-                }
             }
         };
 
@@ -535,112 +530,19 @@ public class KeepUnsentMessagesHook {
         }
     }
 
-    /** Ids already logged; the 3-arg remove calls the 4-arg one, so each removal is seen twice. */
-    private static final Set<String> loggedIds = Collections.synchronizedSet(new LinkedHashSet<String>() {
-        @Override public boolean add(String e) {
-            if (size() >= 500) { java.util.Iterator<String> it = iterator(); if (it.hasNext()) { it.next(); it.remove(); } }
-            return super.add(e);
-        }
-    });
+    private static final java.util.concurrent.Executor HISTORY =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
 
-    /** Finds message {@code id} in the store's entry for {@code threadKey} and logs its text. */
-    @SuppressWarnings("unchecked")
-    private static void logRemoved(Object store, Object threadKey, String threadId, String id) {
-        if (entryClass == null || store == null || threadKey == null
-                || loggedIds.contains("unresolved:" + threadId + ":" + id)) return;
-        if (BulkUnsend.isOwnUnsend(id)) return; // our own bulk unsend, not the other side's
-        try {
-            Object entry = null;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(store.getClass())) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0].getName().equals(DTK) && m.getReturnType() == entryClass) {
-                    m.setAccessible(true);
-                    entry = m.invoke(store, threadKey);
-                    break;
-                }
+    private static void logMessage(Object model, String thread, String item, String account, String sender) {
+        if (account == null || sender == null || sender.isEmpty() || account.equals(sender)) return;
+        long event = System.currentTimeMillis();
+        HISTORY.execute(() -> {
+            var message = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(model, account, thread);
+            if (message == null || !item.equals(message.itemId) || !sender.equals(message.senderId)) return;
+            if (ps.reso.instaeclipse.utils.ghost.UnsentLog.record(message, event)) {
+                ModuleLog.line("(IE|KeepUnsent) committed local history entry");
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(UnsentMarkerHook::refreshVisible);
             }
-            if (entry == null) return;
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entryClass)) {
-                if (!List.class.isAssignableFrom(f.getType()) || Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v = f.get(entry);
-                if (!(v instanceof List)) continue;
-                synchronized (v) {
-                    for (Object msg : (List<Object>) v) {
-                        if (!carriesId(msg, id, 0, Collections.newSetFromMap(new IdentityHashMap<>()))) continue;
-                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id, "", "");
-                        return;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) local history lookup unavailable");
-        }
-    }
-
-    private static void logMessage(Object message, String threadId, String messageId, String identity, String account, String sender) {
-        if (loggedIds.contains(identity)) return;
-        String body = bodyOf(message);
-        if (body == null) return;
-        loggedIds.add(identity);
-        ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, ThreadNames.resolve(threadId), body, account, sender);
-        ModuleLog.line("(IE|KeepUnsent) saved local history entry; thread resolved=" + (threadId != null));
-    }
-
-    /** The longest human-looking String in the message's object graph (its text). */
-    private static String bodyOf(Object msg) {
-        String[] best = new String[1];
-        findBody(msg, 0, Collections.newSetFromMap(new IdentityHashMap<>()), best);
-        return best[0];
-    }
-
-    private static void findBody(Object obj, int depth, Set<Object> seen, String[] best) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (v instanceof String) {
-                    String s = (String) v;
-                    if (looksLikeBody(s) && (best[0] == null || s.length() > best[0].length())) best[0] = s;
-                } else if (v != null && !f.getType().isPrimitive()) {
-                    findBody(v, depth + 1, seen, best);
-                }
-            }
-        }
-    }
-
-    private static boolean looksLikeBody(String s) {
-        if (s == null || s.length() < 2) return false;
-        if (s.startsWith("mid.") || s.contains("://") || s.contains("cdn")) return false;
-        if (s.matches("[0-9]+") || s.matches("[a-z0-9_]+")) return false;   // ids / snake_case tokens
-        // Reject enum/type tokens: strings with letters that are ALL uppercase (TEXT, ACTION_LOG,
-        // RAVEN_MEDIA, EXPIRING_MEDIA, LINK, …). Real message text is not all-caps.
-        if (s.equals(s.toUpperCase()) && !s.equals(s.toLowerCase())) return false;
-        boolean hasLetter = false;
-        for (int i = 0; i < s.length(); i++) if (Character.isLetter(s.charAt(i))) { hasLetter = true; break; }
-        return hasLetter;
-    }
-
-    /** True when {@code id} is one of the message's String fields (depth-limited). */
-    private static boolean carriesId(Object obj, String id, int depth, Set<Object> seen) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return false;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return false;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (id.equals(v)) return true;
-                if (v != null && !(v instanceof String) && !f.getType().isPrimitive() && carriesId(v, id, depth + 1, seen)) return true;
-            }
-        }
-        return false;
+        });
     }
 }

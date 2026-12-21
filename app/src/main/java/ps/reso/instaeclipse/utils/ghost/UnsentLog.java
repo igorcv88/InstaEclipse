@@ -16,18 +16,11 @@ import java.util.List;
 
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
-/**
- * Persistent log of messages that were unsent (or deleted) by the other party, captured by
- * KeepUnsentMessagesHook. Stored as JSON in Instagram's own filesDir, so it survives thread
- * refreshes and app restarts (unlike the in-thread copy, which IG re-syncs away). Read back by the
- * in-IG "Unsent Messages" viewer (DialogUtils) — both run in the Instagram process, so no
- * cross-process channel is needed.
- *
- * Each entry: { t: captured-at epoch millis, s: sender (best-effort), m: message text }.
- */
+/** Host-private history. The module mirror lives in another Android sandbox. */
 public class UnsentLog {
 
     public static class Entry {
+        private long rowId;
         public final long time;       // when we captured it (wall clock)
         public final String thread;   // thread id it belongs to (for per-thread filtering)
         public final String id;       // message id (lets a kept bubble be re-marked after a restart; may be "")
@@ -46,65 +39,85 @@ public class UnsentLog {
     }
 
     private static final String FILE_NAME = "ie_unsent_log.json";
-    private static final int MAX_ENTRIES = 1000;
-
-    private static final List<Entry> cache = new ArrayList<>();
-    private record Key(String account, String thread, String item, String sender) {}
-    private static final java.util.Set<Key> verified = new java.util.HashSet<>();
-    private static boolean loaded = false;
-    private static boolean loadFailed = false;
-
+    private static android.database.sqlite.SQLiteDatabase db;
     public enum RemovalResult { REMOVED, STALE, FAILED }
 
-    private static File file() {
-        Context ctx = AndroidAppHelper.currentApplication();
-        if (ctx == null) return null;
-        return new File(ctx.getFilesDir(), FILE_NAME);
+    private static android.database.sqlite.SQLiteDatabase database() {
+        if (db != null) return db;
+        Context context = AndroidAppHelper.currentApplication();
+        if (context == null) throw new IllegalStateException();
+        var local = context.openOrCreateDatabase("ie_unsent.db", Context.MODE_PRIVATE, null);
+        try {
+            local.beginTransaction();
+            try {
+                if (local.getVersion() == 0) {
+                    local.execSQL("CREATE TABLE history (n INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL,"
+                            + " thread TEXT NOT NULL, item TEXT NOT NULL, sender TEXT NOT NULL, event INTEGER NOT NULL,"
+                            + " sent_us INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL)");
+                    local.execSQL("CREATE UNIQUE INDEX verified ON history(account,thread,item,sender)"
+                            + " WHERE account<>'' AND sender<>'' AND thread<>'' AND item<>''");
+                    local.execSQL("CREATE INDEX timeline ON history(thread,n DESC)");
+                    migrate(context, local);
+                    local.setVersion(1);
+                }
+                if (local.getVersion() != 1) throw new IllegalStateException();
+                local.setTransactionSuccessful();
+            } finally { local.endTransaction(); }
+            db = local;
+            return local;
+        } catch (Exception failure) {
+            local.close();
+            ModuleLog.line("(IE|UnsentLog) database initialization failed; migration rolled back");
+            throw new IllegalStateException(failure);
+        }
     }
 
-    private static synchronized void ensureLoaded() {
-        if (loaded) return;
-        File f = file();
-        if (f == null) return;
-        loaded = true;
-        try {
-            if (!f.exists() && !new File(f.getPath() + ".bak").exists()) return;
-            byte[] b = new AtomicFile(f).readFully();
-            JSONArray arr = new JSONArray(new String(b, StandardCharsets.UTF_8));
-            List<Entry> next = new ArrayList<>();
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject o = arr.getJSONObject(i);
-                next.add(new Entry(o.optLong("t"), o.optString("th", ""), o.optString("id", ""), o.optString("s", ""), o.optString("m", ""),
-                        o.optString("account", ""), o.optString("sender_id", "")));
+    private static void migrate(Context context, android.database.sqlite.SQLiteDatabase local) throws Exception {
+        File file = new File(context.getFilesDir(), FILE_NAME);
+        if (!file.exists() && !new File(file + ".bak").exists()) return;
+        JSONArray rows = new JSONArray(new String(new AtomicFile(file).readFully(), StandardCharsets.UTF_8));
+        int imported = 0, ambiguous = 0;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            String account = row.optString("account", ""), sender = row.optString("sender_id", "");
+            String thread = row.optString("th", ""), item = row.optString("id", "");
+            if (account.isEmpty() || sender.isEmpty() || account.equals(sender) || thread.isEmpty() || item.isEmpty()) {
+                account = sender = "";
+                ambiguous++;
             }
-            cache.addAll(next);
-            reindex();
-        } catch (Throwable t) {
-            loadFailed = true;
-            ModuleLog.line("(IE|UnsentLog) local history could not be loaded");
+            String body = row.optString("m", "");
+            if (body.length() >= 80 && body.matches("[A-Za-z0-9+/=_-]+")) body = "[Unavailable]";
+            if (insert(local, account, thread, item, sender, row.optLong("t"), 0, "legacy", body)) imported++;
+        }
+        ModuleLog.line("(IE|UnsentLog) migration staged imported=" + imported + " duplicates="
+                + (rows.length() - imported) + " ambiguous=" + ambiguous + " failures=0");
+    }
+
+    private static boolean insert(android.database.sqlite.SQLiteDatabase local, String account, String thread,
+            String item, String sender, long event, long sent, String kind, String body) {
+        try (var statement = local.compileStatement("INSERT OR IGNORE INTO history"
+                + "(account,thread,item,sender,event,sent_us,kind,body) VALUES(?,?,?,?,?,?,?,?)")) {
+            statement.bindString(1, account);
+            statement.bindString(2, thread);
+            statement.bindString(3, item);
+            statement.bindString(4, sender);
+            statement.bindLong(5, event);
+            statement.bindLong(6, sent);
+            statement.bindString(7, kind);
+            statement.bindString(8, body);
+            return statement.executeInsert() != -1;
         }
     }
 
-    private static synchronized void persist() {
-        if (loadFailed) return; // Never overwrite unreadable history with a partial cache.
-        try {
-            writeSnapshot(file(), cache);
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|UnsentLog) local history save failed");
-        }
-    }
-
-    /** Remove only the exact row held by a viewer snapshot, after its replacement is durable. */
     public static synchronized RemovalResult removeEntry(Entry selected) {
-        ensureLoaded();
-        if (loadFailed) return RemovalResult.FAILED;
-        RemovalResult result = removeEntryFrom(cache, selected, file());
-        if (result == RemovalResult.REMOVED) {
-            reindex();
-            ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
-                    selected.account, selected.thread, selected.id);
-        }
-        return result;
+        if (selected == null || selected.rowId <= 0) return RemovalResult.STALE;
+        try {
+            if (database().delete("history", "n=?", new String[]{Long.toString(selected.rowId)}) != 1)
+                return RemovalResult.STALE;
+        } catch (RuntimeException failure) { return RemovalResult.FAILED; }
+        ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
+                selected.account, selected.thread, selected.id);
+        return RemovalResult.REMOVED;
     }
 
     /** Synthetic-list/file seam; never looks up real user history. */
@@ -153,87 +166,76 @@ public class UnsentLog {
         }
     }
 
-    /** Add a captured unsent message (deduped against a recent identical text in the same thread). */
-    public static synchronized void add(String thread, String id, String sender, String text) {
-        add(thread, id, sender, text, "", "");
+    public static synchronized boolean record(ps.reso.instaeclipse.library.core.MirrorMessage m, long event) {
+        if (m.senderId == null || m.senderId.isEmpty() || m.accountKey.equals(m.senderId)) return false;
+        String body = switch (m.itemType) {
+            case "text" -> m.text;
+            case "media_share" -> "[Post unavailable]";
+            case "clip", "clips" -> "[Reel unavailable]";
+            case "media" -> "[Media unavailable]";
+            default -> null;
+        };
+        if (body == null || body.isEmpty()) return false;
+        try {
+            return insert(database(), m.accountKey, m.threadKey, m.itemId, m.senderId, event,
+                    m.timestampMicros, m.itemType, body);
+        } catch (RuntimeException failure) {
+            ModuleLog.line("(IE|UnsentLog) commit failed");
+            return false;
+        }
     }
 
-    public static synchronized void add(String thread, String id, String sender, String text,
-                                        String account, String senderId) {
-        if (text == null || text.isEmpty()) return;
-        ensureLoaded();
-        String th = thread == null ? "" : thread;
-        Key key = new Key(account, th, id, senderId);
-        if (!account.isEmpty() && verified.contains(key)) return;
-        if (account.isEmpty()) {
-            for (int i = cache.size() - 1, seen = 0; i >= 0 && seen < 10; i--, seen++) {
-                Entry e = cache.get(i);
-                if (e.account.isEmpty() && th.equals(e.thread) && java.util.Objects.equals(id, e.id)) return;
-            }
-        }
-        cache.add(new Entry(System.currentTimeMillis(), th, id, sender == null ? "" : sender, text,
-                account, senderId));
-        while (cache.size() > MAX_ENTRIES) cache.remove(0);
-        reindex();
-        persist();
-    }
-
-    private static void reindex() {
-        verified.clear();
-        for (Entry entry : cache) {
-            if (!entry.account.isEmpty() && !entry.thread.isEmpty() && !entry.id.isEmpty()
-                    && !entry.senderId.isEmpty() && !entry.account.equals(entry.senderId)) {
-                verified.add(new Key(entry.account, entry.thread, entry.id, entry.senderId));
-            }
-        }
+    private static long scalar(String query, String... args) {
+        try (var cursor = database().rawQuery(query, args)) {
+            return cursor.moveToFirst() ? cursor.getLong(0) : 0;
+        } catch (RuntimeException failure) { return 0; }
     }
 
     public static synchronized boolean hasVerified() {
-        ensureLoaded();
-        return !verified.isEmpty();
+        return scalar("SELECT 1 FROM history WHERE account<>'' LIMIT 1") == 1;
     }
 
     public static synchronized boolean containsVerified(String account, String thread, String item, String sender) {
-        ensureLoaded();
-        return verified.contains(new Key(account, thread, item, sender));
+        return scalar("SELECT 1 FROM history WHERE account<>'' AND account=? AND thread=? AND item=? AND sender=?",
+                account, thread, item, sender) == 1;
     }
 
-    /** All entries, newest first. */
-    public static synchronized List<Entry> getAll() {
-        ensureLoaded();
-        List<Entry> out = new ArrayList<>(cache);
-        java.util.Collections.reverse(out);
-        return out;
+    public static synchronized List<Entry> page(String thread, long before, int count) {
+        List<Entry> result = new ArrayList<>();
+        String[] args = thread == null ? new String[]{Long.toString(before)} : new String[]{Long.toString(before), thread};
+        try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender FROM history WHERE n<?"
+                + (thread == null ? "" : " AND thread=?") + " ORDER BY n DESC LIMIT " + Math.max(1, Math.min(count, 200)), args)) {
+            while (c.moveToNext()) {
+                Entry e = new Entry(c.getLong(1), c.getString(2), c.getString(3), "", c.getString(4),
+                        c.getString(5), c.getString(6));
+                e.rowId = c.getLong(0);
+                result.add(e);
+            }
+        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read failed"); }
+        return result;
     }
 
-    /** Entries for one thread id, newest first. */
-    public static synchronized List<Entry> getForThread(String thread) {
-        ensureLoaded();
-        List<Entry> out = new ArrayList<>();
-        for (Entry e : cache) if (e.thread.equals(thread)) out.add(e);
-        java.util.Collections.reverse(out);
-        return out;
-    }
+    public static List<Entry> getAll() { return getForThread(null); }
 
-    public static synchronized int size() { ensureLoaded(); return cache.size(); }
-
-    public static synchronized void clear() {
-        ensureLoaded();
-        cache.clear();
-        reindex();
-        persist();
-        ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(null, null, null);
-    }
-
-    /** Remove only one thread's entries. */
-    public static synchronized void clearThread(String thread) {
-        ensureLoaded();
-        if (thread == null) return;
-        boolean changed = cache.removeIf(e -> thread.equals(e.thread));
-        if (changed) {
-            reindex();
-            persist();
-            ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(null, thread, null);
+    public static List<Entry> getForThread(String thread) {
+        List<Entry> entries = new ArrayList<>();
+        long before = Long.MAX_VALUE;
+        while (true) {
+            List<Entry> batch = page(thread, before, 200);
+            entries.addAll(batch);
+            if (batch.size() < 200) return entries;
+            before = batch.get(batch.size() - 1).rowId;
         }
+    }
+
+    public static synchronized int size() { return (int) scalar("SELECT COUNT(*) FROM history"); }
+    public static synchronized void clear() { delete(null); }
+    public static synchronized void clearThread(String thread) { if (thread != null) delete(thread); }
+    private static void delete(String thread) {
+        try {
+            if (database().delete("history", thread == null ? null : "thread=?",
+                    thread == null ? null : new String[]{thread}) == 0) return;
+        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) delete failed"); return; }
+        ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(null, thread, null);
     }
 }

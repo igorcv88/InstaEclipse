@@ -411,11 +411,15 @@ public class KeepUnsentMessagesHook {
                 CurrentConversation.Snapshot scope = CurrentConversation.resolve(activity);
                 if (scope == null || scope.accountId.equals(sender)) return false;
                 try {
-                    if (scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)
-                            && scope.threadId.equals(CurrentConversation.threadIdOfKey(scopedThread.get(message)))) {
-                        return retained.contains(scope.accountId, scope.threadId, id, sender)
-                                || ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
-                                        scope.accountId, scope.threadId, id, sender);
+                    String modelScope = scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)
+                            ? CurrentConversation.threadIdOfKey(scopedThread.get(message)) : null;
+                    if (modelScope != null && !scope.threadId.equals(modelScope)) return false;
+                    if (modelScope != null && retained.contains(scope.accountId, scope.threadId, id, sender)) return true;
+                    // Rehydrated rows can lack A0T. Require attachment to this activity's
+                    // actual message list and a verified four-field database identity.
+                    if (modelScope != null || UnsentMarkerHook.inCurrentList(activity, row)) {
+                        if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
+                                scope.accountId, scope.threadId, id, sender)) return true;
                     }
                 } catch (IllegalAccessException ignored) {}
                 return retained.containsNative(scope.accountId, scope.threadId, id, sender, message);
@@ -555,3 +559,4 @@ public class KeepUnsentMessagesHook {
         });
     }
 }
+

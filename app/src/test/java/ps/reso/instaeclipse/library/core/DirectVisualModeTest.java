@@ -30,4 +30,13 @@ public class DirectVisualModeTest {
             assertEquals(value, m.text);
         }
     }
+
+    @Test public void permanentRavenIsNotOnceAndExplicitRestrictionsWin() {
+        String json = "{\"user_id\":\"sender\",\"raven_media\":{\"view_mode\":\"permanent\"}}";
+        assertEquals(DirectStoreRow.Mode.PERMANENT, DirectStoreRow.parse(
+                "a", "thread", "item", "raven_media", 1000, json, null).mode);
+        assertEquals(DirectStoreRow.Mode.REPLAYABLE, DirectStoreRow.parse(
+                "a", "thread", "item", "raven_media", 1000, json, "replayable").mode);
+        assertEquals(DirectStoreRow.Mode.UNKNOWN, row("").mode);
+    }
 }

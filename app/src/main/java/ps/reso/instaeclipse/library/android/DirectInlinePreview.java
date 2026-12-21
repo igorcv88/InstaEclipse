@@ -203,10 +203,6 @@ final class DirectInlinePreview {
                         return;
                     }
                     boolean fromMe = account.equals(sender);
-                    if (PreviewRoute.nativeOnly(name, fromMe)) {
-                        DirectTrace.summary("inline_compose", "result=native_route");
-                        return;
-                    }
                     Activity activity = activity(row.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
@@ -283,7 +279,7 @@ final class DirectInlinePreview {
         composeBindings.put(row, binding);
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View attached) {
-                if (composeBindings.get(row) == binding && !binding.applied) {
+                if (composeBindings.get(row) == binding) {
                     loadCompose(row, activity, foreground, selection, binding);
                 }
             }
@@ -304,7 +300,7 @@ final class DirectInlinePreview {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
-        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
+        if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
             if (binding.showsCopy()) binding.displayed = cached;
         }
@@ -605,10 +601,6 @@ final class DirectInlinePreview {
                             + (type instanceof Enum<?> e ? e.name() : String.valueOf(type)));
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(props));
-                    if (PreviewRoute.nativeOnly(type instanceof Enum<?> e ? e.name() : String.valueOf(type), selection.fromMe)) {
-                        DirectTrace.summary(stage, "result=native_route");
-                        return;
-                    }
                     Binding binding = request(container, activity, foreground, selection);
                     binding.visual = resize;
                     // This is the visual tile layout, not evidence of its viewing permission.
@@ -701,10 +693,6 @@ final class DirectInlinePreview {
                     }
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
-                    if (PreviewRoute.nativeOnly(name, selection.fromMe)) {
-                        DirectTrace.summary("inline_bind", "result=native_route");
-                        return;
-                    }
                     start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
@@ -719,7 +707,7 @@ final class DirectInlinePreview {
         binding.attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
                 // A copy may already have been applied during bind.
-                if (current(frame) == binding && binding.overlay == null) load(frame, activity, foreground, selection, binding);
+                if (current(frame) == binding) load(frame, activity, foreground, selection, binding);
             }
 
             @Override public void onViewDetachedFromWindow(View view) {
@@ -747,7 +735,7 @@ final class DirectInlinePreview {
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
                 binding.ephemeral);
-        if (cached != null && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
+        if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
             apply(frame, activity, foreground, selection, binding, cached.bitmap);
             if (binding.overlay != null) binding.displayed = cached;
         }
@@ -767,6 +755,13 @@ final class DirectInlinePreview {
     private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
                                int generation, java.util.function.BooleanSupplier bound,
                                java.util.function.Consumer<InlineCopyCache.Preview> render) {
+        lookup(activity, selection, foreground, generation, bound, render, 0);
+    }
+
+    private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
+                               int generation, java.util.function.BooleanSupplier bound,
+                               java.util.function.Consumer<InlineCopyCache.Preview> render, int attempt) {
+        if (!bound.getAsBoolean() || activity.isDestroyed() || activity.isFinishing()) return;
         InlineCopyCache.Query query = InlineCopyCache.begin(selection, foreground.openId);
         try {
             READS.execute(() -> {
@@ -787,6 +782,14 @@ final class DirectInlinePreview {
                                     + (accepted && copy != null && DirectTrace.enabled()
                                     ? " copy=" + DirectTrace.alias(copy.revision) : "")
                                     + " result=" + route.label);
+                    // Imports can finish after the initial bind. Retry only the same live generation.
+                    if (route == PreviewRoute.ABSENT && attempt < 2) {
+                        new android.os.Handler(Looper.getMainLooper()).postDelayed(() -> {
+                            if (bound.getAsBoolean() && FeatureFlags.directMediaLibrary
+                                    && CurrentConversation.stillOpen(activity, foreground))
+                                lookup(activity, selection, foreground, generation, bound, render, attempt + 1);
+                        }, attempt == 0 ? 650L : 1800L);
+                    }
                     if (route != PreviewRoute.STALE) render.accept(route == PreviewRoute.COPY ? copy : null);
                     else if (attached && !active) render.accept(null);
                 });

@@ -164,8 +164,13 @@ public final class DirectStoreRow {
         long timestampMs = Math.max(0, timestampMicros / 1000L);
 
         JSONObject visual = message.optJSONObject(TYPE_VISUAL);
-        String mode = visual != null ? visual.optString("view_mode", message.optString("view_mode", ""))
-                : message.optString("view_mode", "");
+        JSONObject raven = message.optJSONObject(TYPE_RAVEN);
+        String mode = visual == null ? "" : visual.optString("view_mode", "");
+        if (mode.isEmpty() && raven != null) mode = raven.optString("view_mode", "");
+        if (mode.isEmpty()) mode = message.optString("view_mode", "");
+        // Conflicting observations cannot promote a restricted item to permanent.
+        if (ephemeralMode(message.optString("view_mode", ""))) mode = message.optString("view_mode");
+        if (raven != null && ephemeralMode(raven.optString("view_mode", ""))) mode = raven.optString("view_mode");
         if (ephemeralMode(rewrittenMode)) mode = rewrittenMode;
         boolean visualType = !TYPE_MEDIA.equals(messageType);
         // The host can project a rewritten visual message as item_type=media.

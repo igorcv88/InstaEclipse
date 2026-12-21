@@ -14,8 +14,8 @@ public class ForwardFixTest {
     }
 
     @Test public void expiringRowsRespectOwnershipInBothRenderers() {
-        assertTrue(PreviewRoute.nativeOnly("EXPIRING_MEDIA", false));
-        assertFalse(PreviewRoute.nativeOnly("EXPIRING_MEDIA", true));
+        assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, false, false));
+        assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true, false));
         assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, true, true));
         assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true, false));
         assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, true, true, true));

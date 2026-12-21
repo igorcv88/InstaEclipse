@@ -80,9 +80,6 @@ final class UnsentMarkerHook {
 
     /** Decorated rows; touched on the main thread only. */
     private static final Map<View, Mark> MARKS = new WeakHashMap<>();
-    /** Adapter classes seen binding rows of the thread list without any DM message: skipped. */
-    private static final Map<Class<?>, int[]> ADAPTERS = Collections.synchronizedMap(new WeakHashMap<>());
-
     private UnsentMarkerHook() {}
 
     static void install(DexKitBridge bridge, ClassLoader loader, Class<?> message, Matcher match) {
@@ -115,7 +112,18 @@ final class UnsentMarkerHook {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     if (param.hasThrowable() || param.args.length == 0 || !enabled()) return;
-                    try { apply(param.thisObject, param.args[0]); } catch (Throwable ignored) {}
+                    try {
+                        Object holder = param.args[0];
+                        View row = itemView(holder);
+                        if (row == null) return;
+                        apply(param.thisObject, holder);
+                        if (!row.isAttachedToWindow()) row.post(() -> {
+                            try {
+                                if (enabled() && row.isAttachedToWindow() && holderOf(row) == holder
+                                        && itemView(holder) == row) apply(null, holder);
+                            } catch (ReflectiveOperationException | RuntimeException ignored) {}
+                        });
+                    } catch (Throwable ignored) {}
                 }
             });
             installed = true;
@@ -167,14 +175,8 @@ final class UnsentMarkerHook {
         if (Looper.myLooper() != Looper.getMainLooper() || matcher == null || !matcher.any()) return;
         View row = itemView(holder);
         if (row == null || !inThreadList(holder, row)) return;
-        int[] stats = adapter != null ? ADAPTERS.get(adapter.getClass()) : null;
-        if (stats != null && stats[1] == 0 && stats[0] >= 40) return; // not a message adapter
+        // Mixed adapters can bind an entire page of non-message holders first.
         Object message = messageOf(holder);
-        if (adapter != null) {
-            if (stats == null) { stats = new int[2]; ADAPTERS.put(adapter.getClass(), stats); }
-            stats[0]++;
-            if (message != null) stats[1]++;
-        }
         if (message != null && matcher.retained(row, message)) mark(row);
     }
 
@@ -187,6 +189,17 @@ final class UnsentMarkerHook {
             context = base;
         }
         return null;
+    }
+
+    @SuppressLint("DiscouragedApi")
+    static boolean inCurrentList(Activity activity, View row) {
+        if (!row.isAttachedToWindow()) return false;
+        int id = activity.getResources().getIdentifier("message_list", "id", activity.getPackageName());
+        View list = id == 0 ? null : activity.findViewById(id);
+        if (list == null || !list.isShown()) return false;
+        for (View v = row; v != null; v = v.getParent() instanceof View parent ? parent : null)
+            if (v == list) return true;
+        return false;
     }
 
     private static boolean inThreadList(Object holder, View row) {
@@ -285,9 +298,11 @@ final class UnsentMarkerHook {
     }
 
     /** Re-evaluates the rows on screen: after a message is kept, or the settings change. */
+    private static final java.util.concurrent.atomic.AtomicBoolean refreshQueued = new java.util.concurrent.atomic.AtomicBoolean();
     static void refreshVisible() {
-        if (!installed) return;
+        if (!installed || !refreshQueued.compareAndSet(false, true)) return;
         new Handler(Looper.getMainLooper()).post(() -> {
+            refreshQueued.set(false);
             try {
                 Activity a = UIHookManager.getCurrentActivity();
                 if (a == null || a.getWindow() == null) return;

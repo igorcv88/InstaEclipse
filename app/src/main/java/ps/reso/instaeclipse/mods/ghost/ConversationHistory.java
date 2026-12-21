@@ -20,6 +20,20 @@ final class ConversationHistory {
     private long revision = -1;
     private boolean expanded;
     private boolean queued;
+    private int retries;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private void retry(Activity activity, View header, Runnable showAll) {
+        if (retries >= 3) return;
+        long ticket = generation;
+        main.postDelayed(() -> {
+            if (ticket == generation && header.isAttachedToWindow() && header.isShown()
+                    && !activity.isDestroyed() && !activity.isFinishing()) {
+                revision = -1;
+                schedule(activity, header, showAll);
+            }
+        }, 250L << retries++);
+    }
 
     void clear() {
         generation++;
@@ -38,7 +52,7 @@ final class ConversationHistory {
         if (queued) return;
         queued = true;
         long ticket = generation;
-        header.post(() -> {
+        main.post(() -> {
             queued = false;
             if (ticket != generation) return;
             if (!header.isAttachedToWindow() || !header.isShown() || activity.isDestroyed()
@@ -52,11 +66,17 @@ final class ConversationHistory {
         CurrentConversation.Snapshot scope = CurrentConversation.resolve(activity);
         if (scope == null || !(activity.findViewById(android.R.id.content) instanceof FrameLayout root)) {
             clear();
+            retry(activity, header, showAll);
             return;
         }
         long version = UnsentLog.revision();
-        if (open == scope.openId && revision == version) return;
-        if (open != scope.openId) expanded = false;
+        if (open == scope.openId && revision == version
+                && (chip == null || chip.getParent() == root)) return;
+        if (open != scope.openId) {
+            expanded = false;
+            retries = 0;
+            UnsentMarkerHook.refreshVisible();
+        }
         detach();
         open = scope.openId;
         revision = version;
@@ -65,16 +85,17 @@ final class ConversationHistory {
             java.util.List<UnsentLog.Entry> rows;
             try { rows = UnsentLog.page(scope.accountId, scope.threadId, Long.MAX_VALUE, 4); }
             catch (RuntimeException failed) {
-                activity.runOnUiThread(() -> { if (ticket == generation) revision = -1; });
+                activity.runOnUiThread(() -> { if (ticket == generation) retry(activity, header, showAll); });
                 return;
             }
+            ps.reso.instaeclipse.utils.log.ModuleLog.line("(IE|HistoryPage) state=" + (rows.isEmpty() ? "empty" : "ready"));
             if (rows.isEmpty()) return;
             activity.runOnUiThread(() -> {
                 if (ticket != generation || activity.isDestroyed() || activity.isFinishing()
                         || !root.isAttachedToWindow() || !header.isShown()
                         || !FeatureFlags.keepUnsentInChat || !FeatureFlags.keepUnsentMessages) return;
                 try {
-                    if (!CurrentConversation.stillOpen(activity, scope)) { clear(); return; }
+                    if (!CurrentConversation.stillOpen(activity, scope)) { clear(); retry(activity, header, showAll); return; }
                     StringBuilder details = new StringBuilder();
                     for (int i = 0; i < Math.min(3, rows.size()); i++) {
                         String body = rows.get(i).text;
@@ -111,6 +132,7 @@ final class ConversationHistory {
                     params.topMargin = Math.max(0, h[1] - r[1] + header.getHeight() + (int)(4*dp));
                     root.addView(label, params);
                     chip = label;
+                    retries = 0;
                 } catch (RuntimeException unavailable) { clear(); }
             });
         });

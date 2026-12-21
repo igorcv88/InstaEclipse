@@ -212,6 +212,28 @@ final class UnsentMessageResolver {
         } catch (Throwable ignored) { return null; }
     }
 
+    // Called under the native entry lock. Never acquire the store lock from here.
+    Object verifiedLive(Object store, Object entry, String account, String item, String expectedSender) {
+        try {
+            Object found = byId.invoke(entry, item);
+            if (!messageClass.isInstance(found) || !item.equals(identifier(idGetter.invoke(found)))
+                    || item.equals(identifier(clientGetter.invoke(found)))
+                    || !stillReceived(store, entry, found, account, item, expectedSender)) return null;
+            boolean present = false;
+            int remaining = MAX_MESSAGES;
+            for (Field field : messageLists) {
+                if (!(field.get(entry) instanceof List<?> list) || list.size() > remaining) return null;
+                remaining -= list.size();
+                for (Object candidate : list) {
+                    if (candidate == found) present = true;
+                    else if (candidate != null && (item.equals(identifier(idGetter.invoke(candidate)))
+                            || item.equals(identifier(clientGetter.invoke(candidate))))) return null;
+                }
+            }
+            return present ? found : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError invalid) { return null; }
+    }
+
     String identityOf(Object message) {
         if (!messageClass.isInstance(message)) return null;
         try {
@@ -380,3 +402,4 @@ final class UnsentMessageResolver {
         return value instanceof Comparator<?> ? (Comparator<Object>) value : null;
     }
 }
+

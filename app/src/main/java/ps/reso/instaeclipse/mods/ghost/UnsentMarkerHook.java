@@ -84,11 +84,13 @@ public final class UnsentMarkerHook {
     private static final Map<View, Bound> DIRECT = new WeakHashMap<>();
 
     public static void unbindDirect(View row) {
+        checked.remove(row);
         if (DIRECT.remove(row) != null) clear(row);
     }
 
     public static void bindDirect(View row, String account, String thread, String item, String sender) {
         if (!enabled() || account.equals(sender)) return;
+        checked.remove(row);
         Bound bound = new Bound(account, thread, item, sender);
         DIRECT.put(row, bound);
         row.post(() -> {
@@ -96,21 +98,86 @@ public final class UnsentMarkerHook {
         });
     }
 
+    private static final java.util.Set<Bound> recovering = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Map<View, Long> checked = new WeakHashMap<>();
+    private static final Handler main = new Handler(Looper.getMainLooper());
+
+    static void recover(String account, String thread, String item, String sender) {
+        Bound key = new Bound(account, thread, item, sender);
+        if (!recovering.add(key)) return;
+        ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+            try {
+                if (sender.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.verifiedSender(account, thread, item)))
+                    KeepUnsentMessagesHook.recoverVisible(account, thread, item, sender);
+            } catch (RuntimeException ignored) {}
+            finally { recovering.remove(key); }
+        });
+    }
+
+    private static boolean current(View row, Bound bound) {
+        if (DIRECT.get(row) != bound || !enabled() || !row.isAttachedToWindow() || !row.isShown()) return false;
+        Activity activity = rowActivity(row);
+        if (activity == null) return false;
+        var scope = ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
+        return scope != null && scope.accountId.equals(bound.account) && scope.threadId.equals(bound.thread);
+    }
+
     private static void applyDirect(View row, Bound bound) {
         try {
-            if (!enabled() || !row.isAttachedToWindow() || !row.isShown()) { clear(row); return; }
-            Activity activity = rowActivity(row);
-            if (activity == null) return;
-            var scope = ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(activity);
-            if (scope == null || !scope.accountId.equals(bound.account) || !scope.threadId.equals(bound.thread)) {
-                clear(row);
+            if (!current(row, bound)) { clear(row); checked.remove(row); return; }
+            long version = ps.reso.instaeclipse.utils.ghost.UnsentLog.revision();
+            if (bound.sender == null) {
+                if (Long.valueOf(version).equals(checked.get(row))) return;
+                checked.put(row, version);
+                ps.reso.instaeclipse.utils.ghost.UnsentLog.READS.execute(() -> {
+                    String sender;
+                    try { sender = ps.reso.instaeclipse.utils.ghost.UnsentLog.verifiedSender(
+                            bound.account, bound.thread, bound.item); }
+                    catch (RuntimeException failure) { main.post(() -> checked.remove(row)); return; }
+                    main.post(() -> {
+                        if (DIRECT.get(row) != bound) return;
+                        try {
+                            if (!current(row, bound) || version != ps.reso.instaeclipse.utils.ghost.UnsentLog.revision()) {
+                                checked.remove(row);
+                                return;
+                            }
+                            if (sender == null) { clear(row); return; }
+                            bindDirect(row, bound.account, bound.thread, bound.item, sender);
+                        } catch (RuntimeException invalid) { clear(row); }
+                    });
+                });
                 return;
             }
             if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
                     bound.account, bound.thread, bound.item, bound.sender)) {
+                if (!MARKS.containsKey(row)) recover(bound.account, bound.thread, bound.item, bound.sender);
                 mark(row);
             } else clear(row);
         } catch (RuntimeException invalid) { clear(row); }
+    }
+
+    public static View holderRoot(Object holder) {
+        try {
+            if (holderBase != null && holderBase.isInstance(holder)) return itemView(holder);
+            if (holder instanceof View v) return v;
+            View root = null;
+            for (Class<?> c = holder.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                    if (Modifier.isStatic(f.getModifiers()) || !View.class.isAssignableFrom(f.getType())) continue;
+                    f.setAccessible(true);
+                    if (!(f.get(holder) instanceof View candidate)) continue;
+                    if (root == null || ancestor(candidate, root)) root = candidate;
+                    else if (!ancestor(root, candidate)) return null;
+                }
+            }
+            return root;
+        } catch (RuntimeException | IllegalAccessException ignored) { return null; }
+    }
+
+    private static boolean ancestor(View parent, View child) {
+        for (View v = child; v != null; v = v.getParent() instanceof View owner ? owner : null)
+            if (v == parent) return true;
+        return false;
     }
 
     private UnsentMarkerHook() {}
@@ -138,8 +205,12 @@ public final class UnsentMarkerHook {
             XposedBridge.hookMethod(bind, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                    if (MARKS.isEmpty() || param.args.length == 0) return;
-                    try { clear(itemView(param.args[0])); } catch (Throwable ignored) {}
+                    if (param.args.length == 0 || (MARKS.isEmpty() && DIRECT.isEmpty())) return;
+                    try {
+                        View recycled = itemView(param.args[0]);
+                        unbindDirect(recycled);
+                        clear(recycled);
+                    } catch (Throwable ignored) {}
                 }
 
                 @Override protected void afterHookedMethod(MethodHookParam param) {
@@ -320,7 +391,9 @@ public final class UnsentMarkerHook {
             }
         }
         MARKS.put(row, m);
-        ps.reso.instaeclipse.library.android.DirectTrace.event(null, null, null, "unsent_marker",
+        Bound identity = DIRECT.get(row);
+        ps.reso.instaeclipse.library.android.DirectTrace.event(identity == null ? null : identity.account,
+                identity == null ? null : identity.thread, identity == null ? null : identity.item, "unsent_marker",
                 DIRECT.containsKey(row) ? "result=direct" : "result=holder");
         row.invalidate();
     }
@@ -448,4 +521,5 @@ public final class UnsentMarkerHook {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 }
+
 

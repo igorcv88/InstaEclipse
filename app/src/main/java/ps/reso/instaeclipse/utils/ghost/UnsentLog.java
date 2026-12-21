@@ -204,6 +204,18 @@ public class UnsentLog {
         } catch (RuntimeException failure) { return 0; }
     }
 
+    // One exact sender for this server item. Never match the unassigned legacy partition.
+    public static synchronized String verifiedSender(String account, String thread, String item) {
+        if (account == null || account.isEmpty() || thread == null || thread.isEmpty()
+                || item == null || item.isEmpty()) return null;
+        try (var rows = database().rawQuery("SELECT sender FROM history WHERE account=? AND thread=? AND item=?"
+                + " AND sender<>'' AND sender<>account LIMIT 2", new String[]{account, thread, item})) {
+            if (!rows.moveToFirst()) return null;
+            String sender = rows.getString(0);
+            return rows.moveToNext() ? null : sender;
+        }
+    }
+
     private record Identity(String account, String thread, String item, String sender) {}
     private static final java.util.Map<Identity, Boolean> index = java.util.Collections.synchronizedMap(
             new java.util.LinkedHashMap<Identity, Boolean>(128, .75f, true) {
@@ -312,3 +324,4 @@ public class UnsentLog {
 
     }
 }
+

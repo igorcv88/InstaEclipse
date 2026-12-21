@@ -27,6 +27,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
 import ps.reso.instaeclipse.R;
+import ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook;
 import ps.reso.instaeclipse.library.core.ImportRequest;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
@@ -484,7 +485,7 @@ final class DirectInlinePreview {
     }
 
     /**
-     * Diagnostic, trace only: names each (dispatcher, definition, model, kind) combination once, so a
+     * Bind shared rows to verified history and trace each (dispatcher, definition, model, kind) combination once, so a
      * row type that no hook above covers (the view-once pill) can be identified on the device.
      */
     private void traceBinders(ClassLoader loader, String dispatcherName, String wrapperName, String modelGetter)
@@ -495,6 +496,14 @@ final class DirectInlinePreview {
         Method model = wrapper.getMethod(modelGetter);
         Method kind = rowBase.getMethod("BrO");
         Field definition = field(dispatcher, "A01");
+        Field delegate = field(rowBase, "A00");
+        Class<?> propsClass = DirectLibraryHook.hostClass(loader, "X.03QJ");
+        Field thread = field(propsClass, "A05");
+        Field outgoing = field(propsClass, "A09");
+        Method identifier = rowBase.getMethod("CpM");
+        Class<?> idType = DirectLibraryHook.hostClass(loader, "com.instagram.model.direct.messageid.MessageIdentifier");
+        Field server = field(idType, "A01");
+        Field client = field(idType, "A00");
         Method entry = null;
         for (Method candidate : dispatcher.getDeclaredMethods()) {
             if (candidate.getName().equals("A0R") && candidate.getParameterTypes().length == 2) entry = candidate;
@@ -502,11 +511,31 @@ final class DirectInlinePreview {
         if (entry == null) throw new NoSuchMethodException(dispatcherName + ".A0R");
         XposedBridge.hookMethod(entry, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam call) {
-                if (!DirectTrace.enabled() || call.hasThrowable()) return;
+                if (call.hasThrowable() || !mainThread() || (!DirectTrace.enabled() && !FeatureFlags.keepUnsentInChat)) return;
                 try {
                     Object item = call.args[1];
                     Object row = wrapper.isInstance(item) ? model.invoke(item) : null;
                     Object type = rowBase.isInstance(row) ? kind.invoke(row) : null;
+                    String name = type instanceof Enum<?> value ? value.name() : String.valueOf(type);
+                    if (FeatureFlags.keepUnsentInChat && FeatureFlags.keepUnsentMessages && rowBase.isInstance(row)
+                            && (name.contains("SHARE") || name.contains("CLIP") || name.contains("REEL"))) {
+                        View target = UnsentMarkerHook.holderRoot(call.args[0]);
+                        Object props = delegate.get(row);
+                        Object id = identifier.invoke(row);
+                        if (target != null && propsClass.isInstance(props) && idType.isInstance(id)
+                                && !outgoing.getBoolean(props)) {
+                            String key = (String) server.get(id);
+                            String chat = (String) thread.get(props);
+                            Activity host = activity(target.getContext());
+                            var scope = host == null ? null : CurrentConversation.resolve(host);
+                            if (scope != null && scope.threadId.equals(chat) && ImportRequest.validKey(key)
+                                    && !key.equals(client.get(id))) {
+                                UnsentMarkerHook.bindDirect(target, scope.accountId, chat, key, null);
+                                DirectTrace.event(scope.accountId, chat, key, "unsent_share", "result=bound kind=" + name);
+                            }
+                        } else DirectTrace.summary("unsent_share", "result=no_target");
+                    }
+                    if (!DirectTrace.enabled()) return;
                     Object owner = definition.get(call.thisObject);
                     String combo = dispatcherName + " def=" + (owner == null ? "null" : owner.getClass().getName())
                             + " item=" + (item == null ? "null" : item.getClass().getName())
@@ -612,6 +641,7 @@ final class DirectInlinePreview {
                             + (type instanceof Enum<?> e ? e.name() : String.valueOf(type)));
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(props));
+                    if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
                     Binding binding = request(container, activity, foreground, selection);
                     binding.visual = resize;
                     // This is the visual tile layout, not evidence of its viewing permission.
@@ -704,6 +734,7 @@ final class DirectInlinePreview {
                     }
                     ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                             account, thread, key, direction.getBoolean(rowProps));
+                    if (!selection.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
                     start(container, activity, foreground, selection, request(container, activity, foreground, selection));
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                     DirectTrace.summary("inline_bind", "result=" + failure.getClass().getSimpleName());
@@ -868,6 +899,7 @@ final class DirectInlinePreview {
     }
 
     private void clear(FrameLayout frame) {
+        UnsentMarkerHook.unbindDirect(frame);
         Binding binding = current(frame);
         bindings.remove(frame);
         if (binding == null) return;
@@ -923,4 +955,5 @@ final class DirectInlinePreview {
         return field;
     }
 }
+
 

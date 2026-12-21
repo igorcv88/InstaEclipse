@@ -115,7 +115,6 @@ public final class ConversationMenuHook {
     }
 
     private static final class Registration implements ViewTreeObserver.OnGlobalLayoutListener {
-        final ConversationHistory history = new ConversationHistory();
         final WeakReference<Activity> activity;
         final WeakReference<View> decor;
         final HeaderGestureBinding<View> gesture = new HeaderGestureBinding<>(
@@ -149,7 +148,6 @@ public final class ConversationMenuHook {
                 remove(root, HIDE); remove(root, UNSENT);
                 return;
             }
-            history.schedule(a, header, () -> showDeleted(a));
             View next = findInHeader(a, header, "header_title");
             if (next == null) next = findInHeader(a, header, "thread_title");
             if (next == null) next = findInHeader(a, header, "action_bar_title");
@@ -163,7 +161,7 @@ public final class ConversationMenuHook {
                     FeatureFlags.keepUnsentMessages && FeatureFlags.showDeletedMessagesButton,
                     R.drawable.ic_delete, R.string.ie_view_deleted_for_chat);
         }
-        void releaseTitleReference() { history.clear(); gesture.release(); }
+        void releaseTitleReference() { gesture.release(); }
         void release() {
             releaseTitleReference();
             View root = decor.get();
@@ -347,4 +345,5 @@ public final class ConversationMenuHook {
         if (a != null) ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, resource), Toast.LENGTH_LONG).show();
     }
 }
+
 

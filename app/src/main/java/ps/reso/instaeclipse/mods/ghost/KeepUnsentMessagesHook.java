@@ -361,15 +361,55 @@ public class KeepUnsentMessagesHook {
         }
     }
 
+    private record Owner(java.lang.ref.WeakReference<Object> store, String account, String thread) {}
+    private final java.util.Map<Object, Owner> owners = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static volatile KeepUnsentMessagesHook instance;
+
+    // Only re-arm an object Instagram still has in its own exact conversation.
+    // SQLite supplies identity, never a fabricated model or attachment.
+    static void recoverVisible(String account, String thread, String item, String sender) {
+        KeepUnsentMessagesHook self = instance;
+        if (self == null || retained.contains(account, thread, item, sender)) return;
+        java.util.List<Object> candidates = new java.util.ArrayList<>();
+        synchronized (self.owners) {
+            self.owners.forEach((entry, owner) -> {
+                if (account.equals(owner.account) && thread.equals(owner.thread)) candidates.add(entry);
+            });
+        }
+        for (Object entry : candidates) {
+            Owner owner = self.owners.get(entry);
+            if (owner == null || !account.equals(owner.account) || !thread.equals(owner.thread)) continue;
+            Object store = owner.store.get();
+            if (store == null) continue;
+            synchronized (entry) {
+                if (self.owners.get(entry) != owner || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) continue;
+                Object model = self.ownership.verifiedLive(store, entry, account, item, sender);
+                if (model == null) continue;
+                if (retained.protect(entry, store, account, thread, item, sender, model)) {
+                    DirectTrace.event(account, thread, item, "unsent_rebind", "result=verified_live");
+                    return;
+                }
+            }
+        }
+    }
+
     private void hookEntryLookup() {
+        instance = this;
         try {
             XposedBridge.hookMethod(ownership.entryLookupMethod(), new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (param.hasThrowable() || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat
-                            || retained.size() == 0) return;
+                    if (param.hasThrowable() || !FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat) return;
                     Object entry = param.getResult();
                     String account = ownership.accountOfEntry(param.thisObject, entry);
                     String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                    if (account == null || thread == null || entry == null) return;
+                    Owner old = owners.get(entry);
+                    if (old == null || old.store.get() != param.thisObject || !account.equals(old.account)
+                            || !thread.equals(old.thread)) {
+                        owners.put(entry, new Owner(new java.lang.ref.WeakReference<>(param.thisObject), account, thread));
+                        UnsentMarkerHook.refreshVisible();
+                    }
+                    if (retained.size() == 0) return;
                     int moved = retained.rebind(entry, param.thisObject, account, thread);
                     if (moved > 0) DirectTrace.event(account, thread, null, "unsent_entry", "rebound=" + moved);
                 }
@@ -419,7 +459,10 @@ public class KeepUnsentMessagesHook {
                     // actual message list and a verified four-field database identity.
                     if (modelScope != null || UnsentMarkerHook.inCurrentList(activity, row)) {
                         if (ps.reso.instaeclipse.utils.ghost.UnsentLog.containsVerified(
-                                scope.accountId, scope.threadId, id, sender)) return true;
+                                scope.accountId, scope.threadId, id, sender)) {
+                            UnsentMarkerHook.recover(scope.accountId, scope.threadId, id, sender);
+                            return true;
+                        }
                     }
                 } catch (IllegalAccessException ignored) {}
                 return retained.containsNative(scope.accountId, scope.threadId, id, sender, message);
@@ -559,4 +602,5 @@ public class KeepUnsentMessagesHook {
         });
     }
 }
+
 

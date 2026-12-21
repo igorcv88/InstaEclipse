@@ -538,12 +538,19 @@ public class KeepUnsentMessagesHook {
     private static void logMessage(Object model, String thread, String item, String account, String sender) {
         if (account == null || sender == null || sender.isEmpty() || account.equals(sender)) return;
         long event = System.currentTimeMillis();
+        // Freeze the typed projection before the host mutates the removed model.
+        var message = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(model, account, thread);
+        if (message == null) { ModuleLog.line("(IE|UnsentLog) serialize_failed"); return; }
+        if (!item.equals(message.itemId) || !sender.equals(message.senderId)) {
+            ModuleLog.line("(IE|UnsentLog) invalid_scope");
+            return;
+        }
         HISTORY.execute(() -> {
-            var message = ps.reso.instaeclipse.library.android.DirectMirrorCapture.historyModel(model, account, thread);
-            if (message == null || !item.equals(message.itemId) || !sender.equals(message.senderId)) return;
-            if (ps.reso.instaeclipse.utils.ghost.UnsentLog.record(message, event)) {
-                ModuleLog.line("(IE|KeepUnsent) committed local history entry");
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(UnsentMarkerHook::refreshVisible);
+            var result = ps.reso.instaeclipse.utils.ghost.UnsentLog.record(message, event);
+            ModuleLog.line("(IE|UnsentLog) " + result.name());
+            switch (result) {
+                case inserted, already_present -> UnsentMarkerHook.refreshVisible();
+                default -> { }
             }
         });
     }

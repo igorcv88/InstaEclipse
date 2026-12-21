@@ -21,6 +21,7 @@ public class UnsentLog {
 
     public static class Entry {
         private long rowId;
+        public long cursor() { return rowId; }
         public final long time;       // when we captured it (wall clock)
         public final String thread;   // thread id it belongs to (for per-thread filtering)
         public final String id;       // message id (lets a kept bubble be re-marked after a restart; may be "")
@@ -48,6 +49,7 @@ public class UnsentLog {
         if (context == null) throw new IllegalStateException();
         var local = context.openOrCreateDatabase("ie_unsent.db", Context.MODE_PRIVATE, null);
         try {
+            boolean upgrading = local.getVersion() == 0;
             local.beginTransaction();
             try {
                 if (local.getVersion() == 0) {
@@ -63,6 +65,7 @@ public class UnsentLog {
                 if (local.getVersion() != 1) throw new IllegalStateException();
                 local.setTransactionSuccessful();
             } finally { local.endTransaction(); }
+            if (upgrading) ModuleLog.line("(IE|UnsentLog) migration_committed");
             db = local;
             return local;
         } catch (Exception failure) {
@@ -109,10 +112,12 @@ public class UnsentLog {
         }
     }
 
-    public static synchronized RemovalResult removeEntry(Entry selected) {
+    public static RemovalResult removeEntry(Entry selected) { return removeEntry(selected, activeAccount()); }
+
+    public static synchronized RemovalResult removeEntry(Entry selected, String account) {
         if (selected == null || selected.rowId <= 0) return RemovalResult.STALE;
         try {
-            if (!selected.account.equals(activeAccount()) || database().delete("history", "n=? AND account=?",
+            if (!selected.account.equals(account) || database().delete("history", "n=? AND account=?",
                     new String[]{Long.toString(selected.rowId), selected.account}) != 1)
                 return RemovalResult.STALE;
         } catch (RuntimeException failure) { return RemovalResult.FAILED; }
@@ -168,25 +173,19 @@ public class UnsentLog {
         }
     }
 
-    public static synchronized boolean record(ps.reso.instaeclipse.library.core.MirrorMessage m, long event) {
-        if (m.senderId == null || m.senderId.isEmpty() || m.accountKey.equals(m.senderId)) return false;
-        String body = switch (m.itemType) {
-            case "text" -> m.text;
-            case "media_share" -> "[Post unavailable]";
-            case "clip", "clips" -> "[Reel unavailable]";
-            case "media" -> "[Media unavailable]";
-            default -> null;
-        };
-        if (body == null || body.isEmpty()) return false;
+    public enum Outcome { inserted, already_present, invalid_scope, unsupported_type, serialize_failed, commit_failed }
+
+    public static synchronized Outcome record(ps.reso.instaeclipse.library.core.MirrorMessage m, long event) {
+        if (m == null) return Outcome.serialize_failed;
+        if (m.senderId == null || m.senderId.isEmpty() || m.accountKey.equals(m.senderId)) return Outcome.invalid_scope;
+        String body = HistoryBody.describe(m.itemType, m.text);
+        if (body == null) return Outcome.unsupported_type;
         try {
             boolean inserted = insert(database(), m.accountKey, m.threadKey, m.itemId, m.senderId, event,
                     m.timestampMicros, m.itemType, body);
-            if (inserted) index.add(new Identity(m.accountKey, m.threadKey, m.itemId, m.senderId));
-            return inserted;
-        } catch (RuntimeException failure) {
-            ModuleLog.line("(IE|UnsentLog) commit failed");
-            return false;
-        }
+            index.put(new Identity(m.accountKey, m.threadKey, m.itemId, m.senderId), true);
+            return inserted ? Outcome.inserted : Outcome.already_present;
+        } catch (RuntimeException failure) { return Outcome.commit_failed; }
     }
 
     private static long scalar(String query, String... args) {
@@ -196,29 +195,48 @@ public class UnsentLog {
     }
 
     private record Identity(String account, String thread, String item, String sender) {}
-    private static final java.util.Set<Identity> index = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    private static final java.util.concurrent.atomic.AtomicBoolean started = new java.util.concurrent.atomic.AtomicBoolean();
-
-    public static boolean hasVerified() {
-        if (started.compareAndSet(false, true)) {
-            new Thread(() -> {
-                synchronized (UnsentLog.class) {
-                    try (var rows = database().rawQuery("SELECT account,thread,item,sender FROM history WHERE account<>''", null)) {
-                        while (rows.moveToNext()) index.add(new Identity(rows.getString(0), rows.getString(1),
-                                rows.getString(2), rows.getString(3)));
-                    } catch (RuntimeException unavailable) {
-                        started.set(false);
-                        return;
-                    }
+    private static final java.util.Map<Identity, Boolean> index = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<Identity, Boolean>(128, .75f, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<Identity, Boolean> oldest) {
+                    return size() > 2048;
                 }
-                ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.historyReady();
-            }, "ie-history-index").start();
-        }
-        return !index.isEmpty();
-    }
+            });
+    private static final java.util.Set<Identity> pending = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final java.util.concurrent.Executor READS = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    // The matcher must inspect visible rows even before the first asynchronous result.
+    public static boolean hasVerified() { return true; }
 
     public static boolean containsVerified(String account, String thread, String item, String sender) {
-        return index.contains(new Identity(account, thread, item, sender));
+        Identity key = new Identity(account, thread, item, sender);
+        Boolean cached = index.get(key);
+        if (cached != null) return cached;
+        if (pending.add(key)) READS.execute(() -> {
+            boolean found;
+            try {
+                synchronized (UnsentLog.class) {
+                    try (var c = database().rawQuery("SELECT 1 FROM history WHERE account=? AND thread=? AND item=? AND sender=? LIMIT 1",
+                            new String[]{account, thread, item, sender})) {
+                        found = c.moveToFirst();
+                        index.put(key, found);
+                    }
+                }
+                if (found) ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.historyReady();
+            } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read_failed"); }
+            finally { pending.remove(key); }
+        });
+        return false;
+    }
+
+    public static String accountFor(Context context, String thread) {
+        if (!(context instanceof android.app.Activity activity) || activity.isDestroyed() || activity.isFinishing()) return null;
+        try {
+            if (thread != null) {
+                var snapshot = CurrentConversation.resolve(activity);
+                if (snapshot != null) return thread.equals(snapshot.threadId) ? snapshot.accountId : null;
+            }
+            return CurrentConversation.accountId(activity);
+        } catch (RuntimeException unavailable) { return null; }
     }
 
     private static String activeAccount() {
@@ -227,7 +245,8 @@ public class UnsentLog {
         } catch (RuntimeException unavailable) { return null; }
     }
 
-    private static synchronized List<Entry> page(String account, String thread, long before, int count) {
+    public static synchronized List<Entry> page(String account, String thread, long before, int count) {
+        if (account == null || account.isEmpty()) throw new IllegalArgumentException("Unresolved account");
         List<Entry> result = new ArrayList<>();
         String[] args = thread == null ? new String[]{account, Long.toString(before)} : new String[]{account, Long.toString(before), thread};
         try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender FROM history WHERE account=? AND n<?"
@@ -238,7 +257,7 @@ public class UnsentLog {
                 e.rowId = c.getLong(0);
                 result.add(e);
             }
-        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read failed"); }
+        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read_failed"); throw failure; }
         return result;
     }
 
@@ -250,7 +269,9 @@ public class UnsentLog {
         if (account == null || account.isEmpty()) return entries;
         long before = Long.MAX_VALUE;
         while (true) {
-            List<Entry> batch = page(account, thread, before, 200);
+            List<Entry> batch;
+            try { batch = page(account, thread, before, 200); }
+            catch (RuntimeException failure) { return new ArrayList<>(); }
             entries.addAll(batch);
             if (batch.size() < 200) return entries;
             before = batch.get(batch.size() - 1).rowId;
@@ -258,17 +279,24 @@ public class UnsentLog {
     }
 
     public static synchronized int size() { return (int) scalar("SELECT COUNT(*) FROM history WHERE account=?", activeAccount()); }
-    public static synchronized void clear() { delete(null); }
-    public static synchronized void clearThread(String thread) { if (thread != null) delete(thread); }
-    private static void delete(String thread) {
+    public static synchronized int unassignedCount() {
+        try (var c = database().rawQuery("SELECT COUNT(*) FROM history WHERE account='' OR sender=''", null)) {
+            if (!c.moveToFirst()) throw new IllegalStateException();
+            return c.getInt(0);
+        }
+    }
+
+    public static synchronized void clear() { delete(activeAccount(), null); }
+    public static synchronized void clearThread(String thread) { if (thread != null) delete(activeAccount(), thread); }
+    public static synchronized boolean delete(String account, String thread) {
         try {
-            String account = activeAccount();
-            if (account == null || account.isEmpty()) return;
+            if (account == null || account.isEmpty()) return false;
             if (database().delete("history", thread == null ? "account=?" : "account=? AND thread=?",
-                    thread == null ? new String[]{account} : new String[]{account, thread}) == 0) return;
-            index.removeIf(key -> account.equals(key.account()) && (thread == null || thread.equals(key.thread())));
+                    thread == null ? new String[]{account} : new String[]{account, thread}) == 0) return false;
+            index.clear();
             ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(account, thread, null);
-        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) delete failed"); return; }
+            return true;
+        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) delete failed"); return false; }
 
     }
 }

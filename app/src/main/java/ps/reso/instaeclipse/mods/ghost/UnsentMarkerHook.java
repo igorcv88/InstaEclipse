@@ -122,9 +122,46 @@ public final class UnsentMarkerHook {
         return scope != null && scope.accountId.equals(bound.account) && scope.threadId.equals(bound.thread);
     }
 
+    /** Rows waiting to be attached or shown before their tag can be decided. Main thread. */
+    private static final Map<View, View.OnAttachStateChangeListener> WAITING = new WeakHashMap<>();
+
+    /**
+     * Compose and RecyclerView bind rows before attaching them. Deciding the tag then and never
+     * again left some unsent rows untagged at random; re-decide once the row is on screen.
+     */
+    private static void retryWhenVisible(View row, Bound bound) {
+        if (DIRECT.get(row) != bound || !enabled()) return;
+        if (row.isAttachedToWindow()) {
+            // Attached but not laid out/shown yet: one more look on the next frame.
+            row.postOnAnimation(() -> {
+                if (DIRECT.get(row) == bound && row.isAttachedToWindow() && row.isShown()) applyDirect(row, bound);
+            });
+            return;
+        }
+        if (WAITING.containsKey(row)) return;
+        View.OnAttachStateChangeListener listener = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View attached) {
+                attached.removeOnAttachStateChangeListener(this);
+                WAITING.remove(attached);
+                attached.post(() -> {
+                    Bound now = DIRECT.get(attached);
+                    if (now != null) applyDirect(attached, now);
+                });
+            }
+            @Override public void onViewDetachedFromWindow(View detached) {}
+        };
+        WAITING.put(row, listener);
+        row.addOnAttachStateChangeListener(listener);
+    }
+
     private static void applyDirect(View row, Bound bound) {
         try {
-            if (!current(row, bound)) { clear(row); checked.remove(row); return; }
+            if (!current(row, bound)) {
+                clear(row);
+                checked.remove(row);
+                if (DIRECT.get(row) == bound && (!row.isAttachedToWindow() || !row.isShown())) retryWhenVisible(row, bound);
+                return;
+            }
             long version = ps.reso.instaeclipse.utils.ghost.UnsentLog.revision();
             if (bound.sender == null) {
                 if (Long.valueOf(version).equals(checked.get(row))) return;

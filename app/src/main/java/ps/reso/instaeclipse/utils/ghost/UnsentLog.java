@@ -48,6 +48,9 @@ public class UnsentLog {
     }
 
     private static final String FILE_NAME = "ie_unsent_log.json";
+    static final int SCHEMA = 2;
+    /** Instagram's message JSON is bounded by the mirror's own limit; larger payloads keep the description only. */
+    static final int MAX_JSON_CHARS = ps.reso.instaeclipse.library.core.MirrorMessage.MAX_JSON_CHARS;
     private static android.database.sqlite.SQLiteDatabase db;
     public enum RemovalResult { REMOVED, STALE, FAILED }
 
@@ -57,7 +60,7 @@ public class UnsentLog {
         if (context == null) throw new IllegalStateException();
         var local = context.openOrCreateDatabase("ie_unsent.db", Context.MODE_PRIVATE, null);
         try {
-            boolean upgrading = local.getVersion() == 0;
+            boolean upgrading = local.getVersion() < SCHEMA;
             local.beginTransaction();
             try {
                 if (local.getVersion() == 0) {
@@ -70,7 +73,13 @@ public class UnsentLog {
                     migrate(context, local);
                     local.setVersion(1);
                 }
-                if (local.getVersion() != 1) throw new IllegalStateException();
+                if (local.getVersion() == 1) {
+                    // v2: keep Instagram's own serialized message next to the description, so a
+                    // removed row can be rebuilt with Instagram's parser after a restart. Additive.
+                    local.execSQL("ALTER TABLE history ADD COLUMN json TEXT");
+                    local.setVersion(2);
+                }
+                if (local.getVersion() != SCHEMA) throw new IllegalStateException();
                 local.setTransactionSuccessful();
             } finally { local.endTransaction(); }
             if (upgrading) ModuleLog.line("(IE|UnsentLog) migration_committed");
@@ -190,12 +199,59 @@ public class UnsentLog {
         String body = HistoryBody.describe(m.itemType, m.text);
         if (body == null) return Outcome.unsupported_type;
         try {
-            boolean inserted = insert(database(), m.accountKey, m.threadKey, m.itemId, m.senderId, event,
+            var local = database();
+            boolean inserted = insert(local, m.accountKey, m.threadKey, m.itemId, m.senderId, event,
                     m.timestampMicros, m.itemType, body);
+            if (m.json != null && m.json.length() <= MAX_JSON_CHARS) {
+                // Also fills the payload of a row an earlier version stored without it.
+                local.execSQL("UPDATE history SET json=? WHERE account=? AND thread=? AND item=? AND sender=? AND json IS NULL",
+                        new Object[]{m.json, m.accountKey, m.threadKey, m.itemId, m.senderId});
+            }
             index.put(new Identity(m.accountKey, m.threadKey, m.itemId, m.senderId), true);
             if (inserted) changed();
             return inserted ? Outcome.inserted : Outcome.already_present;
         } catch (RuntimeException failure) { return Outcome.commit_failed; }
+    }
+
+    /**
+     * Records a verified removal whose content could not be serialized: the identity (account,
+     * conversation, item, sender) still comes from Instagram's own lookup, so the row keeps its
+     * tag and stays in the trash, described honestly as unavailable.
+     */
+    public static synchronized Outcome recordIdentity(String account, String thread, String item, String sender, long event) {
+        if (account == null || account.isEmpty() || thread == null || thread.isEmpty() || item == null || item.isEmpty()
+                || sender == null || sender.isEmpty() || account.equals(sender)) return Outcome.invalid_scope;
+        try {
+            boolean inserted = insert(database(), account, thread, item, sender, event, 0, HistoryBody.UNAVAILABLE,
+                    HistoryBody.describe(HistoryBody.UNAVAILABLE, null));
+            index.put(new Identity(account, thread, item, sender), true);
+            if (inserted) changed();
+            return inserted ? Outcome.inserted : Outcome.already_present;
+        } catch (RuntimeException failure) { return Outcome.commit_failed; }
+    }
+
+    /** A verified history row that may be rebuilt in the conversation. {@code json} may be null. */
+    public record Restorable(String item, String sender, String json) {}
+
+    /** Newest first; only verified rows of this exact account and conversation. Worker thread. */
+    public static synchronized List<Restorable> restorable(String account, String thread, int limit) {
+        List<Restorable> out = new ArrayList<>();
+        if (account == null || account.isEmpty() || thread == null || thread.isEmpty()) return out;
+        try (var c = database().rawQuery("SELECT item,sender,json FROM history WHERE account=? AND thread=?"
+                + " AND sender<>'' AND sender<>account AND item<>'' ORDER BY sent_us DESC, n DESC LIMIT "
+                + Math.max(1, Math.min(limit, 500)), new String[]{account, thread})) {
+            while (c.moveToNext()) out.add(new Restorable(c.getString(0), c.getString(1), c.isNull(2) ? null : c.getString(2)));
+        }
+        return out;
+    }
+
+    /** Stores a payload found later (e.g. in the module mirror) for a row saved without one. */
+    public static synchronized void attachJson(String account, String thread, String item, String sender, String json) {
+        if (json == null || json.length() > MAX_JSON_CHARS) return;
+        try {
+            database().execSQL("UPDATE history SET json=? WHERE account=? AND thread=? AND item=? AND sender=? AND json IS NULL",
+                    new Object[]{json, account, thread, item, sender});
+        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) attach_failed"); }
     }
 
     private static long scalar(String query, String... args) {

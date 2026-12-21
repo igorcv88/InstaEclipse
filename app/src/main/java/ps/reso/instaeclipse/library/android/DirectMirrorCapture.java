@@ -53,7 +53,7 @@ public final class DirectMirrorCapture {
         Serializer current = serializer;
         if (current == null) return null;
         try {
-            return ps.reso.instaeclipse.library.core.MirrorMessage.parse(account, thread, current.json(model));
+            return ps.reso.instaeclipse.library.core.MirrorMessage.parseVerifiedScope(account, thread, current.json(model));
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }

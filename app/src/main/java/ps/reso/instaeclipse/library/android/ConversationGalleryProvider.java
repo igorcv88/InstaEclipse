@@ -84,6 +84,7 @@ public final class ConversationGalleryProvider extends ContentProvider {
         if (MirrorContract.METHOD.equals(method)) return mirror(context, extras);
         if (MirrorContract.UNSENT_METHOD.equals(method)) return mirrorUnsent(context, extras);
         if (MirrorContract.PAGE_METHOD.equals(method)) return mirrorPage(context, extras);
+        if (MirrorContract.LATEST_METHOD.equals(method)) return mirrorLatest(context, extras);
         if ("mirror_open".equals(method)) return mirrorToken(context, caller, extras);
         boolean preview = INLINE_METHOD.equals(method);
         if ((!preview && !"gallery".equals(method)) || extras == null || !enabled(context)) return null;
@@ -186,6 +187,34 @@ public final class ConversationGalleryProvider extends ContentProvider {
                     + " items=" + items.size() + " more=" + (page.more || cut));
         } catch (IOException | RuntimeException failure) {
             DirectTrace.summary("mirror_page", "result=" + failure.getClass().getSimpleName());
+        }
+        return reply;
+    }
+
+    private static Bundle mirrorLatest(Context context, Bundle extras) {
+        Bundle reply = new Bundle();
+        if (extras == null || !MessageMirrorRuntime.enabled(context)) return reply;
+        String account = extras.getString(ACCOUNT), thread = extras.getString(THREAD);
+        java.util.ArrayList<String> items = extras.getStringArrayList(MirrorContract.ITEMS);
+        if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || items == null
+                || items.size() > MirrorContract.LATEST_MAX) return reply;
+        try {
+            ps.reso.instaeclipse.library.core.MessageMirror store = MessageMirrorRuntime.get(context);
+            java.util.ArrayList<String> out = new java.util.ArrayList<>(items.size());
+            int chars = 0;
+            for (String item : items) {
+                String json = "";
+                if (ImportRequest.validKey(item)) {
+                    java.util.List<String> revisions = store.revisions(account, thread, item);
+                    if (!revisions.isEmpty()) json = revisions.get(revisions.size() - 1);
+                }
+                if (json == null || chars + json.length() > PAGE_CHARS) json = "";
+                chars += json.length();
+                out.add(json);
+            }
+            reply.putStringArrayList(MirrorContract.ITEMS, out);
+        } catch (IOException | RuntimeException failure) {
+            DirectTrace.summary("mirror_latest", "result=" + failure.getClass().getSimpleName());
         }
         return reply;
     }

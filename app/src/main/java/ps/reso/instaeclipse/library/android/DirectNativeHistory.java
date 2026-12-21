@@ -214,6 +214,38 @@ public final class DirectNativeHistory {
         }
     }
 
+    /**
+     * Instagram's message model for a JSON its own serializer wrote, or null when the reader is
+     * unavailable or rejects it. Callers must still verify identity and sender on the result.
+     */
+    public static Object parseMessage(String json) {
+        if (json == null || json.isEmpty() || parse == null || makeParser == null) return null;
+        try {
+            return message(json);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError rejected) {
+            DirectTrace.summary("unsent_restore", "result=parse_" + rejected.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Newest mirror JSON per item (positional, "" when absent); null when the mirror cannot answer. Worker thread. */
+    public static List<String> latestJson(String account, String thread, List<String> items) {
+        Context app = context;
+        if (app == null || items == null || items.isEmpty() || items.size() > MirrorContract.LATEST_MAX) return null;
+        Bundle extras = new Bundle();
+        extras.putString(ConversationGalleryProvider.ACCOUNT, account);
+        extras.putString(ConversationGalleryProvider.THREAD, thread);
+        extras.putStringArrayList(MirrorContract.ITEMS, new ArrayList<>(items));
+        try {
+            Bundle reply = app.getContentResolver().call(ConversationGalleryProvider.URI,
+                    MirrorContract.LATEST_METHOD, null, extras);
+            ArrayList<String> out = reply == null ? null : reply.getStringArrayList(MirrorContract.ITEMS);
+            return out != null && out.size() == items.size() ? out : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
     /** The stored JSON back into Instagram's message model, with Instagram's own reader. */
     private static Object message(String json) throws ReflectiveOperationException {
         Object p = makeParser.invoke(null, json);

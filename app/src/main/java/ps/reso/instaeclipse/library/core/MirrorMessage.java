@@ -37,6 +37,19 @@ public final class MirrorMessage {
 
     /** Null when the JSON is not a message of this account's thread with a server id. */
     public static MirrorMessage parse(String accountKey, String threadKey, String json) {
+        return parse(accountKey, threadKey, json, true);
+    }
+
+    /**
+     * For Unsent history only: the caller already verified account, conversation, item and sender
+     * through Instagram's own thread entry, so a different thread-id spelling inside the JSON
+     * (thread_id vs. the v2 key) must not drop the record. Item and sender are still re-checked.
+     */
+    public static MirrorMessage parseVerifiedScope(String accountKey, String threadKey, String json) {
+        return parse(accountKey, threadKey, json, false);
+    }
+
+    private static MirrorMessage parse(String accountKey, String threadKey, String json, boolean checkThread) {
         if (!ImportRequest.validKey(accountKey) || !ImportRequest.validKey(threadKey)
                 || json == null || json.isEmpty() || json.length() > MAX_JSON_CHARS) return null;
         JSONObject message;
@@ -48,7 +61,7 @@ public final class MirrorMessage {
         String itemId = message.optString("item_id", null);
         if (!ImportRequest.validKey(itemId)) return null;
         String jsonThread = message.optString("thread_id", null);
-        if (jsonThread != null && !jsonThread.isEmpty() && !jsonThread.equals(threadKey)) return null;
+        if (checkThread && jsonThread != null && !jsonThread.isEmpty() && !jsonThread.equals(threadKey)) return null;
         String type = message.optString("item_type", "");
         if (type.isEmpty() || type.length() > 64) type = "unknown";
         String sender = message.optString("user_id", null);

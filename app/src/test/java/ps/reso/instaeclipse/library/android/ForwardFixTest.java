@@ -16,9 +16,9 @@ public class ForwardFixTest {
 
     @Test public void expiringRowsRespectOwnershipInBothRenderers() {
         assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, false, false));
-        assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true, false));
+        // Received view-once and view-twice copies render inline, the same as sent ones.
+        assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, true, false));
         assertEquals(PreviewRoute.COPY, PreviewRoute.choose(true, true, true, true));
-        assertEquals(PreviewRoute.NATIVE, PreviewRoute.choose(true, true, true, false));
         assertEquals(PreviewRoute.STALE, PreviewRoute.choose(false, true, true, true));
         assertEquals(PreviewRoute.ABSENT, PreviewRoute.choose(true, false, true, true));
         assertEquals("[Shared Reel]", HistoryBody.describe("xma_clips_share", null));
@@ -32,7 +32,14 @@ public class ForwardFixTest {
             assertNotNull(result);
             assertFalse(result.contains("opaque"));
         }
-        assertNull(HistoryBody.describe("unknown","opaque"));
+        // An unrecognized type still gets a row (and its tag), never the raw payload.
+        for (String type : new String[]{"unknown", "voice_media", "animated_media", "xma_story_share", "placeholder"}) {
+            String result = HistoryBody.describe(type, "opaque");
+            assertNotNull(type, result);
+            assertFalse(type, result.contains("opaque"));
+        }
+        assertEquals("[Message unavailable]", HistoryBody.describe(HistoryBody.UNAVAILABLE, null));
+        assertNull(HistoryBody.describe(null, "opaque"));
         assertNull(HistoryBody.describe("text",null));
     }
 }

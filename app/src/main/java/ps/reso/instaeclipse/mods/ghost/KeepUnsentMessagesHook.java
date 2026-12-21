@@ -674,6 +674,7 @@ public class KeepUnsentMessagesHook {
                             // X.01pO.A0D(entry, live, incoming, added, updated, removed): the third list is
                             // what Instagram hands the screen as new rows (X.07xo first list).
                             List<Object> announced = args[3] instanceof List && args[3] != live ? (List<Object>) args[3] : null;
+                            int announcedBefore = announced == null ? -1 : announced.size();
                             int restored = retained.reconcile(args[0], live, deltas, announced, new UnsentRetentionState.Validator() {
                                 public String identity(Object message) { return ownership.identityOf(message); }
                                 public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
@@ -688,6 +689,8 @@ public class KeepUnsentMessagesHook {
                                 UnsentRetentionState.Record first = before.get(0);
                                 DirectTrace.event(first.accountId, first.threadId, null, "unsent_reconcile",
                                         "protected=" + before.size() + " restored=" + restored
+                                                + " announced=" + (announced == null ? "none" : String.valueOf(announced.size() - announcedBefore))
+                                                + " live=" + live.size() + " incoming=" + (args[2] instanceof List<?> in ? in.size() : -1)
                                                 + " remaining=" + retained.snapshot(args[0]).size());
                             }
                         }

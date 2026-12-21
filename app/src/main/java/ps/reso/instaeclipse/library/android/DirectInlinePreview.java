@@ -997,8 +997,10 @@ final class DirectInlinePreview {
 
     private static void bindShare(View target, String chat, String key, String kind, int attempt) {
         Activity host = activity(target.getContext());
-        var scope = host == null ? null : CurrentConversation.resolve(host);
-        if (scope != null) DirectScreen.note(host, scope.accountId, scope.threadId);
+        // Share rows have no activity context: ask the Direct screen in front instead.
+        Activity front = host != null ? host : ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+        var scope = front == null ? null : CurrentConversation.resolve(front);
+        if (scope != null) DirectScreen.note(front, scope.accountId, scope.threadId);
         String account = scope != null && scope.threadId.equals(chat) ? scope.accountId : null;
         // The thread header is often not resolvable while share rows bind: other rows of this same
         // screen were bound from Instagram's own session (account) and row model (thread).

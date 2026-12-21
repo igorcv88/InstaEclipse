@@ -220,6 +220,7 @@ final class DirectInlinePreview {
                     Activity activity = activity(row.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, "inline_compose", "result=scope_unavailable");
@@ -660,6 +661,7 @@ final class DirectInlinePreview {
                         return;
                     }
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, stage, "result=scope_unavailable foreground="
@@ -760,6 +762,7 @@ final class DirectInlinePreview {
                     Activity activity = activity(container.getContext());
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
+                    if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
                     if (foreground == null || !foreground.accountId.equals(account)
                             || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, "inline_bind", "result=scope_unavailable");
@@ -975,9 +978,27 @@ final class DirectInlinePreview {
         DirectScreen.note(activity(row.getContext()), account, thread);
     }
 
+    /** Share rows that bound before this screen's account/thread was known. Main thread. */
+    private static final java.util.Map<View, String[]> PENDING_SHARES = new java.util.WeakHashMap<>();
+    /** Frames first, then a few spaced retries while Instagram finishes the first layout. */
+    private static final long[] SHARE_RETRY_MS = {0, 0, 0, 0, 120, 300, 700, 1500, 3000};
+
+    static {
+        DirectScreen.onChanged = () -> {
+            for (var waiting : new ArrayList<>(PENDING_SHARES.entrySet())) {
+                View row = waiting.getKey();
+                String[] share = waiting.getValue();
+                if (row == null || share == null || !share[0].equals(DirectScreen.thread())) continue;
+                PENDING_SHARES.remove(row);
+                bindShare(row, share[0], share[1], share[2], SHARE_RETRY_MS.length);
+            }
+        };
+    }
+
     private static void bindShare(View target, String chat, String key, String kind, int attempt) {
         Activity host = activity(target.getContext());
         var scope = host == null ? null : CurrentConversation.resolve(host);
+        if (scope != null) DirectScreen.note(host, scope.accountId, scope.threadId);
         String account = scope != null && scope.threadId.equals(chat) ? scope.accountId : null;
         // The thread header is often not resolvable while share rows bind: other rows of this same
         // screen were bound from Instagram's own session (account) and row model (thread).
@@ -991,18 +1012,27 @@ final class DirectInlinePreview {
             via = "rows";
         }
         if (account != null) {
+            PENDING_SHARES.remove(target);
             UnsentMarkerHook.bindDirect(target, account, chat, key, null);
-            DirectTrace.event(account, chat, key, "unsent_share", "result=bound via=" + via + " kind=" + kind);
-        } else if (scope == null && attempt < 4) {
-            target.postOnAnimation(() -> bindShare(target, chat, key, kind, attempt + 1));
-        } else {
-            String why = "result=" + (scope == null ? "no_scope" : "other_thread")
-                    + " host=" + (host == null ? "none" : host == bound ? "same" : bound == null ? "unbound" : "other")
-                    + " thread=" + (chat == null ? "none" : chat.equals(DirectScreen.thread()) ? "same" : DirectScreen.thread() == null ? "unbound" : "other");
-            if (ImportRequest.validKey(DirectScreen.account()) && ImportRequest.validKey(chat))
-                DirectTrace.event(DirectScreen.account(), chat, key, "unsent_share", why + " kind=" + kind);
-            else DirectTrace.summary("unsent_share", why);
+            DirectTrace.event(account, chat, key, "unsent_share", "result=bound via=" + via + " attempt=" + attempt + " kind=" + kind);
+            return;
         }
+        if (scope == null && chat != null) {
+            // Wait for the screen: retried when a header or another row names this conversation.
+            PENDING_SHARES.put(target, new String[]{chat, key, kind});
+            if (attempt < SHARE_RETRY_MS.length) {
+                Runnable again = () -> { if (PENDING_SHARES.containsKey(target)) bindShare(target, chat, key, kind, attempt + 1); };
+                if (SHARE_RETRY_MS[attempt] == 0) target.postOnAnimation(again);
+                else target.postDelayed(again, SHARE_RETRY_MS[attempt]);
+                return;
+            }
+        }
+        String why = "result=" + (scope == null ? "waiting" : "other_thread")
+                + " host=" + (host == null ? "none" : host == bound ? "same" : bound == null ? "unbound" : "other")
+                + " thread=" + (chat == null ? "none" : chat.equals(DirectScreen.thread()) ? "same" : DirectScreen.thread() == null ? "unbound" : "other");
+        if (ImportRequest.validKey(DirectScreen.account()) && ImportRequest.validKey(chat))
+            DirectTrace.event(DirectScreen.account(), chat, key, "unsent_share", why + " kind=" + kind);
+        else DirectTrace.summary("unsent_share", why);
     }
 
     private static boolean mainThread() {

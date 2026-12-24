@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">Dividi i media per tipo</string>
+    <string name="dl_split_type_sub">Post, Reels, storie, messaggi e Instants hanno ciascuno la propria cartella</string>
+    <string name="dl_post_date">Mantieni la data originale del post</string>
+    <string name="dl_post_date_sub">I file salvati prendono la data in cui il post è stato condiviso, così la galleria li ordina per quella data</string>
+    <string name="dl_quick_carousel">Download rapido del carosello</string>
+    <string name="dl_quick_carousel_sub">Salva subito l’elemento sullo schermo, senza chiedere attuale o tutti</string>
+    <string name="dl_data_saver">Risparmio dati su rete mobile</string>
+    <string name="dl_data_saver_sub">Su rete mobile e altre reti a consumo, i video vanno alla qualità più bassa. Con il Wi-Fi resta la tua scelta</string>
+    <string name="dl_hold_reels">Tieni premuto Reels per la qualità</string>
+    <string name="dl_hold_reels_sub">Tieni premuta la scheda Reels per scegliere la qualità video</string>
+    <string name="dl_hdr">Luminosità normale per HDR</string>
+    <string name="dl_hdr_sub">Mostra foto e video HDR con luminosità normale invece di far schiarire lo schermo</string>
+    <string name="dl_hold_reels_next">Vale per il prossimo video che parte</string>
+    <string name="dl_buttons">Pulsante di download nelle storie</string>
+    <string name="dl_buttons_sub">Un pulsante di download direttamente nelle storie, accanto al mi piace</string>
+    <string name="dl_select_posts">Seleziona post</string>
+    <string name="dl_select_count">%1$d selezionati</string>
+    <string name="dl_select_all">Seleziona tutto</string>
+    <string name="dl_select_max">Puoi scegliere fino a %1$d post</string>
+    <string name="dl_select_none">Tocca i post per selezionarli</string>
+    <string name="dl_profile_select">Seleziona post nei profili</string>
+    <string name="dl_profile_select_sub">Dal menu del profilo, scegli più post e scaricali insieme</string>
+    <string name="dl_button_posts">Pulsante di download nei post</string>
+    <string name="dl_button_posts_sub">Un pulsante di download nella barra di ogni post, a sinistra di Salva</string>
+    <string name="dl_button_reels">Pulsante di download nei Reel</string>
+    <string name="dl_button_reels_sub">Un pulsante di download sopra il mi piace di ogni Reel</string>
+    <string name="dl_collections">Raccolte</string>
+    <string name="dl_collections_sub">Salva in una raccolta dalla finestra di download: i file vanno in una cartella a parte e nella stessa raccolta del Media Center</string>
+    <string name="dl_coll_pick">Salva in una raccolta</string>
+    <string name="dl_coll_title">Scarica in %1$s</string>
+    <string name="dl_coll_new">Nuova raccolta</string>
+    <string name="dl_coll_name">Nome della raccolta</string>
+    <string name="dl_coll_bad_name">Scrivi un nome senza / o \\</string>
+    <string name="dl_button_view_once">Pulsante di download in Visualizza una volta</string>
+    <string name="dl_button_view_once_sub">Un pulsante di download in alto nel visualizzatore di foto e video «Visualizza una volta»</string>
+</resources>

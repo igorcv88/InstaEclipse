@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_font_browse">浏览免费字体</string>
+    <string name="ig_emoji_browse">浏览免费表情</string>
+    <string name="ig_font_browse_title">免费字体</string>
+    <string name="ig_emoji_browse_title">免费表情</string>
+    <string name="ig_font_browse_hint">点按一项即可下载，重启 Instagram 后生效。</string>
+    <string name="ig_font_browse_loading">正在加载…</string>
+    <string name="ig_font_browse_offline">无法加载列表。请检查网络连接后重试。</string>
+    <string name="ig_font_licences_row">许可和致谢</string>
+    <string name="ig_font_licences_hint">每套字体的作者和许可。点按查看完整许可。</string>
+    <string name="ig_font_source" formatted="true">来源：%1$s</string>
+    <string name="ig_font_licences_close">关闭</string>
+    <string name="ig_font_downloading" formatted="true">正在下载 %1$s</string>
+    <string name="ig_font_download_failed">下载失败，请重试。</string>
+    <string name="ig_font_download_bad">文件未通过校验，已删除。请重试。</string>
+    <string name="ig_font_large_download">下载较大</string>
+    <string name="ig_font_download_space">剩余空间不足，无法下载。</string>
+    <string name="ig_font_ready" formatted="true">已设置 %1$s。重启 Instagram 后生效。</string>
+    <string name="ig_emoji_needs_android10">需要 Android 10 或更高版本</string>
+    <string name="ig_font_style_clean">简洁</string>
+    <string name="ig_font_style_round">圆润</string>
+    <string name="ig_font_style_techy">科技</string>
+    <string name="ig_font_style_readable">易读</string>
+    <string name="ig_font_style_serif">衬线</string>
+    <string name="ig_font_style_mono">等宽</string>
+    <string name="ig_font_style_handwriting">手写</string>
+    <string name="ig_font_style_fun">趣味</string>
+    <string name="ig_font_style_arabic">阿拉伯文</string>
+    <string name="ig_font_pick_title">选择字体文件（.ttf 或 .otf）</string>
+    <string name="ig_emoji_pick_title">选择表情字体文件（.ttf）</string>
+</resources>

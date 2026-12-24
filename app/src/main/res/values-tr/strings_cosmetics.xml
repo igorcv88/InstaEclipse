@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Kozmetik</string>
+    <string name="cos_hint">Instagram\'ın görünüşü ve hareketi: karakterler, beğeniler, hikaye halkaları, yazı tipleri ve emoji.</string>
+    <string name="cos_characters">Karakterler</string>
+    <string name="cos_studio_hint">Bir yer, sonra bir kart seç. Hareket ettiğini görmek için bir karta basılı tut, Instagram\'daki gibi.</string>
+    <string name="cos_show_in">Göster</string>
+    <string name="cos_like_in_instagram">Instagram\'ın kendi beğeni animasyonları Instagram içindeki menüde, Kozmetik altında seçilir.</string>
+</resources>

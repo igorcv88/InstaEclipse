@@ -14,8 +14,8 @@ import android.view.WindowInsetsController;
 
 import java.lang.reflect.Field;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.mods.ui.UIHookManager;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -26,7 +26,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * Custom Theme: hooks the standard Android resource/color-resolution APIs (Resources.Theme,
  * Resources, Context, TypedArray) plus Activity/PhoneWindow lifecycle, so a custom palette is
  * substituted everywhere Instagram resolves a themed color. Deliberately limited to stable
- * Android SDK surfaces — Instagram's own Compose/React-Native rendering paths need separate,
+ * Android SDK surfaces - Instagram's own Compose/React-Native rendering paths need separate,
  * per-version reverse-engineered hooks and are not covered here.
  */
 public class IgThemeHook {
@@ -35,7 +35,33 @@ public class IgThemeHook {
     private static volatile Field typedArrayAttrsField;
     private static volatile Field typedArrayResourcesField;
 
+    /** True once the color hooks are in; they are only installed when the theme is on at startup. */
+    public static boolean isInstalled() {
+        return installed;
+    }
+
+    /**
+     * Installs the color hooks on demand, for a theme enabled after startup. Safe from the UI:
+     * {@link #install} no-ops when already installed, and every callback is gated on
+     * {@link IgThemeEngine#themeEnabled()} so an installed-but-off theme costs nothing.
+     */
+    public static void ensureInstalled() {
+        if (installed || (!FeatureFlags.customThemeEnabled && !FeatureFlags.themeAccentOnly)) return;
+        ClassLoader loader = ps.reso.instaeclipse.Xposed.Module.hostClassLoader;
+        if (loader == null) return;
+        synchronized (IgThemeHook.class) {
+            if (installed) return;
+            new IgThemeHook().install(loader);
+        }
+    }
+
     public void install(ClassLoader classLoader) {
+        synchronized (IgThemeHook.class) {
+            installLocked(classLoader);
+        }
+    }
+
+    private void installLocked(ClassLoader classLoader) {
         if (installed) return;
         // These hooks sit on very hot framework methods (getColor, resolveAttribute); on some
         // devices (Android 13 / SM-G780G) that makes ART's JIT crash IG, so they are only installed
@@ -53,10 +79,11 @@ public class IgThemeHook {
             hookActivityLifecycle();
             hookPhoneWindowColors(classLoader);
             installed = true;
+            NotesThemeGuard.hookIfReady();
             FeatureStatusTracker.setHooked("CustomTheme");
             ModuleLog.line("(InstaEclipse | Theme): hooks installed enabled=" + FeatureFlags.customThemeEnabled);
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | Theme): hook failed", t);
+            ModuleLog.error("(InstaEclipse | Theme): hook failed", t);
         }
     }
 
@@ -247,15 +274,19 @@ public class IgThemeHook {
         XC_MethodHook statusHook = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (IgThemeEngine.isActive() && !IgThemeEngine.isAccentOnlyMode())
-                    param.args[0] = IgThemeEngine.getActivePalette().statusBar;
+                if (IgThemeEngine.isActive() && !IgThemeEngine.isAccentOnlyMode()) {
+                    boolean transparent = ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.owns(param.thisObject)
+                            || ps.reso.instaeclipse.mods.ui.GlassChatHook.ownsWindow(param.thisObject);
+                    param.args[0] = transparent ? Color.TRANSPARENT : IgThemeEngine.getActivePalette().statusBar;
+                }
             }
         };
         XC_MethodHook navHook = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                 if (IgThemeEngine.isActive() && !IgThemeEngine.isAccentOnlyMode())
-                    param.args[0] = IgThemeEngine.getActivePalette().navigation;
+                    param.args[0] = ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.owns(param.thisObject)
+                            ? ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.navigationColor(param.thisObject) : IgThemeEngine.getActivePalette().navigation;
             }
         };
         if (!tryHookPhoneWindow(cl, statusHook, navHook)) tryHookPhoneWindow(null, statusHook, navHook);
@@ -272,19 +303,94 @@ public class IgThemeHook {
         }
     }
 
+    /** The theme settings Instagram's screens were built with; null until its first screen. */
+    private static volatile String appliedTheme;
+    /** A theme change waits for Instagram to come back to the front. */
+    private static volatile boolean restartPending;
+
+    private static String themeSettings() {
+        return FeatureFlags.customThemeEnabled + "|" + FeatureFlags.themePresetId + "|"
+                + FeatureFlags.themeLightPresetId + "|" + FeatureFlags.themePaletteJson + "|"
+                + FeatureFlags.themeDynamicAccent + "|" + FeatureFlags.themeOledSurfaces + "|"
+                + FeatureFlags.themeAccentOnly + "|" + FeatureFlags.themeAccentColor;
+    }
+
+    /** Theme settings whose restart prompt the user dismissed: not asked again for them. */
+    private static volatile String dismissedTheme;
+
+    /** Called on every resume of Instagram's main screen (UIHookManager). */
+    public static void onResume(Activity activity) {
+        if (appliedTheme == null) appliedTheme = themeSettings();
+        if (restartPending || !themeSettings().equals(appliedTheme)) {
+            restartPending = false;
+            // After the window is attached, or the card has no screen to sit on.
+            activity.getWindow().getDecorView().postDelayed(() -> restartFor(activity), 400);
+        }
+    }
+
     /**
-     * Called after a settings sync so a theme change is visible immediately, rather than
-     * waiting for the user to navigate away and back (which is the only other time the
-     * Activity onResume/onCreate hooks would naturally re-run).
+     * Called after a theme change (from the menu, or synced from the app) so it shows right away.
+     * Screens that are already built keep their colors, so Instagram has to build them again.
+     * Recreating the screen is not enough: Instagram 459 brings Home and Search back empty after
+     * an Activity.recreate(). So a card asks to restart it (see {@link #restartFor}), only when a theme
+     * setting really changed (every synced setting lands here). With the InstaEclipse menu open,
+     * that waits for the menu to close; with Instagram in the background, for it to come back.
      */
     public static void refreshCurrentActivity() {
+        String now = themeSettings();
+        if (appliedTheme == null) return;
         Activity activity = UIHookManager.getCurrentActivity();
+        if (now.equals(appliedTheme)) {
+            // Changed back to the theme on screen: no restart needed any more.
+            if (activity != null) ps.reso.instaeclipse.utils.toast.IeToast.hideAction(activity);
+            return;
+        }
+        // Without the hooks (theme was off at startup) the restart installs them.
+        if (activity == null || activity.isFinishing() || !inFront()) {
+            restartPending = true;
+            return;
+        }
+        if (ps.reso.instaeclipse.utils.dialog.DialogUtils.isMenuOpen()) {
+            ps.reso.instaeclipse.utils.dialog.DialogUtils.afterMenuClosed(() -> restartFor(activity));
+            return;
+        }
+        restartFor(activity);
+    }
+
+    /** Instagram is on screen (not paused behind the InstaEclipse app). */
+    private static boolean inFront() {
+        try {
+            android.app.ActivityManager.RunningAppProcessInfo info = new android.app.ActivityManager.RunningAppProcessInfo();
+            android.app.ActivityManager.getMyMemoryState(info);
+            return info.importance == android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /**
+     * Asks to restart Instagram with a card at the bottom of the screen (text + Restart button),
+     * rather than restarting on its own. Tapping the card dismisses it for this theme; changing the
+     * theme back to the one on screen removes it.
+     */
+    private static void restartFor(Activity activity) {
         if (activity == null || activity.isFinishing()) return;
-        IgThemeEngine.ensureInitialized(activity);
-        if (!FeatureFlags.customThemeEnabled && !FeatureFlags.themeAccentOnly) return;
-        IgColorRemapEngine.ensureBuilt(activity);
-        applyWindowColors(activity);
-        activity.getWindow().getDecorView().post(activity::recreate);
+        String now = themeSettings();
+        if (now.equals(appliedTheme)) {
+            ps.reso.instaeclipse.utils.toast.IeToast.hideAction(activity);
+            return;
+        }
+        if (now.equals(dismissedTheme)) return;
+        ModuleLog.line("(InstaEclipse | Theme): theme changed, asking to restart Instagram to apply it");
+        ps.reso.instaeclipse.utils.toast.IeToast.withAction(activity,
+                ps.reso.instaeclipse.utils.i18n.I18n.t(activity, ps.reso.instaeclipse.R.string.theme_restart_prompt),
+                ps.reso.instaeclipse.utils.i18n.I18n.t(activity, ps.reso.instaeclipse.R.string.theme_restart_button),
+                () -> {
+                    appliedTheme = themeSettings();
+                    ModuleLog.line("(InstaEclipse | Theme): restarting Instagram for the new theme");
+                    ps.reso.instaeclipse.utils.core.RestartActivity.restartHost(activity);
+                },
+                () -> dismissedTheme = now).show();
     }
 
     static void applyWindowColors(Activity activity) {

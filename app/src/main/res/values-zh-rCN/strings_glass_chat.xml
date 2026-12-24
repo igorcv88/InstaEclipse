@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">玻璃消息</string>
+    <string name="ig_glass_chat_bubbles_sub">气泡、回复和心情回应变为玻璃效果。同时开启玻璃聊天标题栏和消息栏。</string>
+    <string name="ig_glass_chat_look">玻璃消息外观</string>
+    <string name="ig_glass_chat_blur">模糊强度</string>
+    <string name="ig_glass_chat_tint">色调</string>
+    <string name="ig_glass_chat_tint_theme">跟随主题</string>
+    <string name="ig_glass_chat_tint_custom">自定义颜色</string>
+    <string name="ig_glass_chat_readable">文字在任何壁纸上都清晰可读（WCAG AA）。</string>
+    <string name="ig_glass_chat_preview_in">你今晚来吗？</string>
+    <string name="ig_glass_chat_preview_out">我在路上了！</string>
+    <string name="ig_glass_chat_preview_reply">回复了你</string>
+    <string name="ig_glass_chat_preview_title">预览</string>
+</resources>

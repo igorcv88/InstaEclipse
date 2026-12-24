@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Une sauvegarde ne contient aucun fichier. Choisis-les à nouveau : %1$s</string>
+    <string name="restore_repick_font">Police personnalisée</string>
+    <string name="restore_repick_emoji">Emoji personnalisés</string>
+    <string name="restore_repick_wallpaper">Fond de discussion perso</string>
+    <string name="restore_repick_picture">Ton image</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

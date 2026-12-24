@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Choisis une photo, un GIF ou une courte vidéo</string>
+    <string name="wp_picker_failed">Impossible d\'ouvrir la galerie</string>
+    <string name="wp_too_big_image">Cette image est trop lourde (plus de %1$d Mo)</string>
+    <string name="wp_too_big_gif">Ce GIF est trop lourd (plus de %1$d Mo)</string>
+    <string name="wp_too_big_video">Cette vidéo est trop lourde (plus de %1$d Mo)</string>
+    <string name="wp_too_long_video">Cette vidéo est trop longue (plus de %1$d secondes)</string>
+    <string name="wp_not_media">Ce fichier n\'est ni une photo, ni un GIF, ni une vidéo</string>
+    <string name="wp_import_failed">Impossible d\'ajouter ce fichier</string>
+</resources>

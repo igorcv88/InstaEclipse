@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Kur</string>
+    <string name="home_get_vector">Vector\'u indir</string>
+    <string name="home_not_set_up">Henüz kurulmadı</string>
+    <string name="home_not_set_up_sub">InstaEclipse henüz Instagram\'ınızda değil. Birkaç adım sürer.</string>
+    <string name="home_not_active">Henüz Instagram\'da etkin değil</string>
+    <string name="home_not_active_sub">Vector\'da InstaEclipse\'i açın, Instagram\'ı işaretleyin, sonra Instagram\'ı yeniden başlatın.</string>
+    <string name="home_paused">Çökmelerden sonra duraklatıldı</string>
+    <string name="home_paused_sub">Instagram açılabilsin diye çoğu özellik kapalı. Yeniden açmak için Instagram\'da Ara sekmesini basılı tutun, Sorunları gider\'i açın ve Sıfırla ve yeniden başlat\'a dokunun.</string>
+    <string name="home_repatch_body_shared">Bu sürümdeki her şeyi almak için yeniden yamalayın. Oturumunuz açık kalır. O zamana kadar herkesin kullanabildiği bir anahtarı var, bu yüzden bu uygulamadaki ayarlar ona ulaşmaz ve indirmeler duraklatılır.</string>
+    <string name="setup_root_steps">1. Vector 2.2 veya daha yenisini yükleyin.\n2. Vector\'da InstaEclipse\'i açın.\n3. Listesinde Instagram\'ı işaretleyin.\n4. Instagram\'ı yeniden başlatın.</string>
+    <string name="get_which_file">Hangi dosya seçilmeli</string>
+    <string name="get_which_file_sub">APKMirror\'da %1$s için olanı seçin, bu telefonun kullandığı tür budur. Çoğu telefon arm64-v8a ister.</string>
+    <string name="get_back_to_patcher">İndirdiğiniz dosyayı yamalayın</string>
+    <string name="get_back_to_patcher_sub">APKMirror\'dan indirin, sonra geri dönüp yamalayıcıda seçin. Burada yüklemeyin.</string>
+    <string name="get_back_to_patcher_button">Yamalayıcıya dön</string>
+    <string name="get_next_patch">Sonraki: Instagram\'ı yamala</string>
+    <string name="get_next_patch_sub">Root olmadan InstaEclipse ancak bu adımdan sonra çalışır.</string>
+    <string name="patch_done_menu">Sonra menüyü açın</string>
+    <string name="patch_done_menu_sub">Instagram\'da Ara sekmesine (büyüteç) dokunup basılı tutun.</string>
+    <string name="setup_framework_alt">Telefonum rootlu</string>
+</resources>

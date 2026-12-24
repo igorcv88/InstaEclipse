@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Mensajes de cristal</string>
+    <string name="ig_glass_chat_bubbles_sub">Las burbujas, respuestas y reacciones se vuelven de cristal. También activa la cabecera y la barra de mensajes de cristal.</string>
+    <string name="ig_glass_chat_look">Aspecto de los mensajes de cristal</string>
+    <string name="ig_glass_chat_blur">Intensidad del desenfoque</string>
+    <string name="ig_glass_chat_tint">Tono</string>
+    <string name="ig_glass_chat_tint_theme">Seguir el tema</string>
+    <string name="ig_glass_chat_tint_custom">Color propio</string>
+    <string name="ig_glass_chat_readable">El texto sigue legible (WCAG AA) sobre cualquier fondo.</string>
+    <string name="ig_glass_chat_preview_in">¿Vienes esta noche?</string>
+    <string name="ig_glass_chat_preview_out">¡Voy de camino!</string>
+    <string name="ig_glass_chat_preview_reply">Te respondió</string>
+    <string name="ig_glass_chat_preview_title">Vista previa</string>
+</resources>

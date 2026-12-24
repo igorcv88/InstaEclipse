@@ -28,8 +28,8 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.users.UserUtils;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 
 /**
  * Opt-in, metadata-only probe to determine whether the viewer adapter receives per-user
@@ -39,7 +39,7 @@ import ps.reso.instaeclipse.xposedcompat.XposedBridge;
  * story URLs, tokens or response bodies are written to logs.
  */
 public final class StoryViewerDiagnosticsHook {
-    private static final String TAG = "(IE|ViewerDiag) ";
+    private static final String TAG = "(InstaEclipse | ViewerDiag) ";
     private static final long MIN_INTERVAL_MS = 2500;
     private static final int MAX_ROWS = 150;
     private static final int MAX_DETAILS = 35;

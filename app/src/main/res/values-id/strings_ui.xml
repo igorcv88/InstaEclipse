@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Menyalakan alamatnya untukmu dengan satu ketukan</string>
+    <string name="links_shizuku_missing">Ini perlu Shizuku. Pasang Shizuku, jalankan, lalu kembali dan ketuk Aktifkan. Atau nyalakan sendiri alamatnya di pengaturan Android.</string>
+    <string name="setup_patch_sub">InstaEclipse tidak berjalan di framework Xposed di sini. InstaEclipse dibangun ke dalam Instagram dan kamu perlu masuk sekali lagi.</string>
+</resources>

@@ -8,9 +8,9 @@ import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.i18n.I18n;
@@ -20,7 +20,7 @@ public class GhostChannelMarkAsReadHook {
 
     private static final String CHANNEL_TAG = "ie_channel_seen";
 
-    // Cached once on first use — resource IDs are constant for a given app install.
+    // Cached once on first use - resource IDs are constant for a given app install.
     private static volatile int sCachedSeenStateId = 0;
     private static volatile int sCachedHeaderButtonsId = 0;
 
@@ -31,7 +31,7 @@ public class GhostChannelMarkAsReadHook {
             XposedHelpers.findAndHookMethod(View.class, "onAttachedToWindow", new XC_MethodHook() {
                 @Override
                 protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                    // Bail immediately if the feature is off — this hook fires for every
+                    // Bail immediately if the feature is off - this hook fires for every
                     // view attachment in the entire app, so the fast path must be trivial.
                     if (!FeatureFlags.isGhostSeen) return;
 
@@ -52,7 +52,7 @@ public class GhostChannelMarkAsReadHook {
                             for (int i = 0; i < viewGroup.getChildCount(); i++) {
                                 CharSequence description = viewGroup.getChildAt(i).getContentDescription();
                                 if (description != null) {
-                                    String descStr = description.toString().toLowerCase();
+                                    String descStr = description.toString().toLowerCase(java.util.Locale.ROOT);
                                     if (descStr.contains("audio call") ||
                                             descStr.contains("video call") ||
                                             descStr.contains("blend")) {
@@ -66,7 +66,7 @@ public class GhostChannelMarkAsReadHook {
                 }
             });
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse): Channel seen hook failed: " + t.getMessage());
+            ModuleLog.error("(InstaEclipse): Channel seen hook failed: " + t.getMessage());
         }
     }
 
@@ -75,18 +75,24 @@ public class GhostChannelMarkAsReadHook {
         if (textView.getTag() != null && textView.getTag().equals(CHANNEL_TAG)) return;
         textView.setTag(CHANNEL_TAG);
 
-        // Make it look interactive
-        textView.setTextColor(Color.CYAN); // Distinguish it as a "modded" element
+        Context ctx = textView.getContext();
+        boolean dark = (ctx.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(dark ? 0xFFFFB1C2 : 0xFF9A3D58);
+        textView.setTextColor(accent);
 
-        textView.setOnClickListener(v -> {
-            triggerChannelSeen(textView);
-        });
-
-        // ghost emoji to mark it as modded
-        String currentText = textView.getText().toString();
-        if (!currentText.contains("👻")) {
-            textView.setText(currentText + " 👻");
+        android.graphics.drawable.Drawable ghost = I18n.drawable(ctx, R.drawable.ic_ghost);
+        if (ghost != null) {
+            float d = ctx.getResources().getDisplayMetrics().density;
+            int sz = Math.round(14 * d);
+            ghost.setBounds(0, 0, sz, sz);
+            ghost.setTint(accent);
+            textView.setCompoundDrawablePadding(Math.round(4 * d));
+            textView.setCompoundDrawablesRelative(null, null, ghost, null);
         }
+
+        textView.setOnClickListener(v -> triggerChannelSeen(textView));
     }
 
     private void triggerChannelSeen(View view) {
@@ -105,17 +111,27 @@ public class GhostChannelMarkAsReadHook {
             if (messageList instanceof ViewGroup group) {
                 group.scrollBy(0, 100_000);
 
-                FeatureFlags.isGhostSeen = false;
-                group.scrollBy(0, -300);
+                // Let seen through for this scroll only; the user's setting is never written.
+                ps.reso.instaeclipse.utils.ghost.GhostSeenBypass.Window window =
+                        ps.reso.instaeclipse.utils.ghost.GhostSeenBypass.begin();
+                try {
+                    group.scrollBy(0, -300);
+                } catch (RuntimeException e) {
+                    window.close();
+                    throw e;
+                }
 
                 view.postDelayed(() -> {
-                    group.scrollBy(0, 300);
-                    FeatureFlags.isGhostSeen = true;
+                    try {
+                        group.scrollBy(0, 300);
+                    } finally {
+                        window.close();
+                    }
                     ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_toast_channel_seen_sent), Toast.LENGTH_SHORT).show();
                 }, 400);
             }
         } catch (Exception e) {
-            FeatureFlags.isGhostSeen = true;
+            ModuleLog.error("(InstaEclipse): mark as read failed: " + e);
         }
     }
 }

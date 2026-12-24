@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.ReadReceiptWhitelist;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 
 /**
  * Instagram process. Ghost view-once and "send Seen after keeping" at Instagram 454's visual seen

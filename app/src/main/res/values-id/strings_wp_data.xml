@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Pilih foto, GIF, atau video pendek</string>
+    <string name="wp_picker_failed">Tidak dapat membuka galeri</string>
+    <string name="wp_too_big_image">Gambar itu terlalu besar (lebih dari %1$d MB)</string>
+    <string name="wp_too_big_gif">GIF itu terlalu besar (lebih dari %1$d MB)</string>
+    <string name="wp_too_big_video">Video itu terlalu besar (lebih dari %1$d MB)</string>
+    <string name="wp_too_long_video">Video itu terlalu panjang (lebih dari %1$d detik)</string>
+    <string name="wp_not_media">File itu bukan foto, GIF, atau video</string>
+    <string name="wp_import_failed">Tidak dapat menambahkan file itu</string>
+</resources>

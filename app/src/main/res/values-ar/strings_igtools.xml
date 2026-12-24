@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">جارٍ إعادة تشغيل Instagram</string>
+    <string name="igtool_restart_opened">لم يستجب Instagram، فتم فتحه. إذا كان مفتوحًا من قبل، اسحبه بعيدًا من التطبيقات الأخيرة وافتحه من جديد.</string>
+    <string name="igtool_dexkit_sub">يبحث Instagram عن نقاط الربط من جديد عند التشغيل القادم (تشغيل أبطأ)</string>
+    <string name="igtool_dexkit_not_running">لم يستجب Instagram. افتح Instagram وحاول مجددًا: لا يمسح ذاكرته المؤقتة إلا Instagram وهو يعمل.</string>
+    <string name="igtool_crashes">حفظ تقارير التعطل المنتظرة</string>
+    <string name="igtool_crashes_sub">يحفظ التقارير التي لم يتمكن Instagram من تسليمها بعد</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="zero">تقارير تعطل محفوظة: %d</item>
+        <item quantity="one">تقارير تعطل محفوظة: %d</item>
+        <item quantity="two">تقارير تعطل محفوظة: %d</item>
+        <item quantity="few">تم حفظ %d تقارير تعطل</item>
+        <item quantity="many">تم حفظ %d تقريرًا عن التعطل</item>
+        <item quantity="other">تم حفظ %d تقرير تعطل</item>
+    </plurals>
+    <string name="igtool_crashes_none">لا توجد تقارير تعطل منتظرة</string>
+    <string name="igtool_crashes_not_running">لم يستجب Instagram. سيحفظ التقارير المنتظرة بنفسه عند تشغيله القادم.</string>
+    <string name="igtool_crashes_off">تقارير التعطل متوقفة (الميزات → التطبيق والحساب → تقارير التعطل)</string>
+    <string name="igtool_no_instagram">لا يوجد تطبيق Instagram مدعوم مثبّت</string>
+    <string name="links_android">إعدادات Android</string>
+    <string name="links_android_sub">بدون Shizuku، فعّل العناوين بنفسك من \"الفتح افتراضيًا\". قد يعيد Android نسخة Instagram المعدّلة إلى المتصفح لاحقًا.</string>
+</resources>

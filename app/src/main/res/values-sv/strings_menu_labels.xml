@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Osedda stories, inte i hemfältet</string>
+    <string name="menu_sub_free_app_icons">Långtryck på Instagram-logotypen</string>
+    <string name="menu_sub_photo_zoom">Långtryck på ett foto</string>
+    <string name="menu_sub_extreme_mode">Låser de här reglagen tills du installerar om Instagram</string>
+    <string name="menu_sub_saved_collections">Lägger till en låsknapp i varje samling</string>
+    <string name="menu_hdr_links">Länkar</string>
+    <string name="menu_hdr_meta">Meta AI och uppmaningar</string>
+    <string name="menu_hdr_uploads">Uppladdningar</string>
+</resources>

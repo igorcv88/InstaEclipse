@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Cam mesajlar</string>
+    <string name="ig_glass_chat_bubbles_sub">Baloncuklar, yanıtlar ve tepkiler cama dönüşür. Cam sohbet başlığını ve mesaj çubuğunu da açar.</string>
+    <string name="ig_glass_chat_look">Cam mesajların görünümü</string>
+    <string name="ig_glass_chat_blur">Bulanıklık gücü</string>
+    <string name="ig_glass_chat_tint">Renk tonu</string>
+    <string name="ig_glass_chat_tint_theme">Temaya uy</string>
+    <string name="ig_glass_chat_tint_custom">Özel renk</string>
+    <string name="ig_glass_chat_readable">Metin her duvar kâğıdında okunur kalır (WCAG AA).</string>
+    <string name="ig_glass_chat_preview_in">Bu akşam geliyor musun?</string>
+    <string name="ig_glass_chat_preview_out">Yoldayım!</string>
+    <string name="ig_glass_chat_preview_reply">Sana yanıt verdi</string>
+    <string name="ig_glass_chat_preview_title">Önizleme</string>
+</resources>

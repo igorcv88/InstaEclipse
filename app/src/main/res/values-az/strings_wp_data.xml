@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Foto, GIF və ya qısa video seçin</string>
+    <string name="wp_picker_failed">Qalereya açılmadı</string>
+    <string name="wp_too_big_image">Bu şəkil çox böyükdür (%1$d MB-dan çox)</string>
+    <string name="wp_too_big_gif">Bu GIF çox böyükdür (%1$d MB-dan çox)</string>
+    <string name="wp_too_big_video">Bu video çox böyükdür (%1$d MB-dan çox)</string>
+    <string name="wp_too_long_video">Bu video çox uzundur (%1$d saniyədən çox)</string>
+    <string name="wp_not_media">Bu fayl foto, GIF və ya video deyil</string>
+    <string name="wp_import_failed">Bu fayl əlavə olunmadı</string>
+</resources>

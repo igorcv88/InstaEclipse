@@ -1,0 +1,17 @@
+{
+  "id": "CharAurora",
+  "kind": "pack",
+  "title": "Aurora",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "sky"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

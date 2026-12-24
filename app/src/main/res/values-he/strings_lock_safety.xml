@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">לכבות את %1$s?</string>
+    <string name="lock_safety_ask_message">אפליקציית InstaEclipse ביקשה לכבות את הנעילה הזו. הזינו את הקוד כדי לאשר.</string>
+    <string name="lock_safety_turn_off">כיבוי</string>
+    <string name="lock_safety_turned_off">%1$s כבוי</string>
+    <string name="lock_safety_kept_on">%1$s נשאר פעיל</string>
+    <string name="lock_safety_set_first">קודם הגדירו קוד. הנעילה פועלת רק אחרי שהוגדר קוד.</string>
+    <string name="lock_safety_not_active">לא פעיל: קודם הגדירו קוד ב-Instagram</string>
+    <string name="lock_safety_confirm_in_ig">הזינו את הקוד ב-Instagram כדי לכבות</string>
+    <string name="lock_safety_open_ig">פתחו את Instagram כדי לכבות. הקוד יתבקש שם.</string>
+    <string name="lock_safety_restore_kept">נעילות פעילות נשארות פעילות. כדי לכבות אחת, השתמשו ב-Instagram, שמבקש את הקוד.</string>
+    <string name="lock_safety_restore_not_active">גיבוי אף פעם לא כולל את הקוד. נעילות משוחזרות פועלות רק אחרי שמגדירים קוד ב-Instagram.</string>
+</resources>

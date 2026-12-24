@@ -32,8 +32,8 @@ import ps.reso.instaeclipse.library.core.ImportRequest;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
 import ps.reso.instaeclipse.utils.i18n.I18n;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 
 /** Local preview on the 454 conventional media row, without replacing the native media view. */
 final class DirectInlinePreview {
@@ -66,7 +66,7 @@ final class DirectInlinePreview {
             preview.hookVisual(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("inline_visual_install", "result=" + mismatch.getClass().getSimpleName());
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(IE|MediaLibrary) visual inline unavailable: " + mismatch);
+            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) visual inline unavailable: " + mismatch);
         }
     }
 
@@ -86,13 +86,13 @@ final class DirectInlinePreview {
     private void hookVisual(ClassLoader loader) throws ReflectiveOperationException {
         hookEphemeralRow(loader, "X.02vL", "X.0AHX", "A04", new String[] {"A05", "A06", "A08"}, true);
         hookEphemeralRow(loader, "X.0ThE", "X.0Ths", "A01", new String[] {"A00", "A02", "A03", "A04"}, false);
-        ps.reso.instaeclipse.utils.log.ModuleLog.line("(IE|MediaLibrary) 454 visual inline installed");
+        ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) 454 visual inline installed");
         try {
             hookCompose(loader);
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(IE|MediaLibrary) 454 compose inline installed");
+            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) 454 compose inline installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("inline_compose_install", "result=" + mismatch.getClass().getSimpleName());
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(IE|MediaLibrary) compose inline unavailable: " + mismatch);
+            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) compose inline unavailable: " + mismatch);
         }
         try {
             traceBinders(loader, "X.0BID", "X.0Yza", "BrX");

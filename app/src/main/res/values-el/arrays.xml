@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Μεσονύχτια Έκλειψη</item>
+        <item>Καθαρό OLED</item>
+        <item>Αρκτικός Πάγος</item>
+        <item>Ροζ Χρυσό</item>
+        <item>Βαθύς Ωκεανός</item>
+        <item>Φυλλωσιά Δάσους</item>
+        <item>Κεχριμπαρένιο Ηλιοβασίλεμα</item>
+        <item>Όνειρο Λεβάντας</item>
+        <item>Άνθη Κερασιάς</item>
+        <item>Κυβερνο-Νέον</item>
+        <item>Καφές Μόκα</item>
+        <item>Βασιλικό Μωβ</item>
+        <item>Φρέσκια Μέντα</item>
+        <item>Slate Pro</item>
+        <item>Κοραλλιογενής Ύφαλος</item>
+        <item>Σκανδιναβικός Πάγος</item>
+        <item>Χρυσή Ώρα</item>
+        <item>Πράσινο Matrix</item>
+        <item>Νύχτα Αμέθυστου</item>
+        <item>Απαλό Ροδάκινο</item>
+        <item>Γκρι Ατσάλι</item>
+        <item>Τροπικό Πετρόλ</item>
+        <item>Μπορντό Κρασί</item>
+        <item>Γαλάζιος Ουρανός</item>
+        <item>Αμμόλοφος</item>
+        <item>Βιολετί Καταιγίδα</item>
+        <item>Σμαραγδένια Πόλη</item>
+        <item>Ροζ Ρουζ</item>
+        <item>Ανθρακονήματα</item>
+        <item>Βόρειο Σέλας</item>
+    </string-array>
+</resources>

@@ -1,0 +1,38 @@
+// Embers by Eclipse Mods (Eclipse Mods original)
+uniform float2 iResolution;
+uniform float iTime;
+uniform float iDark;
+float h21(float2 p) { float3 q = fract(float3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float2 h22(float2 p) { float3 q = fract(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
+float vn(float2 p) {
+    float2 i = floor(p); float2 f = fract(p); float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(h21(i), h21(i + float2(1.0, 0.0)), u.x), mix(h21(i + float2(0.0, 1.0)), h21(i + float2(1.0, 1.0)), u.x), u.y);
+}
+float fbm(float2 p) {
+    float s = 0.0; float a = 0.5;
+    for (float i = 0.0; i < 4.0; i += 1.0) { s += a * vn(p); p = float2(1.6 * p.x - 1.2 * p.y, 1.2 * p.x + 1.6 * p.y) + 7.3; a *= 0.5; }
+    return s / 0.9375;
+}
+float3 LD(float3 l, float3 d) { return mix(l, d, iDark); }
+// Up is +y, the centre is 0, the height runs -0.5..0.5.
+float2 uvOf(float2 p) { return float2(p.x - 0.5 * iResolution.x, 0.5 * iResolution.y - p.y) / iResolution.y; }
+half4 outc(float3 c, float2 p) { c += (h21(p) - 0.5) / 255.0; return half4(half3(clamp(c, 0.0, 1.0)), 1.0); }
+half4 main(float2 p) {
+    float2 uv = uvOf(p); float t = iTime;
+    float3 col = mix(LD(float3(0.98, 0.88, 0.80), float3(0.15, 0.055, 0.03)), LD(float3(0.98, 0.96, 0.93), float3(0.025, 0.022, 0.025)), smoothstep(-0.5, 0.3, uv.y));
+    float heat = fbm(float2(uv.x * 3.0, uv.y * 2.0 - t * 0.05));
+    col = mix(col, LD(float3(0.99, 0.84, 0.72), float3(0.22, 0.08, 0.035)), heat * smoothstep(0.0, -0.5, uv.y) * 0.5);
+    for (float k = 0.0; k < 3.0; k += 1.0) {
+        float s = 14.0 - 3.0 * k;
+        float2 q = uv * s + float2(0.0) * (0.012 * (k + 1.0)) * s + k * 11.0;
+        q.y -= t * (0.05 + 0.03 * k) * s;
+        q.x += sin(q.y * 0.9 + t * 0.7 + k * 2.0) * 0.3;
+        float2 id = floor(q); float2 h = h22(id + k * 7.0);
+        float2 f = fract(q) - 0.5 - (h - 0.5) * 0.6;
+        float fl = 0.6 + 0.4 * sin(t * (2.0 + 3.0 * h.x) + h.y * 30.0);
+        float life = smoothstep(0.5, -0.4, uv.y + h.x * 0.3);
+        float e = exp(-dot(f, f) * (900.0 - 250.0 * k)) * step(0.55, h.y) * fl * life;
+        col = mix(col, LD(float3(0.90, 0.62, 0.42), float3(0.95, 0.50, 0.18)), clamp(e, 0.0, 1.0) * 0.8);
+    }
+    return outc(col, p);
+}

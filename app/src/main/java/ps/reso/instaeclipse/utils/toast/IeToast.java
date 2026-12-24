@@ -42,6 +42,42 @@ public final class IeToast {
         return new IeToast(ctx, text, duration);
     }
 
+    private CharSequence actionText;
+    private Runnable action;
+    private Runnable onDismiss;
+    private long actionTimeoutMs;
+
+    /**
+     * A card with a button (e.g. "Restart") that stays on the current screen until the button or
+     * the card is tapped. Needs a screen of this process; without one nothing is shown.
+     */
+    public static IeToast withAction(Context ctx, CharSequence text, CharSequence actionText,
+                                     Runnable action, Runnable onDismiss) {
+        return withAction(ctx, text, actionText, action, onDismiss, 0);
+    }
+
+    /** Same as {@link #withAction}, auto-dismissing after {@code timeoutMs} when positive. */
+    public static IeToast withAction(Context ctx, CharSequence text, CharSequence actionText,
+                                     Runnable action, Runnable onDismiss, long timeoutMs) {
+        IeToast t = new IeToast(ctx, text, Toast.LENGTH_LONG);
+        t.actionText = actionText;
+        t.action = action;
+        t.onDismiss = onDismiss;
+        t.actionTimeoutMs = timeoutMs;
+        return t;
+    }
+
+    /** Removes a card with a button shown by {@link #withAction} from the screen, if it is there. */
+    public static void hideAction(android.app.Activity screen) {
+        try {
+            for (android.view.ViewGroup decor : new android.view.ViewGroup[]{
+                    (android.view.ViewGroup) screen.getWindow().getDecorView(), topDecor(screen)}) {
+                android.view.View old = decor.findViewWithTag(ACTION_TAG);
+                if (old != null) decor.removeView(old);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static IeToast makeText(Context ctx, int resId, int duration) {
         CharSequence t;
         try { t = ctx.getText(resId); } catch (Throwable e) { t = ""; }
@@ -55,39 +91,47 @@ public final class IeToast {
 
     /**
      * Companion side: a toast from the companion's background service can only be a plain grey
-     * one on Android 11+. Instagram is usually what is on screen, so it is asked to show the
-     * InstaEclipse toast instead; if it doesn't answer (closed, older build) the companion shows
-     * its own as before.
+     * one on Android 11+. Instagram is usually what is on screen, so each trusted Instagram (the
+     * official app or an approved clone) is asked to show the InstaEclipse toast instead; if none
+     * answers (closed, in the background, older build) the companion shows its own as before.
      */
     public static void relayFromCompanion(Context ctx, CharSequence text, int duration) {
         if (ctx == null || text == null || text.length() == 0) return;
         Context app = ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx;
-        String host = ps.reso.instaeclipse.utils.ipc.BrokerPayload.HOST;
-        Runnable local = () -> makeText(app, text, duration).show();
-        try {
-            if (!ps.reso.instaeclipse.utils.ipc.CompanionBridge.isTrustedHost(app, host)) { local.run(); return; }
-            android.content.Intent relay = new android.content.Intent(ACTION_RELAY).setPackage(host)
-                    .putExtra(EXTRA_TEXT, text.toString())
-                    .putExtra(EXTRA_LONG, duration == Toast.LENGTH_LONG);
-            app.sendOrderedBroadcast(relay, null, new android.content.BroadcastReceiver() {
-                @Override public void onReceive(Context c, android.content.Intent i) {
-                    if (getResultCode() != 1) local.run();
-                }
-            }, new Handler(Looper.getMainLooper()), 0, null, null);
-        } catch (Throwable t) {
-            local.run();
+        relay(app, text, duration, ps.reso.instaeclipse.utils.core.KnownInstagrams.all(app).iterator());
+    }
+
+    private static void relay(Context app, CharSequence text, int duration, java.util.Iterator<String> hosts) {
+        while (hosts.hasNext()) {
+            String host = hosts.next();
+            try {
+                if (!ps.reso.instaeclipse.utils.ipc.CompanionBridge.isTrustedHost(app, host)) continue;
+                android.content.Intent relay = new android.content.Intent(ACTION_RELAY).setPackage(host)
+                        .putExtra(EXTRA_TEXT, text.toString())
+                        .putExtra(EXTRA_LONG, duration == Toast.LENGTH_LONG);
+                app.sendOrderedBroadcast(relay, null, new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(Context c, android.content.Intent i) {
+                        if (getResultCode() != 1) relay(app, text, duration, hosts);
+                    }
+                }, new Handler(Looper.getMainLooper()), 0, null, null);
+                return;
+            } catch (Throwable ignored) {}
         }
+        makeText(app, text, duration).show();
     }
 
     public void show() {
         if (ctx == null || text == null || text.length() == 0) return;
         Runnable r = () -> {
             try {
-                if (inForeground(ctx)) showNow();
+                android.app.Activity screen = screen(ctx);
+                if (action != null) { if (screen != null) showOn(screen); return; }
+                if (screen != null) showOn(screen);
+                else if (inForeground()) showNow();
                 else Toast.makeText(ctx.getApplicationContext() != null ? ctx.getApplicationContext() : ctx,
                         text, duration).show();
             } catch (Throwable t) {
-                ModuleLog.line("(IE|Toast) fallback: " + t);
+                ModuleLog.error("(InstaEclipse | Toast) fallback: " + t);
                 try { Toast.makeText(ctx, text, duration).show(); } catch (Throwable ignored) {}
             }
         };
@@ -100,15 +144,81 @@ public final class IeToast {
         float d = app.getResources().getDisplayMetrics().density;
         boolean dark = (app.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        int bg = dark ? 0xF21C1C1E : 0xF7FFFFFF;
+        if ("ps.reso.instaeclipse".equals(app.getPackageName())) {
+            // The companion lets the user override System/Light/Dark; follow that theme.
+            dark = ps.reso.instaeclipse.ui.glass.Appearance.isNight(app);
+        }
+        int bg = dark ? 0xF21C2126 : 0xF7FFF8F8;
         int fg = dark ? 0xFFF5F5F5 : 0xFF111111;
-        int stroke = dark ? 0x1FFFFFFF : 0x1A000000;
-        int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(0xFF0095F6);
+        int stroke = dark ? 0x26FFFFFF : 0x1A000000;
+        int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(dark ? 0xFFB72A55 : 0xFF9A3D58);
+        if (!"ps.reso.instaeclipse".equals(app.getPackageName())
+                && ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.fullPalette() != null) {
+            // Inside Instagram with a custom theme on: the theme's colours (ModuleUiColors).
+            ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
+                    ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(dark);
+            bg = (0xF2000000 | (ui.bg & 0x00FFFFFF));
+            fg = ui.text;
+            stroke = ui.line;
+            accent = ui.accent;
+        }
 
+        LinearLayout card = card(app, d, bg, fg, stroke, accent);
+
+        // A little room so the elevation shadow isn't clipped by the toast window.
+        LinearLayout root = new LinearLayout(app);
+        int m = (int) (8 * d);
+        root.setPadding(m, m, m, m);
+        root.addView(card);
+
+        Toast toast = new Toast(app);
+        toast.setView(root);
+        toast.setDuration(duration == Toast.LENGTH_LONG ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
+        toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, (int) (96 * d));
+        card.setAlpha(0f);
+        card.setTranslationY(14 * d);
+        toast.show();
+        // Animate only once the toast window is attached, otherwise the
+        // animation runs on a detached view and the card can stick at alpha 0.
+        card.animate().alpha(1f).translationY(0f).setDuration(220).start();
+    }
+
+    /**
+     * Android 11+ silently drops custom-view toasts from a process that isn't in the foreground
+     * (e.g. the companion app's DownloadSaveService while Instagram is on screen), so those get a
+     * plain text toast instead.
+     */
+    public static boolean inForeground() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
+        try {
+            ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
+            ActivityManager.getMyMemoryState(info);
+            return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    /** Module drawable: from our own APK inside Instagram, from resources in the companion app. */
+    private static Drawable moduleDrawable(Context c, int res) {
+        try {
+            if ("ps.reso.instaeclipse".equals(c.getPackageName())) return c.getDrawable(res);
+            if (Module.moduleSourceDir == null) return null;
+            return ps.reso.instaeclipse.compat.XModuleResources.createInstance(Module.moduleSourceDir, null)
+                    .getDrawable(res, null);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** The rounded card with the InstaEclipse mark, in the given colours. */
+    private LinearLayout card(Context app, float d, int bg, int fg, int stroke, int accent) {
+        return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
         LinearLayout card = new LinearLayout(app);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(card);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding((int) (12 * d), (int) (10 * d), (int) (18 * d), (int) (10 * d));
+        card.setPaddingRelative((int) (12 * d), (int) (10 * d), (int) (18 * d), (int) (10 * d));
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(bg);
         shape.setCornerRadius(22 * d);
@@ -117,13 +227,18 @@ public final class IeToast {
         card.setElevation(6 * d);
 
         // Accent badge with the InstaEclipse mark.
+        int onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(accent);
         ImageView mark = new ImageView(app);
         GradientDrawable badge = new GradientDrawable();
         badge.setShape(GradientDrawable.OVAL);
         badge.setColor(accent);
         mark.setBackground(badge);
         Drawable logo = moduleDrawable(app, R.drawable.ic_logo);
-        if (logo != null) mark.setImageDrawable(logo);
+        if (logo != null) {
+            logo = logo.mutate();
+            logo.setTint(onAccent);
+            mark.setImageDrawable(logo);
+        }
         int pad = (int) (5 * d);
         mark.setPadding(pad, pad, pad, pad);
         int size = (int) (28 * d);
@@ -140,48 +255,210 @@ public final class IeToast {
         tv.setEllipsize(TextUtils.TruncateAt.END);
         tv.setMaxWidth((int) (app.getResources().getDisplayMetrics().widthPixels * 0.78f));
         card.addView(tv);
+        if (action != null) {
+            tv.setMaxLines(3);
+            tv.setMaxWidth((int) (app.getResources().getDisplayMetrics().widthPixels * 0.55f));
+            TextView button = new TextView(app);
+            button.setText(actionText);
+            button.setTextColor(onAccent);
+            button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            button.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            button.setSingleLine(true);
+            button.setGravity(Gravity.CENTER);
+            button.setMinHeight((int) (40 * d));
+            int bh = (int) (14 * d), bv = (int) (8 * d);
+            button.setPadding(bh, bv, bh, bv);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(accent);
+            pill.setCornerRadius(20 * d);
+            button.setBackground(pill);
+            button.setContentDescription(actionText);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.setMarginStart((int) (12 * d));
+            card.addView(button, blp);
+            card.setPaddingRelative((int) (12 * d), (int) (8 * d), (int) (8 * d), (int) (8 * d));
+        }
+        return card;
+        });
+    }
 
-        // A little room so the elevation shadow isn't clipped by the toast window.
-        LinearLayout root = new LinearLayout(app);
-        int m = (int) (8 * d);
-        root.setPadding(m, m, m, m);
-        root.addView(card);
+    private static final String TAG = "ps.reso.instaeclipse.toast";
+    private static final String ACTION_TAG = "ps.reso.instaeclipse.toast.action";
 
-        Toast toast = new Toast(app);
-        toast.setView(root);
-        toast.setDuration(duration == Toast.LENGTH_LONG ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT);
-        toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, (int) (96 * d));
-        card.setAlpha(0f);
-        card.setTranslationY(14 * d);
-        card.animate().alpha(1f).translationY(0f).setDuration(220).start();
-        toast.show();
+    /**
+     * Shows the card inside the current screen's window: no toast window, so Android never drops
+     * or greys it, and it sits above the navigation bar and keyboard. Tap to dismiss; it reads out
+     * with TalkBack, and only fades when animations are on.
+     */
+    private void showOn(android.app.Activity screen) {
+        Context app = screen;
+        float d = app.getResources().getDisplayMetrics().density;
+        boolean dark = (app.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        if ("ps.reso.instaeclipse".equals(app.getPackageName())) {
+            // The companion lets the user override System/Light/Dark; follow that theme.
+            dark = ps.reso.instaeclipse.ui.glass.Appearance.isNight(app);
+        }
+        int bg = dark ? 0xF21C2126 : 0xF7FFF8F8;
+        int fg = dark ? 0xFFF5F5F5 : 0xFF111111;
+        int stroke = dark ? 0x26FFFFFF : 0x1A000000;
+        int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(dark ? 0xFFB72A55 : 0xFF9A3D58);
+        if (!"ps.reso.instaeclipse".equals(app.getPackageName())
+                && ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.fullPalette() != null) {
+            // Inside Instagram with a custom theme on: the theme's colours (ModuleUiColors).
+            ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
+                    ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(dark);
+            bg = (0xF2000000 | (ui.bg & 0x00FFFFFF));
+            fg = ui.text;
+            stroke = ui.line;
+            accent = ui.accent;
+        }
+
+        // Over the InstaEclipse menu, or a store/sheet opened from it, when one is open on this
+        // screen, so it doesn't hide the message. Our own app keeps the screen's window.
+        android.view.ViewGroup decor = "ps.reso.instaeclipse".equals(app.getPackageName())
+                ? (android.view.ViewGroup) screen.getWindow().getDecorView() : topDecor(screen);
+        String tag = action != null ? ACTION_TAG : TAG;
+        android.view.View old = decor.findViewWithTag(tag);
+        if (old != null) decor.removeView(old);
+        LinearLayout card = card(app, d, bg, fg, stroke, accent);
+        card.setTag(tag);
+        card.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        String otherTag = action != null ? TAG : ACTION_TAG;
+        android.view.View other = decor.findViewWithTag(otherTag);
+        int stackOffset = (other != null && other.getParent() != null)
+                ? Math.max((int) (68 * d), other.getHeight() + (int) (10 * d)) : 0;
+        lp.bottomMargin = bottomInset(decor) + (int) (88 * d) + stackOffset;
+        lp.leftMargin = lp.rightMargin = (int) (16 * d);
+        decor.addView(card, lp);
+        boolean motion = android.animation.ValueAnimator.areAnimatorsEnabled();
+        if (motion) {
+            card.setAlpha(0f);
+            card.setTranslationY(14 * d);
+            card.animate().alpha(1f).translationY(0f).setDuration(220).start();
+        }
+        card.announceForAccessibility(text);
+        Runnable gone = () -> {
+            if (card.getParent() == null) return;
+            if (motion) card.animate().alpha(0f).translationY(14 * d).setDuration(180)
+                    .withEndAction(() -> decor.removeView(card)).start();
+            else decor.removeView(card);
+        };
+        if (action != null) {
+            // Stays until the user answers (or optional timeout expires): the button runs the
+            // action, a tap on the card dismisses.
+            android.view.View button = card.getChildAt(card.getChildCount() - 1);
+            Runnable act = action, dismissed = onDismiss;
+            boolean[] finished = {false};
+            Runnable finishDismiss = () -> {
+                if (finished[0]) return;
+                finished[0] = true;
+                gone.run();
+                if (dismissed != null) dismissed.run();
+            };
+            button.setOnClickListener(v -> {
+                if (finished[0]) return;
+                finished[0] = true;
+                card.removeCallbacks(finishDismiss);
+                decor.removeView(card);
+                act.run();
+            });
+            card.setOnClickListener(v -> {
+                card.removeCallbacks(finishDismiss);
+                finishDismiss.run();
+            });
+            if (actionTimeoutMs > 0) card.postDelayed(finishDismiss, actionTimeoutMs);
+            return;
+        }
+        card.setOnClickListener(v -> gone.run());
+        card.postDelayed(gone, duration == Toast.LENGTH_LONG ? 4000 : 2500);
     }
 
     /**
-     * Android 11+ silently drops custom-view toasts from a process that isn't in the foreground
-     * (e.g. the companion app's DownloadSaveService while Instagram is on screen), so those get a
-     * plain text toast instead.
+     * The window on top of {@code screen}: a dialog of it (the InstaEclipse menu in Instagram, a
+     * sheet) when one is open, else the screen itself. A toast on the screen's own window was hidden
+     * under the menu, so its messages (a refused download, a saved font) were never seen.
      */
-    public static boolean inForeground(Context c) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return true;
+    @SuppressWarnings("unchecked")
+    private static android.view.ViewGroup topDecor(android.app.Activity screen) {
+        android.view.ViewGroup own = (android.view.ViewGroup) screen.getWindow().getDecorView();
         try {
-            ActivityManager.RunningAppProcessInfo info = new ActivityManager.RunningAppProcessInfo();
-            ActivityManager.getMyMemoryState(info);
-            return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND;
+            Class<?> wmg = Class.forName("android.view.WindowManagerGlobal");
+            Object inst = wmg.getMethod("getInstance").invoke(null);
+            java.lang.reflect.Field f = wmg.getDeclaredField("mViews");
+            f.setAccessible(true);
+            java.util.List<android.view.View> roots;
+            synchronized (inst) {
+                roots = new java.util.ArrayList<>((java.util.List<android.view.View>) f.get(inst));
+            }
+            for (int i = roots.size() - 1; i >= 0; i--) {
+                android.view.View r = roots.get(i);
+                if (r == own) break;
+                if (!(r instanceof android.widget.FrameLayout g) || !r.isShown() || r.getWindowToken() == null
+                        || !r.getClass().getName().endsWith("DecorView") || r.getHeight() < 200 * r.getResources().getDisplayMetrics().density) continue;
+                Context c = r.getContext();
+                while (c instanceof android.content.ContextWrapper && !(c instanceof android.app.Activity))
+                    c = ((android.content.ContextWrapper) c).getBaseContext();
+                if (c == screen) return g;
+            }
+        } catch (Throwable ignored) {
+        }
+        return own;
+    }
+
+    /** Navigation bar or keyboard, whichever is taller. */
+    private static int bottomInset(android.view.View decor) {
+        try {
+            android.view.WindowInsets insets = decor.getRootWindowInsets();
+            if (insets == null) return 0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                return insets.getInsets(android.view.WindowInsets.Type.systemBars()
+                        | android.view.WindowInsets.Type.ime()).bottom;
+            }
+            return insets.getSystemWindowInsetBottom();
         } catch (Throwable t) {
-            return true;
+            return 0;
         }
     }
 
-    /** Module drawable: from our own APK inside Instagram, from resources in the companion app. */
-    private static Drawable moduleDrawable(Context c, int res) {
-        try {
-            if ("ps.reso.instaeclipse".equals(c.getPackageName())) return c.getDrawable(res);
-            if (Module.moduleSourceDir == null) return null;
-            return ps.reso.instaeclipse.xposedcompat.ModuleResources.get()
-                    .getDrawable(res, null);
-        } catch (Throwable t) {
-            return null;
+    /** The screen to draw on: the given activity, else the resumed one of this process. */
+    private static android.app.Activity screen(Context ctx) {
+        Context c = ctx;
+        while (c instanceof android.content.ContextWrapper) {
+            if (c instanceof android.app.Activity) {
+                android.app.Activity a = (android.app.Activity) c;
+                if (usable(a)) return a;
+                break;
+            }
+            c = ((android.content.ContextWrapper) c).getBaseContext();
         }
+        try {
+            Class<?> thread = Class.forName("android.app.ActivityThread");
+            Object current = thread.getMethod("currentActivityThread").invoke(null);
+            java.lang.reflect.Field field = thread.getDeclaredField("mActivities");
+            field.setAccessible(true);
+            Object map = field.get(current);
+            if (!(map instanceof java.util.Map)) return null;
+            for (Object record : ((java.util.Map<?, ?>) map).values()) {
+                java.lang.reflect.Field paused = record.getClass().getDeclaredField("paused");
+                paused.setAccessible(true);
+                if (paused.getBoolean(record)) continue;
+                java.lang.reflect.Field field2 = record.getClass().getDeclaredField("activity");
+                field2.setAccessible(true);
+                android.app.Activity a = (android.app.Activity) field2.get(record);
+                if (a != null && usable(a)) return a;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static boolean usable(android.app.Activity a) {
+        return !a.isFinishing() && !a.isDestroyed() && a.getWindow() != null
+                && a.getWindow().getDecorView().getWindowToken() != null;
     }
 }

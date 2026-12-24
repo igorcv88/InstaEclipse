@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Unseen stories, not the home tray</string>
+    <string name="menu_sub_free_app_icons">Long-press the Instagram logo</string>
+    <string name="menu_sub_photo_zoom">Long-press a photo</string>
+    <string name="menu_sub_extreme_mode">Locks these switches until you reinstall Instagram</string>
+    <string name="menu_sub_saved_collections">Adds a lock button to each collection</string>
+    <string name="menu_hdr_links">Links</string>
+    <string name="menu_hdr_meta">Meta AI &amp; prompts</string>
+    <string name="menu_hdr_uploads">Uploads</string>
+</resources>

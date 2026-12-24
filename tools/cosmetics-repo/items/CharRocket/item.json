@@ -1,0 +1,17 @@
+{
+  "id": "CharRocket",
+  "kind": "pack",
+  "title": "Rocket",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "space"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

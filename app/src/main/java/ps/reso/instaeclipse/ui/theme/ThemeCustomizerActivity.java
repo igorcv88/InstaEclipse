@@ -1,32 +1,33 @@
 package ps.reso.instaeclipse.ui.theme;
 
-import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.CompoundButton;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import androidx.appcompat.app.AppCompatActivity;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 
 import ps.reso.instaeclipse.R;
@@ -34,8 +35,14 @@ import ps.reso.instaeclipse.mods.ui.theme.IgThemePalette;
 import ps.reso.instaeclipse.mods.ui.theme.ThemePreset;
 import ps.reso.instaeclipse.mods.ui.theme.ThemePresets;
 import ps.reso.instaeclipse.mods.ui.theme.ThemeSettingsHelper;
+import ps.reso.instaeclipse.ui.glass.Appearance;
+import ps.reso.instaeclipse.ui.glass.GlassDialogs;
+import ps.reso.instaeclipse.ui.kit.Row;
+import ps.reso.instaeclipse.ui.kit.RowGroup;
+import ps.reso.instaeclipse.ui.kit.SubScreenActivity;
+import ps.reso.instaeclipse.ui.kit.Ui;
 
-public class ThemeCustomizerActivity extends AppCompatActivity implements AdvancedColorPickerDialog.Listener {
+public class ThemeCustomizerActivity extends SubScreenActivity implements AdvancedColorPickerDialog.Listener {
 
     private static final String CACHE_NAME = "instaeclipse_cache";
     private static final String KEY_ENABLED = "customThemeEnabled";
@@ -52,83 +59,218 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
     };
     private static final String STATE_PRESETS_EXPANDED = "presets_expanded";
     private static final String STATE_CUSTOM_EXPANDED = "custom_expanded";
+    private static final String STATE_PENDING_SLOT = "pending_slot";
 
-    private MaterialSwitch enableSwitch;
+    private Row enableRow;
     private View presetsContent;
     private View customContent;
-    private ImageView presetsExpandIcon;
-    private ImageView customExpandIcon;
     private PresetAdapter presetAdapter;
-    private ColorSlotAdapter slotAdapter;
+    private final List<SlotHolder> slotHolders = new ArrayList<>();
     private IgThemePalette workingPalette;
     private String pendingSlotKey;
     private boolean customMode;
     private boolean presetsExpanded = true;
     private boolean customExpanded = true;
     private int selectedPresetId = 1;
-    // The gallery follows the phone's mode: in dark mode it lists and saves the dark theme
-    // (themePresetId), in light mode the light theme (themeLightPresetId). The activity is
-    // recreated when the mode changes, so this is re-read every time.
     private boolean lightMode;
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_theme_customizer);
-
-        MaterialToolbar toolbar = findViewById(R.id.theme_toolbar);
-        toolbar.setNavigationOnClickListener(v -> finish());
-        lightMode = (getResources().getConfiguration().uiMode
+    private boolean isLightGallery() {
+        return (getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 != android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        toolbar.setSubtitle(lightMode ? R.string.theme_set_light : R.string.theme_set_dark);
+    }
 
-        enableSwitch = findViewById(R.id.theme_enable_switch);
-        presetsContent = findViewById(R.id.theme_presets_content);
-        customContent = findViewById(R.id.theme_custom_content);
-        presetsExpandIcon = findViewById(R.id.theme_presets_expand_icon);
-        customExpandIcon = findViewById(R.id.theme_custom_expand_icon);
-        RecyclerView presetList = findViewById(R.id.theme_preset_list);
-        RecyclerView colorSlots = findViewById(R.id.theme_color_slots);
-        MaterialButton resetButton = findViewById(R.id.theme_reset_custom);
+    @NonNull @Override
+    protected CharSequence title() {
+        return getString(R.string.theme_title);
+    }
 
+    @Nullable @Override
+    protected CharSequence note() {
+        lightMode = isLightGallery();
+        return getString(lightMode ? R.string.theme_set_light : R.string.theme_set_dark);
+    }
+
+    @Override
+    protected void build(@NonNull LinearLayout screen, @Nullable Bundle savedInstanceState) {
+        screen.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        screen.setFocusableInTouchMode(true);
+        lightMode = isLightGallery();
         if (savedInstanceState != null) {
             presetsExpanded = savedInstanceState.getBoolean(STATE_PRESETS_EXPANDED, true);
             customExpanded = savedInstanceState.getBoolean(STATE_CUSTOM_EXPANDED, true);
+            pendingSlotKey = savedInstanceState.getString(STATE_PENDING_SLOT);
         }
-        setupCollapsibleSection(findViewById(R.id.theme_presets_header), presetsContent, presetsExpandIcon, presetsExpanded);
-        setupCollapsibleSection(findViewById(R.id.theme_custom_header), customContent, customExpandIcon, customExpanded);
-
         reloadPaletteState();
         boolean enabled = cache().getBoolean(KEY_ENABLED, false);
-        enableSwitch.setChecked(enabled);
-        enableSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> persist());
 
-        List<ThemePreset> modePresets = new java.util.ArrayList<>();
-        for (ThemePreset p : ThemePresets.all())
-            if (ThemePresets.isLightPreset(p.id) == lightMode) modePresets.add(p);
+        // Master enable switch in a 1.0 RowGroup
+        RowGroup enableGroup = Ui.section(screen, null);
+        enableRow = new Row(this)
+                .title(R.string.theme_enable)
+                .toggle(enabled, on -> persist());
+        enableGroup.addView(enableRow, Ui.matchWrap());
+
+        // Presets collapsible section
+        LinearLayout presetsBox = new LinearLayout(this);
+        presetsBox.setOrientation(LinearLayout.VERTICAL);
+        presetsContent = presetsBox;
+        RecyclerView presetList = new RecyclerView(this);
+        presetList.setFocusable(false);
+        presetList.setNestedScrollingEnabled(false);
+        presetList.setClipToPadding(false);
+        LinearLayout.LayoutParams gridLp = Ui.matchWrap();
+        int neg = -Ui.dp(this, 6);
+        gridLp.setMarginStart(neg);
+        gridLp.setMarginEnd(neg);
+        List<ThemePreset> modePresets = CuratedPresets.forMode(lightMode, selectedPresetId);
         presetAdapter = new PresetAdapter(modePresets);
         presetList.setLayoutManager(new GridLayoutManager(this, 2));
         presetList.setAdapter(presetAdapter);
+        presetsBox.addView(presetList, gridLp);
 
-        slotAdapter = new ColorSlotAdapter();
-        colorSlots.setLayoutManager(new LinearLayoutManager(this));
-        colorSlots.setAdapter(slotAdapter);
+        View presetsHeader = collapsibleHeader(getString(R.string.theme_section_presets), presetsBox, presetsExpanded, true);
+        LinearLayout.LayoutParams phLp = Ui.matchWrap();
+        phLp.topMargin = Ui.dp(this, 16);
+        screen.addView(presetsHeader, phLp);
+        screen.addView(presetsBox, Ui.matchWrap());
 
-        if (lightMode) {
-            // Custom colors edit the dark theme's palette; the light theme is chosen from the set.
-            findViewById(R.id.theme_custom_header).setVisibility(View.GONE);
-            customContent.setVisibility(View.GONE);
+        // Custom colors section (dark theme only)
+        slotHolders.clear();
+        if (!lightMode) {
+            LinearLayout customBox = new LinearLayout(this);
+            customBox.setOrientation(LinearLayout.VERTICAL);
+            customContent = customBox;
+
+            RowGroup slotsGroup = Ui.group(this);
+            for (int i = 0; i < IgThemePalette.SLOT_KEYS.length; i++) {
+                final int pos = i;
+                final String key = IgThemePalette.SLOT_KEYS[i];
+                LinearLayout slotRow = new LinearLayout(this);
+                slotRow.setOrientation(LinearLayout.HORIZONTAL);
+                slotRow.setGravity(Gravity.CENTER_VERTICAL);
+                slotRow.setMinimumHeight(Ui.dp(this, 56));
+                slotRow.setPaddingRelative(Ui.dp(this, 16), Ui.dp(this, 10), Ui.dp(this, 16), Ui.dp(this, 10));
+
+                View swatch = new View(this);
+                LinearLayout.LayoutParams swLp = new LinearLayout.LayoutParams(Ui.dp(this, 28), Ui.dp(this, 28));
+                swLp.setMarginEnd(Ui.dp(this, 14));
+                slotRow.addView(swatch, swLp);
+
+                TextView label = Ui.text(this, R.style.TextAppearance_IE_M3_Row, slotLabel(i));
+                slotRow.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView hex = Ui.text(this, R.style.TextAppearance_IE_M3_Support, "");
+                hex.setTypeface(android.graphics.Typeface.MONOSPACE);
+                hex.setTextDirection(View.TEXT_DIRECTION_LTR);
+                LinearLayout.LayoutParams hexLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                hexLp.setMarginStart(Ui.dp(this, 12));
+                slotRow.addView(hex, hexLp);
+
+                slotRow.setOnClickListener(v -> {
+                    if (!customMode && selectedPresetId > 0) {
+                        workingPalette = ThemePresets.getById(selectedPresetId).palette.copy();
+                    }
+                    openPicker(key, activePalette().get(key), slotLabel(pos));
+                });
+                slotsGroup.addView(slotRow, Ui.matchWrap());
+                slotHolders.add(new SlotHolder(key, swatch, hex));
+            }
+            customBox.addView(slotsGroup, Ui.matchWrap());
+
+            MaterialButton resetButton = new MaterialButton(this, null,
+                    com.google.android.material.R.attr.materialButtonTonalStyle);
+            resetButton.setText(R.string.theme_reset_custom);
+            resetButton.setIconResource(R.drawable.m3_restart);
+            resetButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+            resetButton.setMinHeight(Ui.dp(this, 52));
+            resetButton.setCornerRadius(Ui.dp(this, 26));
+            resetButton.setOnClickListener(v ->
+                    GlassDialogs.builder(this)
+                            .setTitle(R.string.theme_reset_custom)
+                            .setMessage(R.string.theme_reset_confirm)
+                            .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                                workingPalette = ThemePresets.getById(1).palette.copy();
+                                customMode = true;
+                                selectedPresetId = 0;
+                                presetAdapter.notifyDataSetChanged();
+                                refreshSlots();
+                                persist();
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show());
+            LinearLayout.LayoutParams rlp = Ui.matchWrap();
+            rlp.topMargin = Ui.dp(this, 16);
+            customBox.addView(resetButton, rlp);
+
+            View customHeader = collapsibleHeader(getString(R.string.theme_section_custom), customBox, customExpanded, false);
+            LinearLayout.LayoutParams chLp = Ui.matchWrap();
+            chLp.topMargin = Ui.dp(this, 16);
+            screen.addView(customHeader, chLp);
+            screen.addView(customBox, Ui.matchWrap());
+            refreshSlots();
         }
+    }
 
-        resetButton.setOnClickListener(v -> {
-            workingPalette = ThemePresets.getById(1).palette.copy();
-            customMode = true;
-            selectedPresetId = 0;
-            presetAdapter.notifyDataSetChanged();
-            slotAdapter.notifyDataSetChanged();
-            persist();
+    private View collapsibleHeader(CharSequence labelText, View content, boolean initialExpanded, boolean isPresets) {
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(Ui.dp(this, 48));
+        header.setPaddingRelative(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        header.setClickable(true);
+        header.setFocusable(true);
+
+        TextView title = Ui.text(this, R.style.TextAppearance_IE_M3_Section, labelText);
+        ViewCompat.setAccessibilityHeading(title, true);
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView chevron = new ImageView(this);
+        chevron.setImageResource(R.drawable.ic_ui_expand_more);
+        chevron.setImageTintList(ColorStateList.valueOf(
+                Appearance.color(this, androidx.appcompat.R.attr.colorPrimary)));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(chevron, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+
+        setSectionExpanded(header, content, chevron, initialExpanded);
+        header.setOnClickListener(v -> {
+            if (isPresets) {
+                presetsExpanded = !presetsExpanded;
+                setSectionExpanded(header, content, chevron, presetsExpanded);
+            } else {
+                customExpanded = !customExpanded;
+                setSectionExpanded(header, content, chevron, customExpanded);
+            }
         });
+        return header;
+    }
+
+    private void setSectionExpanded(View header, View content, ImageView chevron, boolean expanded) {
+        content.setVisibility(expanded ? View.VISIBLE : View.GONE);
+        chevron.setRotation(expanded ? 180f : 0f);
+        header.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                AccessibilityNodeInfoCompat.wrap(info).setStateDescription(
+                        getString(expanded ? R.string.theme_section_expanded : R.string.theme_section_collapsed));
+            }
+        });
+    }
+
+    private void refreshSlots() {
+        IgThemePalette palette = activePalette();
+        int outline = Appearance.color(this, R.attr.ieSeparator);
+        for (SlotHolder h : slotHolders) {
+            int color = palette.get(h.key);
+            h.hex.setText(formatColorHex(color));
+            GradientDrawable sw = new GradientDrawable();
+            sw.setCornerRadius(Ui.dp(this, 10));
+            sw.setColor(color);
+            sw.setStroke(Math.max(1, Ui.dp(this, 1)), outline);
+            h.swatch.setBackground(sw);
+        }
     }
 
     @Override
@@ -136,7 +278,7 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
         super.onResume();
         reloadPaletteState();
         if (presetAdapter != null) presetAdapter.notifyDataSetChanged();
-        if (slotAdapter != null) slotAdapter.notifyDataSetChanged();
+        refreshSlots();
     }
 
     private SharedPreferences cache() {
@@ -158,6 +300,8 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
     }
 
     private static int firstLightPresetId() {
+        List<ThemePreset> curated = CuratedPresets.forMode(true, 0);
+        if (!curated.isEmpty()) return curated.get(0).id;
         for (ThemePreset p : ThemePresets.all()) if (ThemePresets.isLightPreset(p.id)) return p.id;
         return 1;
     }
@@ -168,40 +312,29 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
     }
 
     @Override
-    protected void onSaveInstanceState(Bundle outState) {
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putBoolean(STATE_PRESETS_EXPANDED, presetsExpanded);
         outState.putBoolean(STATE_CUSTOM_EXPANDED, customExpanded);
+        outState.putString(STATE_PENDING_SLOT, pendingSlotKey);
     }
 
-    private void setupCollapsibleSection(View header, View content, ImageView icon, boolean expanded) {
-        setSectionExpanded(content, icon, expanded);
-        header.setOnClickListener(v -> {
-            if (content == presetsContent) {
-                presetsExpanded = !presetsExpanded;
-                setSectionExpanded(content, icon, presetsExpanded);
-            } else {
-                customExpanded = !customExpanded;
-                setSectionExpanded(content, icon, customExpanded);
+    private void outlineSwatches(ViewGroup container) {
+        int outline = Appearance.color(this, R.attr.ieSeparator);
+        for (int i = 0; i < container.getChildCount(); i++) {
+            if (container.getChildAt(i).getBackground() instanceof GradientDrawable) {
+                ((GradientDrawable) container.getChildAt(i).getBackground()).setStroke(Math.max(1, Ui.dp(this, 1)), outline);
             }
-        });
-    }
-
-    private void setSectionExpanded(View content, ImageView icon, boolean expanded) {
-        content.setVisibility(expanded ? View.VISIBLE : View.GONE);
-        icon.setImageResource(expanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more);
-        icon.setContentDescription(getString(expanded ? R.string.theme_collapse_section : R.string.theme_expand_section));
+        }
     }
 
     private static String formatColorHex(int color) {
-        if (Color.alpha(color) == 255) return String.format("#%06X", 0xFFFFFF & color);
-        return String.format("#%08X", color);
+        if (Color.alpha(color) == 255) return String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF & color);
+        return String.format(java.util.Locale.ROOT, "#%08X", color);
     }
 
-    /** Persists to the companion app's local cache and syncs to Instagram, matching every
-     *  other setting's broadcast convention in FeaturesFragment. */
     private void persist() {
-        boolean enabled = enableSwitch.isChecked();
+        boolean enabled = enableRow != null && enableRow.isChecked();
         if (lightMode) {
             persistLight(enabled);
             return;
@@ -231,10 +364,9 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
         paletteIntent.putExtra("value", paletteJson);
         ps.reso.instaeclipse.utils.core.CommonUtils.broadcastToInstagram(this, paletteIntent);
 
-        ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.theme_saved, Toast.LENGTH_SHORT).show();
+        showRestartCard();
     }
 
-    /** Light mode: only the enable switch and the light theme id; the dark theme is left as is. */
     private void persistLight(boolean enabled) {
         SharedPreferences.Editor editor = cache().edit();
         editor.putBoolean(KEY_ENABLED, enabled);
@@ -253,7 +385,17 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
             presetIntent.putExtra("value", selectedPresetId);
             ps.reso.instaeclipse.utils.core.CommonUtils.broadcastToInstagram(this, presetIntent);
         }
-        ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.theme_saved, Toast.LENGTH_SHORT).show();
+        showRestartCard();
+    }
+
+    private void showRestartCard() {
+        String pkg = ps.reso.instaeclipse.utils.core.CommonUtils.activeInstagramPackage(this);
+        ps.reso.instaeclipse.utils.toast.IeToast.hideAction(this);
+        ps.reso.instaeclipse.utils.toast.IeToast.withAction(this,
+                getString(R.string.theme_restart_prompt),
+                getString(R.string.theme_restart_button),
+                () -> ps.reso.instaeclipse.utils.ipc.HostCommands.restart(getApplicationContext(), pkg, false, null),
+                null).show();
     }
 
     private void makeCacheWorldReadable() {
@@ -269,20 +411,18 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
         workingPalette.set(pendingSlotKey, color);
         customMode = true;
         selectedPresetId = 0;
-        if (!enableSwitch.isChecked()) enableSwitch.setChecked(true);
         presetAdapter.notifyDataSetChanged();
-        slotAdapter.notifyDataSetChanged();
-        persist();
+        refreshSlots();
         pendingSlotKey = null;
+        persist();
     }
 
     private void selectPreset(ThemePreset preset) {
         selectedPresetId = preset.id;
         customMode = false;
         workingPalette = preset.palette.copy();
-        if (!enableSwitch.isChecked()) enableSwitch.setChecked(true);
         presetAdapter.notifyDataSetChanged();
-        slotAdapter.notifyDataSetChanged();
+        refreshSlots();
         persist();
     }
 
@@ -298,10 +438,16 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
 
     private void bindPreview(LinearLayout container, int[] colors) {
         IgThemePalette.bindCardPreview(this, container, colors);
+        outlineSwatches(container);
     }
 
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    private static final class SlotHolder {
+        final String key;
+        final View swatch;
+        final TextView hex;
+        SlotHolder(String key, View swatch, TextView hex) {
+            this.key = key; this.swatch = swatch; this.hex = hex;
+        }
     }
 
     private class PresetAdapter extends RecyclerView.Adapter<PresetAdapter.Holder> {
@@ -311,23 +457,21 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
             this.presets = presets;
         }
 
-        @Override
-        public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
+        @NonNull @Override
+        public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_theme_preset, parent, false);
             return new Holder(view);
         }
 
         @Override
-        public void onBindViewHolder(Holder holder, int position) {
+        public void onBindViewHolder(@NonNull Holder holder, int position) {
             ThemePreset preset = presets.get(position);
             holder.name.setText(ThemePresets.getDisplayName(holder.itemView.getContext(), preset.id));
-            bindPreview(holder.preview, preset.palette.previewColors());
+            bindPreview(holder.preview, new int[]{preset.palette.background, preset.palette.accent});
             boolean selected = !customMode && preset.id == selectedPresetId;
-            int stroke = selected
-                    ? MaterialColors.getColor(holder.card, com.google.android.material.R.attr.colorPrimary)
-                    : MaterialColors.getColor(holder.card, com.google.android.material.R.attr.colorOutline);
-            holder.card.setStrokeColor(stroke);
-            holder.card.setStrokeWidth(selected ? dp(2) : dp(1));
+            holder.card.setStrokeColor(MaterialColors.getColor(holder.card, androidx.appcompat.R.attr.colorPrimary));
+            holder.card.setStrokeWidth(selected ? Ui.dp(ThemeCustomizerActivity.this, 2) : 0);
+            holder.card.setSelected(selected);
             holder.card.setOnClickListener(v -> selectPreset(preset));
         }
 
@@ -346,51 +490,6 @@ public class ThemeCustomizerActivity extends AppCompatActivity implements Advanc
                 card = itemView.findViewById(R.id.theme_preset_card);
                 preview = itemView.findViewById(R.id.theme_preset_preview);
                 name = itemView.findViewById(R.id.theme_preset_name);
-            }
-        }
-    }
-
-    private class ColorSlotAdapter extends RecyclerView.Adapter<ColorSlotAdapter.Holder> {
-
-        @Override
-        public Holder onCreateViewHolder(ViewGroup parent, int viewType) {
-            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_theme_color_slot, parent, false);
-            return new Holder(view);
-        }
-
-        @Override
-        public void onBindViewHolder(Holder holder, int position) {
-            String key = IgThemePalette.SLOT_KEYS[position];
-            int color = activePalette().get(key);
-            holder.label.setText(slotLabel(position));
-            holder.hex.setText(formatColorHex(color));
-            GradientDrawable swatch = new GradientDrawable();
-            swatch.setCornerRadius(dp(10));
-            swatch.setColor(color);
-            holder.swatch.setBackground(swatch);
-            holder.itemView.setOnClickListener(v -> {
-                if (!customMode && selectedPresetId > 0) {
-                    workingPalette = ThemePresets.getById(selectedPresetId).palette.copy();
-                }
-                openPicker(key, color, slotLabel(position));
-            });
-        }
-
-        @Override
-        public int getItemCount() {
-            return IgThemePalette.SLOT_KEYS.length;
-        }
-
-        class Holder extends RecyclerView.ViewHolder {
-            final View swatch;
-            final TextView label;
-            final TextView hex;
-
-            Holder(View itemView) {
-                super(itemView);
-                swatch = itemView.findViewById(R.id.theme_slot_swatch);
-                label = itemView.findViewById(R.id.theme_slot_label);
-                hex = itemView.findViewById(R.id.theme_slot_hex);
             }
         }
     }

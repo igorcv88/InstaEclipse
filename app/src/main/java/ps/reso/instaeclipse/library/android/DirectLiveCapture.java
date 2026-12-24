@@ -22,8 +22,8 @@ import ps.reso.instaeclipse.library.core.NativePages;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 
 /**
  * Runs in the Instagram process. When Instagram 454 builds a Direct row or delivers a native
@@ -69,7 +69,7 @@ public final class DirectLiveCapture {
             count = discards.merge(reason, 1, Integer::sum);
         }
         if (count <= 3 || count % 100 == 0) {
-            ModuleLog.line("(IE|MediaLibrary) live capture discarded reason=" + reason + " count=" + count);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture discarded reason=" + reason + " count=" + count);
             DirectTrace.summary("discard", "reason=" + reason + " count=" + count);
         }
     }
@@ -156,7 +156,7 @@ public final class DirectLiveCapture {
                 }
             }
             if (hooked == 0) throw new NoSuchMethodException("Row builders");
-            ModuleLog.line("(IE|MediaLibrary) 454 live capture installed on " + hooked + " row builders");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 live capture installed on " + hooked + " row builders");
             try {
                 installNativePageCapture(loader);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
@@ -174,7 +174,7 @@ public final class DirectLiveCapture {
                 discard("shared_media_model_hook_" + mismatch.getClass().getSimpleName());
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(IE|MediaLibrary) live capture unavailable: " + mismatch);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture unavailable: " + mismatch);
         }
     }
 
@@ -215,7 +215,7 @@ public final class DirectLiveCapture {
                 seenOfType = typesSeen.merge(name, 1, Integer::sum);
             }
             if (seenOfType <= 2) {
-                ModuleLog.line("(IE|MediaLibrary) live capture saw a row type=" + name
+                ModuleLog.line("(InstaEclipse | MediaLibrary) live capture saw a row type=" + name
                         + " via=" + method.getDeclaringClass().getName() + "." + method.getName());
             }
             String thread = threadFromMetadata(rowMetadata.get(context));
@@ -223,7 +223,7 @@ public final class DirectLiveCapture {
             if (!mediaEnabled() || !isMediaType(name)) return;
             captureScoped(model, (String) sessionUser.get(session), thread, name, method instanceof java.lang.reflect.Constructor<?> ? "constructor" : "builder");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            ModuleLog.line("(IE|MediaLibrary) live capture skipped a row: " + failure);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture skipped a row: " + failure);
         }
     }
 
@@ -340,7 +340,7 @@ public final class DirectLiveCapture {
                 }
             }
         });
-        ModuleLog.line("(IE|MediaLibrary) 454 native thread page sink observer installed (X.04rC.A06)");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 native thread page sink observer installed (X.04rC.A06)");
     }
 
     /**
@@ -387,7 +387,7 @@ public final class DirectLiveCapture {
                     }
                 }
             });
-            ModuleLog.line("(IE|MediaLibrary) 454 native row batch observer installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 native row batch observer installed");
             return;
         }
         throw new NoSuchMethodException("Direct row batch");
@@ -420,7 +420,7 @@ public final class DirectLiveCapture {
                     }
                 }
             });
-            ModuleLog.line("(IE|MediaLibrary) 454 shared media message observer installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 shared media message observer installed");
             return;
         }
         throw new NoSuchMethodException("Shared media message projection");
@@ -474,7 +474,7 @@ public final class DirectLiveCapture {
             }
             String summary = "observer=" + source + " items=" + items.size()
                     + " media_queued=" + queued + details;
-            ModuleLog.line("(IE|MediaLibrary) " + summary);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) " + summary);
             DirectTrace.summary("page_summary", summary);
         } finally {
             pendingPages.decrementAndGet();
@@ -563,7 +563,7 @@ public final class DirectLiveCapture {
                     if (gap == null) gap = part.sourceGap;
                 }
             }
-            ModuleLog.line("(IE|MediaLibrary) live capture queued type=" + itemType + " parts=" + row.parts.size()
+            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture queued type=" + itemType + " parts=" + row.parts.size()
                     + " fetchable=" + allowed + " missing_source=" + missingSource
                     + (gap == null ? "" : " source_gap=" + gap) + " viewOnce=" + row.viewOnce + " seen=" + row.seenByViewer
                     + " rewritten=" + rewritten + " fromMe=" + account.equals(row.senderId)
@@ -615,7 +615,7 @@ public final class DirectLiveCapture {
                     int end = offset + batch.size();
                     int dropped = queue.finish(entries.subList(offset, end), Boolean.TRUE.equals(accepted));
                     offset = end;
-                    ModuleLog.line("(IE|MediaLibrary) live capture offer "
+                    ModuleLog.line("(InstaEclipse | MediaLibrary) live capture offer "
                             + (accepted == null ? "unavailable" : accepted ? "accepted" : "refused")
                             + " rows=" + batch.size() + " retry_exhausted=" + dropped);
                 }

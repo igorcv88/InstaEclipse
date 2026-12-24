@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">Medianı növə görə ayır</string>
+    <string name="dl_split_type_sub">Paylaşımlar, Reels, hekayələr, mesajlar və Instants hər biri ayrı qovluğa düşür</string>
+    <string name="dl_post_date">Orijinal paylaşım tarixini saxla</string>
+    <string name="dl_post_date_sub">Yadda saxlanan fayllar paylaşımın tarixini alır, qalereya onları həmin tarixə görə sıralayır</string>
+    <string name="dl_quick_carousel">Sürətli karusel yükləmə</string>
+    <string name="dl_quick_carousel_sub">Ekrandakı elementi dərhal yadda saxla, cari və ya hamısı soruşulmadan</string>
+    <string name="dl_data_saver">Mobil datada qənaət</string>
+    <string name="dl_data_saver_sub">Mobil data və limitli şəbəkələrdə videolar ən aşağı keyfiyyətdə oynayır. Wi-Fi seçiminizi saxlayır</string>
+    <string name="dl_hold_reels">Keyfiyyət üçün Reels-i basıb saxla</string>
+    <string name="dl_hold_reels_sub">Video keyfiyyətini seçmək üçün Reels tabını basıb saxlayın</string>
+    <string name="dl_hdr">HDR üçün normal parlaqlıq</string>
+    <string name="dl_hdr_sub">HDR foto və videoları ekranın parlaqlığını artırmadan normal parlaqlıqda göstər</string>
+    <string name="dl_hold_reels_next">Başlayan növbəti videoya tətbiq olunur</string>
+    <string name="dl_buttons">Hekayələrdə yükləmə düyməsi</string>
+    <string name="dl_buttons_sub">Hekayələrdə, bəyən düyməsinin yanında yükləmə düyməsi</string>
+    <string name="dl_select_posts">Paylaşımları seç</string>
+    <string name="dl_select_count">%1$d seçildi</string>
+    <string name="dl_select_all">Hamısını seç</string>
+    <string name="dl_select_max">Ən çox %1$d paylaşım seçə bilərsiniz</string>
+    <string name="dl_select_none">Seçmək üçün paylaşımlara toxunun</string>
+    <string name="dl_profile_select">Profillərdə paylaşımları seç</string>
+    <string name="dl_profile_select_sub">Profil menyusundan bir neçə paylaşımı seçib birlikdə yükləyin</string>
+    <string name="dl_button_posts">Paylaşımlarda yükləmə düyməsi</string>
+    <string name="dl_button_posts_sub">Hər paylaşımın düymə panelində, Yadda saxla düyməsinin solunda yükləmə düyməsi</string>
+    <string name="dl_button_reels">Reels-də yükləmə düyməsi</string>
+    <string name="dl_button_reels_sub">Hər Reel-də bəyən düyməsinin üstündə yükləmə düyməsi</string>
+    <string name="dl_collections">Kolleksiyalar</string>
+    <string name="dl_collections_sub">Yükləmə pəncərəsində kolleksiyaya saxla: fayllar öz qovluğuna və Media Mərkəzində eyni kolleksiyaya düşür</string>
+    <string name="dl_coll_pick">Kolleksiyaya saxla</string>
+    <string name="dl_coll_title">%1$s kolleksiyasına yüklə</string>
+    <string name="dl_coll_new">Yeni kolleksiya</string>
+    <string name="dl_coll_name">Kolleksiya adı</string>
+    <string name="dl_coll_bad_name">/ və ya \\ olmadan ad yazın</string>
+    <string name="dl_button_view_once">Bir dəfəlik baxışda yükləmə düyməsi</string>
+    <string name="dl_button_view_once_sub">Bir dəfəlik baxış foto və video görüntüləyicisinin yuxarısında yükləmə düyməsi</string>
+</resources>

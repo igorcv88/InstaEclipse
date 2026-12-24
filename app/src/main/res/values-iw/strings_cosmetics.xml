@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">קוסמטיקה</string>
+    <string name="cos_hint">איך אינסטגרם נראה וזז: דמויות, לייקים, טבעות סטורי, גופנים ואימוג\'י.</string>
+    <string name="cos_characters">דמויות</string>
+    <string name="cos_studio_hint">בחרו מקום ואז כרטיס. החזיקו כרטיס כדי לראות אותו זז, בדיוק כמו באינסטגרם.</string>
+    <string name="cos_show_in">הצג ב</string>
+    <string name="cos_like_in_instagram">אנימציות הלייק של אינסטגרם עצמו נבחרות בתפריט שבתוך אינסטגרם, תחת קוסמטיקה.</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">未看的限時動態，不含首頁列</string>
+    <string name="menu_sub_free_app_icons">長按 Instagram 標誌</string>
+    <string name="menu_sub_photo_zoom">長按相片</string>
+    <string name="menu_sub_extreme_mode">鎖定這些開關，直到重新安裝 Instagram</string>
+    <string name="menu_sub_saved_collections">為每個收藏夾加入鎖定按鈕</string>
+    <string name="menu_hdr_links">連結</string>
+    <string name="menu_hdr_meta">Meta AI 與提示</string>
+    <string name="menu_hdr_uploads">上傳</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">امسح عند تجاوز</string>
+    <string name="row_size_mb">%1$d ميغابايت</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">نسخ اسم المستخدم بالضغط المطوّل</string>
+    <string name="ig_feat_hide_story_follow">إخفاء زر المتابعة في القصص</string>
+    <string name="ig_feat_filter_story_tray">تصفية شريط القصص</string>
+    <string name="ig_story_filter_types">إخفاء من الشريط</string>
+    <string name="ig_story_filter_users">الحسابات</string>
+    <string name="ig_story_filter_none">لا شيء</string>
+    <string name="ig_story_filter_ads">الإعلانات</string>
+    <string name="ig_story_filter_suggested">المقترحة</string>
+    <string name="ig_story_filter_live">البث المباشر</string>
+    <string name="ig_story_filter_everyone">الجميع</string>
+    <string name="ig_story_filter_hide_verified">إخفاء الموثّقة</string>
+    <string name="ig_story_filter_hide_unverified">إخفاء غير الموثّقة</string>
+    <string name="ig_feat_story_ring_size">حجم مخصص لحلقة القصص</string>
+    <string name="ig_story_ring_size">حجم الحلقة</string>
+    <string name="ig_feat_hide_reels_follow">إخفاء زر المتابعة في Reels</string>
+    <string name="ig_feat_resume_reels">متابعة Reels من حيث توقفت</string>
+    <string name="ig_feat_disappearing_swipe">السحب للأعلى لا يفعّل وضع الاختفاء</string>
+    <string name="ig_feat_hide_hidden_requests">إخفاء الطلبات المخفية</string>
+</resources>

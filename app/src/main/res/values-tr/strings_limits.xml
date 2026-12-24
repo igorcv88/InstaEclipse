@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_off">Kapalı</string>
+    <string name="ig_minutes">%1$d dk</string>
+    <string name="ig_focus_schedule">Odak programı</string>
+    <string name="ig_focus_schedule_desc">Bu saatlerde yalnızca mesajlar çalışır. Çalışırken değiştiremezsin.</string>
+    <string name="ig_focus_schedule_until">%1$s saatine kadar yalnızca mesajlar</string>
+    <string name="ig_focus_schedule_from">Başlangıç</string>
+    <string name="ig_focus_schedule_to">Bitiş</string>
+    <string name="ig_focus_schedule_invalid">En az bir gün ve iki farklı saat seç</string>
+    <string name="ig_reels_limit">Reels sınırı</string>
+    <string name="ig_reels_break">Mola süresi</string>
+    <string name="ig_reels_break_title">Mola zamanı</string>
+    <string name="ig_reels_break_message">Reels sınırına ulaştın. Reels %1$s sonra yeniden açılacak.</string>
+    <string name="ig_reels_break_back">Reels %1$s sonra yeniden açılacak</string>
+    <string name="ig_export_media_missing">Bu dosya kaydedilemedi</string>
+    <string name="ig_export_media_partly">%1$d dosya kaydedildi, %2$d dosya kaydedilemedi</string>
+    <string name="ig_reels_limit_by_count">Sayıya göre sınırla</string>
+    <string name="ig_reels_limit_by_time">Süreye göre sınırla</string>
+    <string name="ig_reels_limit_count_label">Reels sayısı</string>
+    <string name="ig_reels_limit_time_label">İzleme süresi</string>
+    <string name="ig_minutes_unit">dakika</string>
+    <string name="ig_edge_to_edge">Kenardan kenara</string>
+    <string name="ig_glass_style">Cam stili</string>
+    <string name="ig_glass_sheets">Cam paneller</string>
+    <string name="ig_glass_top_bar">Ana sayfada cam üst çubuk</string>
+    <string name="ig_glass_chats">Sohbetlerde cam</string>
+    <string name="ig_glass_floating">Sayfalar cam çubuğun arkasında (yüzen)</string>
+    <string name="ig_glass_reels_behind">Reels cam çubuğun arkasında</string>
+    <string name="ig_glass_liquid">Sıvı cam</string>
+    <string name="ig_glass_style_note">Kullanmak için birine dokunun. Çubuk hemen değişir.</string>
+    <string name="ig_glass_style_note_old">Kullanmak için birine dokunun. Kenarlardaki kırılma Android 13 veya üstü gerektirir, bu yüzden burada Sıvı cam onsuz şeffaftır.</string>
+</resources>

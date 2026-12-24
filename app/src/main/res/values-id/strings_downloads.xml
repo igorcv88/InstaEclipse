@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">Pisahkan media menurut jenis</string>
+    <string name="dl_split_type_sub">Postingan, Reels, story, pesan, dan Instants masing-masing punya folder sendiri</string>
+    <string name="dl_post_date">Pertahankan tanggal posting asli</string>
+    <string name="dl_post_date_sub">File yang disimpan mendapat tanggal postingan dibagikan, jadi galeri mengurutkannya menurut tanggal itu</string>
+    <string name="dl_quick_carousel">Unduh carousel cepat</string>
+    <string name="dl_quick_carousel_sub">Simpan item di layar langsung, tanpa bertanya saat ini atau semua</string>
+    <string name="dl_data_saver">Hemat data di data seluler</string>
+    <string name="dl_data_saver_sub">Di data seluler dan jaringan terbatas lain, video diputar di kualitas terendah. Wi-Fi tetap memakai pilihanmu</string>
+    <string name="dl_hold_reels">Tahan Reels untuk kualitas</string>
+    <string name="dl_hold_reels_sub">Tekan lama tab Reels untuk memilih kualitas video</string>
+    <string name="dl_hdr">Kecerahan normal untuk HDR</string>
+    <string name="dl_hdr_sub">Tampilkan foto dan video HDR dengan kecerahan normal, layar tidak dibuat lebih terang</string>
+    <string name="dl_hold_reels_next">Berlaku untuk video berikutnya yang mulai</string>
+    <string name="dl_buttons">Tombol unduh di Story</string>
+    <string name="dl_buttons_sub">Tombol unduh langsung di Story, di samping tombol suka</string>
+    <string name="dl_select_posts">Pilih postingan</string>
+    <string name="dl_select_count">%1$d dipilih</string>
+    <string name="dl_select_all">Pilih semua</string>
+    <string name="dl_select_max">Kamu bisa memilih hingga %1$d postingan</string>
+    <string name="dl_select_none">Ketuk postingan untuk memilihnya</string>
+    <string name="dl_profile_select">Pilih postingan di profil</string>
+    <string name="dl_profile_select_sub">Dari menu profil, pilih beberapa postingan dan unduh sekaligus</string>
+    <string name="dl_button_posts">Tombol unduh di postingan</string>
+    <string name="dl_button_posts_sub">Tombol unduh di bilah tiap postingan, di kiri tombol Simpan</string>
+    <string name="dl_button_reels">Tombol unduh di Reels</string>
+    <string name="dl_button_reels_sub">Tombol unduh di atas tombol suka pada tiap Reel</string>
+    <string name="dl_collections">Koleksi</string>
+    <string name="dl_collections_sub">Simpan ke koleksi dari dialog unduh: file masuk ke foldernya sendiri dan ke koleksi yang sama di Media Center</string>
+    <string name="dl_coll_pick">Simpan ke koleksi</string>
+    <string name="dl_coll_title">Unduh ke %1$s</string>
+    <string name="dl_coll_new">Koleksi baru</string>
+    <string name="dl_coll_name">Nama koleksi</string>
+    <string name="dl_coll_bad_name">Ketik nama tanpa / atau \\</string>
+    <string name="dl_button_view_once">Tombol unduh di Sekali Lihat</string>
+    <string name="dl_button_view_once_sub">Tombol unduh di bagian atas penampil foto dan video Sekali Lihat</string>
+</resources>

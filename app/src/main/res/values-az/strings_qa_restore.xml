@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Ehtiyat nüsxədə fayl olmur. Bunları yenidən seç: %1$s</string>
+    <string name="restore_repick_font">Xüsusi şrift</string>
+    <string name="restore_repick_emoji">Xüsusi emoji</string>
+    <string name="restore_repick_wallpaper">Öz söhbət fonun</string>
+    <string name="restore_repick_picture">Sənin şəklin</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_chip_instagram">Instagram %1$s</string>
+    <string name="feat_group_browsing">Bläddra</string>
+    <string name="feat_group_messages">Meddelanden</string>
+    <string name="menu_lock_hidden">Lås och dolda chattar</string>
+    <string name="menu_hidden_chats">Dolda chattar</string>
+    <string name="menu_explore_search">Utforska och sök</string>
+    <string name="ig_dialog_unsent_clear_all">Rensa alla ångrade meddelanden</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Radera de sparade ångrade meddelandena i alla chattar? Det går inte att ångra.</string>
+    <string name="ig_menu_open_full_settings">Öppna alla inställningar</string>
+    <string name="menu_health_title">Funktionsstatus</string>
+</resources>

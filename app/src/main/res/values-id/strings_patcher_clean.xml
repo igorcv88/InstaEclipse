@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Setelah instal</string>
+    <string name="patch_clean">Hapus sisa file</string>
+    <string name="patch_clean_sub">Menghapus file kerja setelah Instagram terpasang. Disimpan jika gagal, agar bisa dicoba lagi.</string>
+    <string name="patch_delete_original">Hapus file Instagram asli</string>
+    <string name="patch_delete_original_sub">File yang kamu pilih, setelah Instagram terpasang</string>
+    <string name="patch_keep_copy">Simpan salinan file yang dipatch</string>
+    <string name="patch_clear_files">Hapus file patcher</string>
+    <string name="patch_clear_size">%1$s terpakai</string>
+    <string name="patch_clear_none">Tidak ada yang perlu dihapus</string>
+    <string name="patch_clear">Hapus</string>
+    <string name="patch_cleared">%1$s dibersihkan</string>
+    <string name="patch_original_kept">File asli tidak bisa dihapus. Kamu bisa menghapusnya sendiri.</string>
+    <string name="patch_started">Patch dimulai</string>
+    <string name="patch_pill_wait">Mem-patch…</string>
+    <string name="patch_pill_installing">Menginstal %1$d%%</string>
+    <string name="patch_pill_installing_wait">Menginstal…</string>
+</resources>

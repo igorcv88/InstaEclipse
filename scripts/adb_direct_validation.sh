@@ -19,7 +19,7 @@ echo "Recording ${SECONDS_TO_RUN}s. Follow the checklist below on the phone."
 cat <<'CHECK'
   1. Open a conversation with a kept photo: expect inline_index awaited/late, inline_presented frame_committed.
   2. Scroll up past one page: expect page_hook observer=... stage=reached and mirror_offer stage=persisted.
-  3. Thread menu > "Save the whole conversation now": expect "(IE|JumpFirst) ended reason=" and "save_whole result=".
+  3. Thread menu > "Save the whole conversation now": expect "(InstaEclipse | JumpFirst) ended reason=" and "save_whole result=".
   4. View-once (seen-after-keep ON, test account): open it; expect SeenAfterKeep held -> dispatch -> delivery result=confirmed.
   5. Other account: send plain text; open it once; refresh inbox. It must NOT turn unread again.
   6. Airplane mode, open "Saved conversation (offline)": pages must scroll with no network.

@@ -205,11 +205,11 @@ public final class DirectStoreScanner {
             }
         } catch (RuntimeException failure) {
             result.error = failure.getClass().getSimpleName();
-            ModuleLog.line("(IE|MediaLibrary) direct store scan failed: " + result.error);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) direct store scan failed: " + result.error);
         } finally {
             if (db != null) db.close();
         }
-        ModuleLog.line("(IE|MediaLibrary) direct store scan rows=" + result.rows + " offered=" + result.offered
+        ModuleLog.line("(InstaEclipse | MediaLibrary) direct store scan rows=" + result.rows + " offered=" + result.offered
                 + " fetchable=" + result.fetchable + " queued=" + result.queued
                 + " already_stored=" + result.alreadyStored + " skipped=" + result.skipped + " refused=" + result.refusedRows + (result.error == null ? "" : " error=" + result.error));
         return result;

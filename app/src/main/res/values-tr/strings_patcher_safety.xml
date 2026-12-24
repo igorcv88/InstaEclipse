@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Yamalı Instagram saklansın mı?</string>
+    <string name="patch_leave_body">Henüz yüklenmedi. Saklarsanız yamalayıcı bir dahaki sefere sunar, ya da %1$s yer açmak için silin.</string>
+    <string name="patch_leave_keep">Sonraya sakla</string>
+    <string name="patch_leave_delete">Sil</string>
+    <string name="patch_leave_stay">Kal</string>
+    <string name="patch_earlier_title">Daha önceki yamalı Instagram</string>
+    <string name="patch_earlier_body">Instagram %1$s yamalandı ve bekliyor. Şimdi yükleyin ya da %2$s yer açmak için silin.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">Yamalı dosya silindi.</string>
+</resources>

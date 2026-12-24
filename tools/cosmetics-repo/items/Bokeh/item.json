@@ -1,0 +1,20 @@
+{
+  "id": "Bokeh",
+  "kind": "wallpaper.live",
+  "title": "Bokeh",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "lights",
+    "calm"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {}
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp"
+  }
+}

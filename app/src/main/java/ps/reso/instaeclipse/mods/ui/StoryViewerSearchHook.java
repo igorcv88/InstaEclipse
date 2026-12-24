@@ -1,4 +1,7 @@
 package ps.reso.instaeclipse.mods.ui;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
+
+import ps.reso.instaeclipse.utils.core.IgModels;
 
 import android.app.Activity;
 import android.content.Context;
@@ -28,17 +31,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.users.UserUtils;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Search and locally sort your story's viewers (Instagram Plus–style; no Plus check is
@@ -55,7 +57,7 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  */
 public class StoryViewerSearchHook {
 
-    private static final String TAG = "(IE|ViewerSearch) ";
+    private static final String TAG = "(InstaEclipse | ViewerSearch) ";
     private static final Map<Object, String> QUERIES = Collections.synchronizedMap(new WeakHashMap<>());
     private static final StoryViewerSortModeCache SORT_MODES = new StoryViewerSortModeCache();
     private static final String SORT_PREFS = "ie_story_viewer_controls";
@@ -77,9 +79,9 @@ public class StoryViewerSearchHook {
                 recordClass = cl.loadClass(md.getClassName());
                 break;
             }
-            if (adapter == null) { ModuleLog.line(TAG + "❌ viewer adapter not found"); return; }
+            if (adapter == null) { ModuleLog.line(TAG + "❌ viewer adapter not found"); FeatureStatusTracker.setMissing("StoryViewerSearch"); return; }
             Method build = null;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(adapter)) {
+            for (Method m : adapter.getDeclaredMethods()) {
                 Class<?>[] p = m.getParameterTypes();
                 if (m.getReturnType() == void.class && p.length == 4 && p[0] == List.class
                         && p[1] == boolean.class && p[2] == boolean.class && p[3] == boolean.class) build = m;
@@ -90,7 +92,7 @@ public class StoryViewerSearchHook {
                 rebuild = md.getMethodInstance(cl);
                 break;
             }
-            if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); return; }
+            if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); FeatureStatusTracker.setMissing("StoryViewerSearch"); return; }
             // Verified against the supplied Instagram DEX: A07 appends rows; A0y
             // resets the row collection, rebuilds all sections and notifies the UI.
             if (rebuild == null && adapter.getName().equals("X.0Trv")
@@ -102,6 +104,7 @@ public class StoryViewerSearchHook {
             }
             if (rebuild == null) {
                 ModuleLog.line(TAG + "viewer rebuild unresolved; controls inactive");
+                FeatureStatusTracker.setMissing("StoryViewerSearch");
                 return;
             }
             build.setAccessible(true);
@@ -127,15 +130,15 @@ public class StoryViewerSearchHook {
                     + " rebuild=" + (rebuild != null ? rebuild.getName() : "none"));
             FeatureStatusTracker.setHooked("StoryViewerSearch");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ " + t);
+            ModuleLog.error(TAG + "❌ " + t);
         }
     }
 
     private static String username(Object record) {
         try {
             for (Class<?> k = record.getClass(); k != null && k != Object.class; k = k.getSuperclass())
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
-                    if (Modifier.isStatic(f.getModifiers()) || !f.getType().getName().equals("com.instagram.user.model.User")) continue;
+                for (Field f : k.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || !IgModels.isUserClass(f.getType().getName())) continue;
                     f.setAccessible(true);
                     return UserUtils.callUsernameGetter(f.get(record));
                 }
@@ -154,17 +157,36 @@ public class StoryViewerSearchHook {
             if (list == null || !(list.getParent() instanceof ViewGroup parent)) return;
             float d = act.getResources().getDisplayMetrics().density;
             int savedSort = resolveSortMode(adapter, act);
+            ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
+                    ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(act);
+            int fieldBg = ui.field;
+            int borderCol = ui.line;
+            int textCol = ui.text;
+            int hintCol = ui.sub;
             EditText et = new EditText(act);
-            et.setHint(I18n.t(act, R.string.ig_viewer_search_hint));
-            et.setSingleLine(true);
-            et.setTextColor(Color.WHITE);
-            et.setHintTextColor(0x99FFFFFF);
-            int ph = (int) (14 * d), pv = (int) (10 * d);
-            et.setPadding(ph, pv, ph, pv);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0x33FFFFFF);
-            bg.setCornerRadius(10 * d);
-            et.setBackground(bg);
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+                et.setHint(I18n.t(act, R.string.ig_viewer_search_hint));
+                et.setSingleLine(true);
+                et.setTextColor(textCol);
+                et.setHintTextColor(hintCol);
+                et.setTextSize(15);
+                et.setMinHeight((int) (48 * d));
+                int ph = (int) (14 * d), pv = (int) (10 * d);
+                et.setPadding(ph, pv, ph, pv);
+                android.graphics.drawable.Drawable searchIc = I18n.drawable(act, R.drawable.m3_search);
+                if (searchIc != null) {
+                    int sz = (int) (20 * d);
+                    searchIc.setBounds(0, 0, sz, sz);
+                    searchIc.setTint(hintCol);
+                    et.setCompoundDrawablePadding((int) (10 * d));
+                    et.setCompoundDrawablesRelative(searchIc, null, null, null);
+                }
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(fieldBg);
+                bg.setCornerRadius(16 * d);
+                bg.setStroke(Math.max(1, (int) d), borderCol);
+                et.setBackground(bg);
+            });
             et.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
@@ -186,14 +208,15 @@ public class StoryViewerSearchHook {
             sort.setText(sortLabel(act, savedSort));
             sort.setContentDescription(sortLabel(act, savedSort));
             sort.setSingleLine(true);
-            sort.setTextColor(Color.WHITE);
+            sort.setTextColor(textCol);
             sort.setTextSize(12f);
             sort.setGravity(Gravity.CENTER);
             sort.setPadding((int) (10 * d), (int) (10 * d),
                     (int) (10 * d), (int) (10 * d));
             GradientDrawable sortBg = new GradientDrawable();
-            sortBg.setColor(0x33FFFFFF);
-            sortBg.setCornerRadius(10 * d);
+            sortBg.setColor(fieldBg);
+            sortBg.setCornerRadius(16 * d);
+            sortBg.setStroke(Math.max(1, (int) d), borderCol);
             sort.setBackground(sortBg);
             sort.setOnClickListener(v -> showSortMenu(act, sort, adapter));
             controls.addView(sort, new LinearLayout.LayoutParams(
@@ -212,7 +235,7 @@ public class StoryViewerSearchHook {
                     controls.post(() -> { if (controls.isAttachedToWindow()) requestRebuild(adapter); });
                 ModuleLog.line(TAG + "search and sort added in " + parent.getClass().getSimpleName());
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "⚠️ add controls: " + t);
+                ModuleLog.error(TAG + "⚠️ add controls: " + t);
             }
         });
     }
@@ -239,7 +262,7 @@ public class StoryViewerSearchHook {
                 ModuleLog.line(TAG + "refresh completed sort=" + resolveSortMode(adapter, activity)
                         + " filtering=" + (query != null && !query.isEmpty()));
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "refresh failed: " + t.getClass().getSimpleName());
+                ModuleLog.error(TAG + "refresh failed: " + t.getClass().getSimpleName());
             }
         });
     }

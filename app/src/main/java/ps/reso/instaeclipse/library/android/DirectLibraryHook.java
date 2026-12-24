@@ -29,8 +29,8 @@ import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 
 /** Bindings observed in Instagram 454.0.0.0.55. The native adapter, media and receipts stay untouched. */
 public final class DirectLibraryHook {
@@ -55,18 +55,18 @@ public final class DirectLibraryHook {
         try {
             hookMediaAction(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(IE|MediaLibrary) message action unavailable: " + mismatch);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) message action unavailable: " + mismatch);
         }
         try {
             hookSharedMedia(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(IE|MediaLibrary) shared media unavailable: " + mismatch);
+            ModuleLog.line("(InstaEclipse | MediaLibrary) shared media unavailable: " + mismatch);
         }
         try {
             DirectInlinePreview.install(loader);
-            ModuleLog.line("(IE|MediaLibrary) 454 conventional inline preview installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 conventional inline preview installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(IE|MediaLibrary) inline preview unavailable: " + mismatch.getClass().getSimpleName());
+            ModuleLog.line("(InstaEclipse | MediaLibrary) inline preview unavailable: " + mismatch.getClass().getSimpleName());
         }
         DirectLiveCapture.install(context, loader);
     }
@@ -128,11 +128,11 @@ public final class DirectLibraryHook {
                                                     && CurrentConversation.revalidate(activity, foreground)));
                     prompt.show();
                 } catch (ReflectiveOperationException | RuntimeException mismatch) {
-                    ModuleLog.line("(IE|MediaLibrary) message identity unavailable");
+                    ModuleLog.line("(InstaEclipse | MediaLibrary) message identity unavailable");
                 }
             }
         });
-        ModuleLog.line("(IE|MediaLibrary) 454 message action installed");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 message action installed");
     }
 
     private static void hookSharedMedia(ClassLoader loader) throws ReflectiveOperationException {
@@ -172,7 +172,7 @@ public final class DirectLibraryHook {
                                         }
                                     }));
                         } catch (ReflectiveOperationException | RuntimeException mismatch) {
-                            ModuleLog.line("(IE|MediaLibrary) shared media identity unavailable");
+                            ModuleLog.line("(InstaEclipse | MediaLibrary) shared media identity unavailable");
                         }
                     }
                 });
@@ -182,7 +182,7 @@ public final class DirectLibraryHook {
                 removeButton(buttons.remove(param.thisObject));
             }
         });
-        ModuleLog.line("(IE|MediaLibrary) 454 shared media hook installed");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 shared media hook installed");
     }
 
     @SuppressLint("DiscouragedApi")

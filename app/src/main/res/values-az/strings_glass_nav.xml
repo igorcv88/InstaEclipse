@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_nav_size">Panelin ölçüsü</string>
+    <string name="ig_glass_nav_height">Hündürlük</string>
+    <string name="ig_glass_nav_width">En</string>
+    <string name="ig_glass_nav_lens">Seçilmiş tab</string>
+    <string name="ig_glass_nav_reset">Sıfırla</string>
+</resources>

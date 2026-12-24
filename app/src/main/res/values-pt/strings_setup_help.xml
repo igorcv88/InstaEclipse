@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Configurar</string>
+    <string name="home_get_vector">Obter o Vector</string>
+    <string name="home_not_set_up">Ainda não configurado</string>
+    <string name="home_not_set_up_sub">O InstaEclipse ainda não está no seu Instagram. São só alguns passos.</string>
+    <string name="home_not_active">Ainda não ativo no Instagram</string>
+    <string name="home_not_active_sub">No Vector, abra o InstaEclipse, marque o Instagram e reinicie o Instagram.</string>
+    <string name="home_paused">Em pausa após falhas</string>
+    <string name="home_paused_sub">A maioria das funcionalidades está desligada para o Instagram poder abrir. Para as ligar de novo, toque e segure a aba Pesquisar no Instagram, abra Resolver problemas e toque em Repor e reiniciar.</string>
+    <string name="home_repatch_body_shared">Aplique o patch de novo para ter tudo o que esta versão traz. A sessão mantém-se. Até lá, tem uma chave que qualquer pessoa pode usar, por isso as definições desta app não chegam até ele e as transferências estão em pausa.</string>
+    <string name="setup_root_steps">1. Instale o Vector 2.2 ou mais recente.\n2. No Vector, ative o InstaEclipse.\n3. Marque o Instagram na lista.\n4. Reinicie o Instagram.</string>
+    <string name="get_which_file">Que ficheiro escolher</string>
+    <string name="get_which_file_sub">No APKMirror, escolha o de %1$s, o tipo que este telemóvel usa. A maioria dos telemóveis precisa de arm64-v8a.</string>
+    <string name="get_back_to_patcher">Aplique o patch ao ficheiro que transferir</string>
+    <string name="get_back_to_patcher_sub">Transfira-o no APKMirror, depois volte e escolha-o no patcher. Não o instale aqui.</string>
+    <string name="get_back_to_patcher_button">Voltar ao patcher</string>
+    <string name="get_next_patch">Seguinte: aplicar patch ao Instagram</string>
+    <string name="get_next_patch_sub">Sem root, o InstaEclipse só funciona depois deste passo.</string>
+    <string name="patch_done_menu">Depois abra o menu</string>
+    <string name="patch_done_menu_sub">No Instagram, toque e segure a aba Pesquisar (a lupa).</string>
+    <string name="setup_framework_alt">O meu telemóvel tem root</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_nav_size">Μέγεθος μπάρας</string>
+    <string name="ig_glass_nav_height">Ύψος</string>
+    <string name="ig_glass_nav_width">Πλάτος</string>
+    <string name="ig_glass_nav_lens">Επιλεγμένη καρτέλα</string>
+    <string name="ig_glass_nav_reset">Επαναφορά</string>
+</resources>

@@ -9,8 +9,8 @@ import org.luckypray.dexkit.result.MethodData;
 import java.lang.reflect.Method;
 import java.util.List;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.Xposed.Module;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -60,6 +60,7 @@ public class GhostViewOnceHook {
 
         if (hooked.isEmpty()) {
             ModuleLog.line("(InstaEclipse | ViewOnce): ❌ No view-once seen-reporter method found");
+            FeatureStatusTracker.setMissing("GhostViewOnce");
             return;
         }
         DexKitCache.saveMethods(CACHE_KEY, hooked);
@@ -115,7 +116,7 @@ public class GhostViewOnceHook {
                 // The processor of a persisted mutation: skipping it must still complete Instagram's
                 // callback, or the conversation's mutation queue ("secondary-<thread>", shared with
                 // the normal thread seen and reactions) stays blocked behind it. onReporter does that.
-                if (FeatureFlags.isGhostViewOnce && param.method instanceof Method m
+                if (FeatureFlags.isGhostViewOnce && !GhostVisualReadBypass.isAnyActive() && param.method instanceof Method m
                         && ViewOnceSeenAfterKeep.onReporter(param.thisObject, m, param.args)) {
                     param.setResult(null);
                 }

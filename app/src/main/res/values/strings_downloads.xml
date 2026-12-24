@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">Split media by type</string>
+    <string name="dl_split_type_sub">Posts, Reels, stories, messages and Instants each get their own folder</string>
+    <string name="dl_post_date">Keep original post date</string>
+    <string name="dl_post_date_sub">Saved files get the date the post was shared, so your gallery sorts them by that date</string>
+    <string name="dl_quick_carousel">Quick carousel download</string>
+    <string name="dl_quick_carousel_sub">Save the item on screen right away, without asking current or all</string>
+    <string name="dl_data_saver">Data saver on mobile data</string>
+    <string name="dl_data_saver_sub">On mobile data and other metered networks, videos play at the lowest quality. Wi-Fi keeps your choice</string>
+    <string name="dl_hold_reels">Hold Reels for quality</string>
+    <string name="dl_hold_reels_sub">Touch and hold the Reels tab to choose the video quality</string>
+    <string name="dl_hdr">Normal brightness for HDR</string>
+    <string name="dl_hdr_sub">Show HDR photos and videos at normal brightness instead of letting the screen brighten for them</string>
+    <string name="dl_hold_reels_next">Applies to the next video that starts</string>
+    <string name="dl_buttons">Download button on Stories</string>
+    <string name="dl_buttons_sub">A download button right on Stories, next to the like button</string>
+    <string name="dl_select_posts">Select posts</string>
+    <string name="dl_select_count">%1$d selected</string>
+    <string name="dl_select_all">Select all</string>
+    <string name="dl_select_max">You can pick up to %1$d posts</string>
+    <string name="dl_select_none">Tap posts to select them</string>
+    <string name="dl_profile_select">Select posts on profiles</string>
+    <string name="dl_profile_select_sub">From the profile menu, pick several posts and download them together</string>
+    <string name="dl_button_posts">Download button on posts</string>
+    <string name="dl_button_posts_sub">A download button in the action bar of each post, left of Save</string>
+    <string name="dl_button_reels">Download button on Reels</string>
+    <string name="dl_button_reels_sub">A download button above the like button on each Reel</string>
+    <string name="dl_collections">Collections</string>
+    <string name="dl_collections_sub">Save to collection in the download dialog: the files go to their own folder and the same collection in Media Center</string>
+    <string name="dl_coll_pick">Save to collection</string>
+    <string name="dl_coll_title">Download to %1$s</string>
+    <string name="dl_coll_new">New collection</string>
+    <string name="dl_coll_name">Collection name</string>
+    <string name="dl_coll_bad_name">Type a name without / or \\</string>
+    <string name="dl_button_view_once">Download button in View Once</string>
+    <string name="dl_button_view_once_sub">A download button at the top of the View Once photo and video viewer</string>
+</resources>

@@ -1,4 +1,8 @@
 package ps.reso.instaeclipse.mods.misc;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
+
+import ps.reso.instaeclipse.utils.core.IgModels;
+import ps.reso.instaeclipse.utils.core.DexKitCache;
 
 import android.app.Activity;
 import android.content.ClipData;
@@ -36,8 +40,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.mods.ui.UIHookManager;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -45,7 +49,6 @@ import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.users.UserUtils;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Search inside the comments sheet (#230).
@@ -54,7 +57,7 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  *   "select_comment_screen_pin_comment_tap" (X.054n on 452, X.0BCO on 451). Its static UI-state
  *   builder (the static method taking the VM class among its params and returning an object)
  *   is re-run on every update; after it we collect the rows that carry a User (author) and the
- *   comment text (longest String field) — i.e. every comment loaded so far.
+ *   comment text (longest String field) - i.e. every comment loaded so far.
  * - Sheet fragment = class whose onViewCreated uses "Failed to ingest comments close signal"
  *   (X.0Ivg on 452, X.0RtS on 451); a small "Search comments" pill is added there.
  * - The pill opens a dialog: type to filter by author or text; tap a result to copy it.
@@ -62,12 +65,11 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  */
 public class CommentSearchHook {
 
-    private static final String TAG = "(IE|CommentSearch) ";
-    private static final String USER = "com.instagram.user.model.User";
+    private static final String TAG = "(InstaEclipse | CommentSearch) ";
     /** {username, text, comment id, parent comment id ("" = top level), likes, reply count, created (s), media id};
      *  the post caption row has no ids (its user = the post author) */
     private static volatile List<String[]> latest = new ArrayList<>();
-    /** The latest comment UI-state object and the comments-sheet fragment — walked at export time to
+    /** The latest comment UI-state object and the comments-sheet fragment - walked at export time to
      *  find the post's Media object (so the post's own photos/videos can be saved with the comments). */
     private static volatile Object lastState;
     private static java.lang.ref.WeakReference<Object> lastFragment = new java.lang.ref.WeakReference<>(null);
@@ -76,6 +78,13 @@ public class CommentSearchHook {
     private static Method commentSerializer, jsonWriterMethod;
     private static Class<?> jsonFactory;
     private static final Map<Object, String[]> ROW_CACHE = Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    /** Comment rows by comment id. Since 459 the list's row models no longer hold the Comment they were
+     *  made from (only its id), so each Comment is noted when Instagram turns it into a row. */
+    private static final Map<String, String[]> BY_ID = Collections.synchronizedMap(new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String[]> e) { return size() > 5000; }
+    });
+    private static final java.util.regex.Pattern NUMERIC = java.util.regex.Pattern.compile("[0-9_:.-]+");
     /** the open comments sheet (its list is scrolled by "Load all") */
     private static java.lang.ref.WeakReference<View> sheet = new java.lang.ref.WeakReference<>(null);
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -87,57 +96,115 @@ public class CommentSearchHook {
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
-            Class<?> vm = null;
-            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("select_comment_screen_pin_comment_tap")))) {
-                vm = cl.loadClass(md.getClassName());
-                break;
-            }
-            if (vm == null) { ModuleLog.line(TAG + "❌ view-model not found"); return; }
-            int builders = 0;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(vm)) {
-                if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType().isPrimitive()
-                        || m.getReturnType() == void.class || m.getParameterCount() < 10) continue;
-                boolean takesVm = false;
-                for (Class<?> p : m.getParameterTypes()) if (p == vm) takesVm = true;
-                if (!takesVm) continue;
-                XposedBridge.hookMethod(m, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                        if (!FeatureFlags.commentSearch || param.getResult() == null) return;
-                        List<String[]> rows = collect(param.getResult());
-                        if (!rows.isEmpty()) { latest = rows; lastState = param.getResult(); }
+            List<Method> buildersList = DexKitCache.methods("CommentSearch.builders", cl, () -> {
+                List<Method> out = new ArrayList<>();
+                try {
+                    Class<?> foundVm = null;
+                    for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                            .usingStrings("select_comment_screen_pin_comment_tap")))) {
+                        foundVm = cl.loadClass(md.getClassName());
+                        break;
                     }
-                });
-                builders++;
+                    if (foundVm == null) return out;
+                    DexKitCache.saveString("CommentSearch.vmClass", foundVm.getName());
+                    for (Method m : foundVm.getDeclaredMethods()) {
+                        if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType().isPrimitive()
+                                || m.getReturnType() == void.class || m.getParameterCount() < 10) continue;
+                        boolean takesVm = false;
+                        for (Class<?> p : m.getParameterTypes()) if (p == foundVm) takesVm = true;
+                        if (takesVm) out.add(m);
+                    }
+                } catch (Throwable t) {
+                    ModuleLog.error(TAG + "⚠️ builders: " + t);
+                    FeatureStatusTracker.lookupFailed();
+                }
+                return out;
+            });
+            Class<?> vm = null;
+            String vmName = DexKitCache.loadString("CommentSearch.vmClass");
+            if (vmName != null) {
+                try { vm = cl.loadClass(vmName); } catch (Throwable ignored) {}
+            } else if (!buildersList.isEmpty()) {
+                vm = buildersList.get(0).getDeclaringClass();
+                DexKitCache.saveString("CommentSearch.vmClass", vm.getName());
+            }
+            if (vm == null) { ModuleLog.line(TAG + "❌ view-model not found"); FeatureStatusTracker.setMissing("CommentSearch"); return; }
+            int builders = 0;
+            for (Method m : buildersList) {
+                try {
+                    XposedBridge.hookMethod(m, new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                            if (!FeatureFlags.commentSearch || param.getResult() == null) return;
+                            List<String[]> rows = collect(param.getResult());
+                            if (!rows.isEmpty()) { latest = rows; lastState = param.getResult(); }
+                        }
+                    });
+                    builders++;
+                } catch (Throwable ignored) {}
             }
             try {
-                for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                        .usingStrings("parent_comment_id", "child_comment_count").returnType("void").paramCount(2)))) {
-                    Method m = md.getMethodInstance(cl);
-                    if (Modifier.isStatic(m.getModifiers())) { commentSerializer = m; break; }
-                }
-                if (commentSerializer != null) {
+                List<Method> serializers = DexKitCache.methods("CommentSearch.serializer", cl, () -> {
+                    List<Method> out = new ArrayList<>();
+                    try {
+                        for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                                .usingStrings("parent_comment_id", "child_comment_count").returnType("void").paramCount(2)))) {
+                            Method m = md.getMethodInstance(cl);
+                            if (Modifier.isStatic(m.getModifiers())) { out.add(m); break; }
+                        }
+                    } catch (Throwable t) {
+                        ModuleLog.error(TAG + "⚠️ serializer: " + t);
+                    }
+                    return out;
+                });
+                if (!serializers.isEmpty()) {
+                    commentSerializer = serializers.get(0);
                     Class<?> gen = commentSerializer.getParameterTypes()[0];
-                    for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                            .paramTypes("java.io.Writer").returnType(gen.getName())))) {
-                        Method m = md.getMethodInstance(cl);
-                        if (Modifier.isStatic(m.getModifiers())) continue;
-                        try { m.getDeclaringClass().getConstructor(); jsonWriterMethod = m; jsonFactory = m.getDeclaringClass(); break; }
-                        catch (NoSuchMethodException ignored) {}
+                    List<Method> writers = DexKitCache.methods("CommentSearch.writer", cl, () -> {
+                        List<Method> out = new ArrayList<>();
+                        try {
+                            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                                    .paramTypes("java.io.Writer").returnType(gen.getName())))) {
+                                Method m = md.getMethodInstance(cl);
+                                if (Modifier.isStatic(m.getModifiers())) continue;
+                                try { m.getDeclaringClass().getConstructor(); out.add(m); break; }
+                                catch (NoSuchMethodException ignored) {}
+                            }
+                        } catch (Throwable t) {
+                            ModuleLog.error(TAG + "⚠️ json writer: " + t);
+                        }
+                        return out;
+                    });
+                    if (!writers.isEmpty()) {
+                        jsonWriterMethod = writers.get(0);
+                        jsonFactory = jsonWriterMethod.getDeclaringClass();
                     }
                     commentSerializer.setAccessible(true);
                 }
                 ModuleLog.line(TAG + "comment json: serializer=" + (commentSerializer != null) + " factory=" + (jsonFactory != null));
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "⚠️ comment json: " + t);
+                ModuleLog.error(TAG + "⚠️ comment json: " + t);
             }
-            int frags = 0;
-            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("Failed to ingest comments close signal")))) {
-                Class<?> frag = cl.loadClass(md.getClassName());
+            int mappers = hookRowMapper(bridge, cl);
+            List<Method> fragmentMethods = DexKitCache.methods("CommentSearch.fragmentOvc", cl, () -> {
+                List<Method> out = new ArrayList<>();
                 try {
-                    Method ovc = frag.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class);
+                    for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                            .usingStrings("Failed to ingest comments close signal")))) {
+                        Class<?> frag = cl.loadClass(md.getClassName());
+                        try {
+                            out.add(frag.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class));
+                        } catch (NoSuchMethodException ignored) {}
+                        break;
+                    }
+                } catch (Throwable t) {
+                    ModuleLog.error(TAG + "⚠️ fragment: " + t);
+                }
+                return out;
+            });
+            int frags = 0;
+            for (Method ovc : fragmentMethods) {
+                try {
                     XposedBridge.hookMethod(ovc, new XC_MethodHook() {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
@@ -146,14 +213,66 @@ public class CommentSearchHook {
                         }
                     });
                     frags++;
-                    break;
-                } catch (NoSuchMethodException ignored) {}
+                } catch (Throwable ignored) {}
             }
-            ModuleLog.line(TAG + "✅ vm " + vm.getName() + " builders=" + builders + " fragments=" + frags);
+            ModuleLog.line(TAG + "✅ vm " + vm.getName() + " builders=" + builders + " rowMappers=" + mappers + " fragments=" + frags);
             if (builders > 0 && frags > 0) FeatureStatusTracker.setHooked("CommentSearch");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ " + t);
+            ModuleLog.error(TAG + "❌ " + t);
         }
+    }
+
+    /** 459+: note every Comment that Instagram turns into a list row (static row (session, comment, parent, ...)). */
+    private static int hookRowMapper(DexKitBridge bridge, ClassLoader cl) {
+        if (commentSerializer == null) return 0;
+        Class<?> comment = commentSerializer.getParameterTypes()[1];
+        int n = 0;
+        for (Method m : DexKitCache.methods("CommentSearch.rowMapper", cl, () -> {
+            List<Method> out = new ArrayList<>();
+            try {
+                for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("commentId=", " parentCommentId=", "photo_comment_child_missing_overlay_info")))) {
+                    Method c = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(c.getModifiers()) && java.util.Arrays.asList(c.getParameterTypes()).contains(comment)) out.add(c);
+                }
+            } catch (Throwable t) {
+                ModuleLog.error(TAG + "⚠️ row mapper: " + t);
+            }
+            return out;
+        })) {
+            try {
+                int at = java.util.Arrays.asList(m.getParameterTypes()).indexOf(comment);
+                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (!FeatureFlags.commentSearch || param.args[at] == null) return;
+                        String u = authorOf(param.args[at]);
+                        String[] row = u != null ? commentRow(param.args[at], u) : null;
+                        if (row != null) BY_ID.put(row[2], row);
+                    }
+                });
+                n++;
+            } catch (Throwable t) {
+                ModuleLog.error(TAG + "⚠️ row mapper hook: " + t);
+            }
+        }
+        return n;
+    }
+
+    /** The commenter's username, from the Comment's user fields. */
+    private static String authorOf(Object comment) {
+        String name = null;
+        for (Class<?> k = comment.getClass(); k != null && k != Object.class; k = k.getSuperclass())
+            for (Field f : k.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !IgModels.isUserClass(f.getType().getName())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(comment);
+                    String u = v != null ? UserUtils.callUsernameGetter(v) : null;
+                    if (u != null) name = u;
+                } catch (Throwable ignored) {}
+            }
+        return name;
     }
 
     /** Every (author, text) row reachable from the UI state, in order, de-duplicated. */
@@ -175,16 +294,19 @@ public class CommentSearchHook {
             if (!n.startsWith("X.") && !n.startsWith("com.instagram.")) continue;
             Object user = null;
             String text = null;
+            List<String> ids = new ArrayList<>();
             for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass())
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+                for (Field f : k.getDeclaredFields()) {
                     if (Modifier.isStatic(f.getModifiers())) continue;
                     try {
                         f.setAccessible(true);
                         Object v = f.get(o);
                         if (v == null) continue;
-                        if (f.getType().getName().equals(USER)) user = v;
+                        if (IgModels.isUserClass(f.getType().getName())) user = v;
                         else if (v instanceof String s) {
-                            if (!s.startsWith("http") && !TOKEN.matcher(s).matches()
+                            // an id is longer than most comments: it must not win as "the longest text"
+                            if (NUMERIC.matcher(s).matches()) ids.add(s);
+                            else if (!s.startsWith("http") && !TOKEN.matcher(s).matches()
                                     && (text == null || s.length() > text.length())) text = s;
                         } else if (d < 4 && !f.getType().isPrimitive() && !(v instanceof Number) && !(v instanceof Boolean)) {
                             q.add(new Object[]{v, d + 1});
@@ -198,7 +320,9 @@ public class CommentSearchHook {
                 String[] row = u != null ? commentRow(o, u) : null;
                 if (row != null) { out.put(row[2], row); continue; } // by comment id (newer state wins)
             }
-            if (text != null && !text.isEmpty() && !text.matches("[0-9_:.-]+")) {
+            String[] noted = ids.isEmpty() ? null : CommentRows.forIds(BY_ID, ids, UserUtils.callUsernameGetter(user));
+            if (noted != null) { out.put(noted[2], noted); continue; }
+            if (text != null && !text.isEmpty()) {
                 String u = UserUtils.callUsernameGetter(user);
                 if (u == null || text.equals(u)) continue;
                 out.putIfAbsent(u + "\u0000" + text, new String[]{u, text, "", "", "", "", "", "", "", ""});
@@ -237,11 +361,11 @@ public class CommentSearchHook {
             String[] media = commentMedia(j);
             row[8] = media[0];
             row[9] = media[1];
-            if (row[1].isEmpty() && !media[0].isEmpty()) row[1] = "gif".equals(media[1]) ? "🖼 GIF" : "🖼 Image";
+            if (row[1].isEmpty() && !media[0].isEmpty()) row[1] = "gif".equals(media[1]) ? "[GIF]" : "[Image]";
             ROW_CACHE.put(c, row);
             return row;
         } catch (Throwable t) {
-            if (!rowLogged) { rowLogged = true; ModuleLog.line(TAG + "⚠️ comment json: " + (t.getCause() != null ? t.getCause() : t)); }
+            if (!rowLogged) { rowLogged = true; ModuleLog.error(TAG + "⚠️ comment json: " + (t.getCause() != null ? t.getCause() : t)); }
             return null;
         }
     }
@@ -302,27 +426,24 @@ public class CommentSearchHook {
         if (row != null && row.findViewWithTag("ie_comment_search") != null) return;
         Context ctx = root.getContext();
         float d = ctx.getResources().getDisplayMetrics().density;
-        TextView pill = new TextView(ctx);
-        pill.setTag("ie_comment_search");
-        pill.setText("🔍 " + I18n.t(ctx, R.string.ig_comment_search));
-        pill.setTextColor(Color.WHITE);
-        pill.setTextSize(13);
-        int ph = (int) (12 * d), pv = (int) (6 * d);
-        pill.setPadding(ph, pv, ph, pv);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xCC3A3A3C);
-        bg.setCornerRadius(16 * d);
-        pill.setBackground(bg);
-        pill.setOnClickListener(v -> {
+        boolean dark = (ctx.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        int surface = dark ? 0xEB1C2126 : 0xF5FFF8F8;
+        int border = dark ? 0x33FFFFFF : 0x1F000000;
+        int fg = dark ? 0xFFF5F5F5 : 0xFF111111;
+        String label = I18n.t(ctx, R.string.ig_comment_search);
+
+        View.OnClickListener openSearch = v -> {
             try {
                 showSearch(v.getContext());
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "⚠️ search dialog: " + t);
+                ModuleLog.error(TAG + "⚠️ search dialog: " + t);
             }
-        });
+        };
         // In the sheet header the bottom sheet's touch handling swallows the click (DOWN/UP reach
         // the pill but performClick never runs), so act on UP ourselves.
-        pill.setOnTouchListener((v, e) -> {
+        View.OnTouchListener sheetTouch = (v, e) -> {
             switch (e.getActionMasked()) {
                 case android.view.MotionEvent.ACTION_DOWN:
                     if (v.getParent() != null) v.getParent().requestDisallowInterceptTouchEvent(true);
@@ -338,27 +459,44 @@ public class CommentSearchHook {
                 default:
                     return true;
             }
-        });
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        lp.topMargin = (int) (34 * d);   // header row, left of the centered "Comments" title
-        lp.leftMargin = (int) (12 * d);
-        pill.setClickable(true);
-        pill.setElevation(30 * d);
-        pill.setTranslationZ(30 * d);
-        // Preferred: in the sheet's header row next to the "Comments" title (on 452 the list
-        // container starts below the header, so a fixed top margin put the pill on the first comment).
+        };
+
+        // Preferred: a 48dp icon button in the sheet's header row next to the "Comments" title.
         if (row != null) {
             try {
-                ViewGroup.LayoutParams hl = headerParams(row, (int) (12 * d));
+                ViewGroup.LayoutParams hl = headerParams(row, (int) (8 * d));
                 if (hl != null) {
-                    // compact in the header (the full label would cover the centred title)
-                    pill.setText("🔍");
-                    pill.setContentDescription(I18n.t(ctx, R.string.ig_comment_search));
-                    row.addView(pill, hl);
-                    if (!(row instanceof FrameLayout)) { // centred like the title: move it to the row start
-                        final int margin = (int) (12 * d);
-                        pill.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    int target = (int) (48 * d);
+                    hl.width = target;
+                    hl.height = target;
+                    android.widget.ImageView btn = new android.widget.ImageView(ctx);
+                    btn.setTag("ie_comment_search");
+                    android.graphics.drawable.Drawable ic = I18n.drawable(ctx, R.drawable.m3_search);
+                    ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+                        if (ic != null) {
+                            btn.setImageDrawable(ic);
+                            btn.setImageTintList(android.content.res.ColorStateList.valueOf(fg));
+                        }
+                        btn.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+                        int pad = (int) (13 * d);
+                        btn.setPadding(pad, pad, pad, pad);
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setShape(GradientDrawable.OVAL);
+                        bg.setColor(dark ? 0x26FFFFFF : 0x12000000);
+                        bg.setStroke(Math.max(1, (int) d), border);
+                        btn.setBackground(bg);
+                    });
+                    btn.setContentDescription(label);
+                    btn.setClickable(true);
+                    btn.setFocusable(true);
+                    btn.setElevation(30 * d);
+                    btn.setTranslationZ(30 * d);
+                    btn.setOnClickListener(openSearch);
+                    btn.setOnTouchListener(sheetTouch);
+                    row.addView(btn, hl);
+                    if (!(row instanceof FrameLayout)) {
+                        final int margin = (int) (8 * d);
+                        btn.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                             boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
                             v.setTranslationX(rtl ? (row.getWidth() - margin) - r : margin - l);
                         });
@@ -366,9 +504,51 @@ public class CommentSearchHook {
                     return;
                 }
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "⚠️ header pill: " + t);
+                ModuleLog.error(TAG + "⚠️ header pill: " + t);
             }
         }
+
+        LinearLayout pill = new LinearLayout(ctx);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(pill);
+        pill.setTag("ie_comment_search");
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setMinimumHeight((int) (48 * d));
+        pill.setPadding((int) (14 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(surface);
+            bg.setCornerRadius(24 * d);
+            bg.setStroke(Math.max(1, (int) d), border);
+            pill.setBackground(bg);
+            android.graphics.drawable.Drawable ic = I18n.drawable(ctx, R.drawable.m3_search);
+            if (ic != null) {
+                android.widget.ImageView iv = new android.widget.ImageView(ctx);
+                iv.setImageDrawable(ic);
+                iv.setImageTintList(android.content.res.ColorStateList.valueOf(fg));
+                iv.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams((int) (18 * d), (int) (18 * d));
+                ilp.setMarginEnd((int) (8 * d));
+                pill.addView(iv, ilp);
+            }
+            TextView tv = new TextView(ctx);
+            tv.setText(label);
+            tv.setTextColor(fg);
+            tv.setTextSize(13.5f);
+            tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            pill.addView(tv);
+        });
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        pill.setElevation(30 * d);
+        pill.setTranslationZ(30 * d);
+        pill.setOnClickListener(openSearch);
+        pill.setOnTouchListener(sheetTouch);
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        lp.topMargin = (int) (34 * d);
+        lp.setMarginStart((int) (12 * d));
         try {
             if (g instanceof FrameLayout) { g.addView(pill, lp); pill.bringToFront(); }
             else {
@@ -377,7 +557,7 @@ public class CommentSearchHook {
                 g.addView(overlay, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "⚠️ pill: " + t);
+            ModuleLog.error(TAG + "⚠️ pill: " + t);
         }
     }
 
@@ -415,7 +595,7 @@ public class CommentSearchHook {
         ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams)
                 src.getClass().getConstructor(int.class, int.class).newInstance(w, w);
         for (Class<?> k = src.getClass(); k != null && k != Object.class; k = k.getSuperclass())
-            for (java.lang.reflect.Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+            for (java.lang.reflect.Field f : k.getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || !f.getType().isPrimitive()) continue;
                 try { f.setAccessible(true); f.set(lp, f.get(src)); } catch (Throwable ignored) {}
             }
@@ -433,15 +613,18 @@ public class CommentSearchHook {
         if (act == null) act = UIHookManager.getCurrentActivity();
         final Context ctx = act != null ? act : c;
         final float d = ctx.getResources().getDisplayMetrics().density;
-        final boolean dark = (ctx.getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        final int cBg = dark ? 0xFF1C1C1E : 0xFFFFFFFF;
-        final int cField = dark ? 0xFF2C2C2E : 0xFFEFEFF2;
-        final int cText = dark ? 0xFFF5F5F5 : 0xFF111111;
-        final int cSub = dark ? 0xFF9A9AA0 : 0xFF6B6B70;
-        final int cDivider = dark ? 0x22FFFFFF : 0x14000000;
-        final int cAccent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(0xFF0095F6);
-        final int cHighlight = dark ? 0x660095F6 : 0x400095F6;
+        final ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
+                ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(ctx);
+        final boolean dark = ui.dark;
+        final int cBg = ui.bg;
+        final int cField = ui.field;
+        final int cText = ui.text;
+        final int cSub = ui.sub;
+        final int cBorder = ui.line;
+        final int cDivider = (ui.text & 0x00FFFFFF) | (dark ? 0x22000000 : 0x14000000);
+        final int cAccent = ui.accent;
+        final int cOnAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(cAccent);
+        final int cHighlight = (cAccent & 0x00FFFFFF) | (dark ? 0x55000000 : 0x38000000);
 
         final List<String[]> all = new ArrayList<>(latest);
         final List<Object[]> shown = new ArrayList<>();
@@ -449,16 +632,20 @@ public class CommentSearchHook {
         final int[] matches = {0};
         final String[] query = {""};
 
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
         android.app.Dialog dlg = new android.app.Dialog(ctx);
         dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
 
         LinearLayout card = new LinearLayout(ctx);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(card);
         card.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (18 * d);
-        card.setPadding(pad, pad, pad, (int) (10 * d));
-        card.setBackground(round(cBg, 22 * d));
+        int pad = (int) (20 * d);
+        card.setPadding(pad, (int) (18 * d), pad, (int) (12 * d));
+        GradientDrawable cardBg = round(cBg, 28 * d);
+        cardBg.setStroke(Math.max(1, (int) d), cBorder);
+        card.setBackground(cardBg);
 
-        // header: title + close
+        // header: title + 48dp vector close
         LinearLayout header = new LinearLayout(ctx);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(ctx);
@@ -467,66 +654,77 @@ public class CommentSearchHook {
         title.setTextSize(19);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView close = new TextView(ctx);
-        close.setText("✕");
-        close.setTextSize(18);
-        close.setTextColor(cSub);
-        close.setPadding((int) (10 * d), (int) (4 * d), (int) (4 * d), (int) (4 * d));
+        View close = iconAction(ctx, R.drawable.m3_close, cSub, I18n.t(ctx, R.string.ig_dialog_close), d);
         close.setOnClickListener(v -> dlg.dismiss());
         header.addView(close);
         card.addView(header);
 
-        // search field with clear button
+        // search field with m3_search icon and 48dp clear button
         LinearLayout field = new LinearLayout(ctx);
         field.setGravity(Gravity.CENTER_VERTICAL);
-        field.setBackground(round(cField, 14 * d));
-        field.setPadding((int) (12 * d), 0, (int) (6 * d), 0);
-        TextView glass = new TextView(ctx);
-        glass.setText("🔍");
-        glass.setTextSize(15);
-        field.addView(glass);
+        GradientDrawable fieldBg = round(cField, 16 * d);
+        fieldBg.setStroke(Math.max(1, (int) d), cBorder);
+        field.setBackground(fieldBg);
+        field.setPaddingRelative((int) (12 * d), 0, (int) (4 * d), 0);
+        android.graphics.drawable.Drawable searchIc = I18n.drawable(ctx, R.drawable.m3_search);
+        if (searchIc != null) {
+            android.widget.ImageView glass = new android.widget.ImageView(ctx);
+            glass.setImageDrawable(searchIc);
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
+                    () -> glass.setImageTintList(android.content.res.ColorStateList.valueOf(cSub)));
+            glass.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams((int) (20 * d), (int) (20 * d));
+            glp.setMarginEnd((int) (6 * d));
+            field.addView(glass, glp);
+        }
         EditText et = new EditText(ctx);
         et.setSingleLine(true);
         et.setBackground(null);
         et.setTextColor(cText);
         et.setHintTextColor(cSub);
         et.setTextSize(15);
+        et.setMinHeight((int) (48 * d));
         et.setHint(I18n.t(ctx, R.string.ig_comment_search_field_hint));
-        et.setPadding((int) (8 * d), (int) (12 * d), (int) (8 * d), (int) (12 * d));
+        et.setPadding((int) (6 * d), (int) (12 * d), (int) (6 * d), (int) (12 * d));
         field.addView(et, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView clear = new TextView(ctx);
-        clear.setText("✕");
-        clear.setTextColor(cSub);
-        clear.setTextSize(14);
-        clear.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+        View clear = iconAction(ctx, R.drawable.m3_close, cSub, I18n.t(ctx, R.string.ig_dialog_unsent_clear_yes), d);
         clear.setVisibility(View.GONE);
         clear.setOnClickListener(v -> et.setText(""));
         field.addView(clear);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        flp.topMargin = (int) (14 * d);
+        flp.topMargin = (int) (12 * d);
         card.addView(field, flp);
 
-        // status row: counts + Load all pill
+        // status row: counts + Export / Load all pills (stacks at large font sizes)
+        boolean largeFont = ctx.getResources().getConfiguration().fontScale >= 1.3f;
         LinearLayout status = new LinearLayout(ctx);
-        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setOrientation(largeFont ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        status.setGravity(largeFont ? Gravity.START : Gravity.CENTER_VERTICAL);
         TextView count = new TextView(ctx);
         count.setTextColor(cSub);
         count.setTextSize(13);
-        status.addView(count, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LinearLayout btnRow = new LinearLayout(ctx);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+
         TextView loadBtn = new TextView(ctx);
         loadBtn.setText(I18n.t(ctx, R.string.ig_comment_search_load_all));
-        loadBtn.setTextColor(Color.WHITE);
+        loadBtn.setTextColor(cOnAccent);
         loadBtn.setTextSize(13);
         loadBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        loadBtn.setPadding((int) (14 * d), (int) (7 * d), (int) (14 * d), (int) (7 * d));
-        loadBtn.setBackground(round(cAccent, 16 * d));
+        loadBtn.setGravity(Gravity.CENTER);
+        loadBtn.setMinHeight((int) (44 * d));
+        loadBtn.setPadding((int) (16 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
+        loadBtn.setBackground(round(cAccent, 22 * d));
         TextView exportBtn = new TextView(ctx);
         exportBtn.setText(I18n.t(ctx, R.string.ig_comment_export));
         exportBtn.setTextColor(cAccent);
         exportBtn.setTextSize(13);
         exportBtn.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        exportBtn.setPadding((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (6 * d));
-        GradientDrawable outline = round(Color.TRANSPARENT, 16 * d);
+        exportBtn.setGravity(Gravity.CENTER);
+        exportBtn.setMinHeight((int) (44 * d));
+        exportBtn.setPadding((int) (16 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
+        GradientDrawable outline = round(Color.TRANSPARENT, 22 * d);
         outline.setStroke(Math.max(1, (int) (1.5f * d)), cAccent);
         exportBtn.setBackground(outline);
         exportBtn.setOnClickListener(v -> {
@@ -545,8 +743,17 @@ public class CommentSearchHook {
         });
         LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         elp.setMarginEnd((int) (8 * d));
-        status.addView(exportBtn, elp);
-        status.addView(loadBtn);
+        btnRow.addView(exportBtn, elp);
+        btnRow.addView(loadBtn);
+        if (largeFont) {
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.bottomMargin = (int) (6 * d);
+            status.addView(count, clp);
+            status.addView(btnRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        } else {
+            status.addView(count, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            status.addView(btnRow);
+        }
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         slp.topMargin = (int) (10 * d);
         card.addView(status, slp);
@@ -554,14 +761,17 @@ public class CommentSearchHook {
         android.widget.ProgressBar bar = new android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal);
         bar.setIndeterminate(true);
         bar.setVisibility(View.INVISIBLE);
-        bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(cAccent));
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
+                () -> bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(cAccent)));
         card.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * d)));
 
         // results
         ListView lv = new ListView(ctx);
-        lv.setDivider(new android.graphics.drawable.ColorDrawable(cDivider));
-        lv.setDividerHeight(Math.max(1, (int) d / 2));
-        lv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            lv.setDivider(new android.graphics.drawable.ColorDrawable(cDivider));
+            lv.setDividerHeight(Math.max(1, (int) d / 2));
+            lv.setSelector(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        });
         lv.setVerticalScrollBarEnabled(false);
         android.widget.BaseAdapter ad = new android.widget.BaseAdapter() {
             public int getCount() { return shown.size(); }
@@ -571,6 +781,7 @@ public class CommentSearchHook {
             public int getItemViewType(int i) { return (int) shown.get(i)[0]; }
             public boolean isEnabled(int i) { return true; }
             public View getView(int i, View conv, ViewGroup parent) {
+                return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
                 Object[] e = shown.get(i);
                 String[] r = (String[]) e[1];
                 boolean reply = (boolean) e[2];
@@ -578,7 +789,7 @@ public class CommentSearchHook {
                 if ((int) e[0] == 1) { // "View N replies" / "Hide replies"
                     LinearLayout t = new LinearLayout(ctx);
                     t.setGravity(Gravity.CENTER_VERTICAL);
-                    t.setPadding((int) (48 * d), (int) (2 * d), 0, (int) (10 * d));
+                    t.setPaddingRelative((int) (48 * d), (int) (2 * d), 0, (int) (10 * d));
                     View line = new View(ctx);
                     line.setBackgroundColor(cSub);
                     t.addView(line, new LinearLayout.LayoutParams((int) (24 * d), Math.max(1, (int) d)));
@@ -587,12 +798,12 @@ public class CommentSearchHook {
                     tv.setTextColor(cSub);
                     tv.setTextSize(13);
                     tv.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-                    tv.setPadding((int) (10 * d), 0, 0, 0);
+                    tv.setPaddingRelative((int) (10 * d), 0, 0, 0);
                     t.addView(tv);
                     return t;
                 }
                 LinearLayout row = new LinearLayout(ctx);
-                row.setPadding(indent, (int) ((reply ? 7 : 11) * d), 0, (int) ((reply ? 7 : 11) * d));
+                row.setPaddingRelative(indent, (int) ((reply ? 7 : 11) * d), 0, (int) ((reply ? 7 : 11) * d));
                 TextView av = new TextView(ctx);
                 av.setText(r[0].isEmpty() ? "?" : r[0].substring(0, 1).toUpperCase(Locale.ROOT));
                 av.setGravity(Gravity.CENTER);
@@ -607,7 +818,7 @@ public class CommentSearchHook {
                 row.addView(av, new LinearLayout.LayoutParams(sz, sz));
                 LinearLayout col = new LinearLayout(ctx);
                 col.setOrientation(LinearLayout.VERTICAL);
-                col.setPadding((int) (12 * d), 0, 0, 0);
+                col.setPaddingRelative((int) (12 * d), 0, 0, 0);
                 LinearLayout top = new LinearLayout(ctx);
                 top.setGravity(Gravity.CENTER_VERTICAL);
                 TextView user = new TextView(ctx);
@@ -636,6 +847,7 @@ public class CommentSearchHook {
                 col.addView(text);
                 row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                 return row;
+                });
             }
         };
         lv.setAdapter(ad);
@@ -752,6 +964,37 @@ public class CommentSearchHook {
             w.setLayout((int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), ViewGroup.LayoutParams.WRAP_CONTENT);
             w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+        });
+    }
+
+    private static View iconAction(Context ctx, int resId, int tint, String label, float d) {
+        int target = (int) (48 * d);
+        android.graphics.drawable.Drawable ic = I18n.drawable(ctx, resId);
+        if (ic != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(ctx);
+            iv.setLayoutParams(new LinearLayout.LayoutParams(target, target));
+            iv.setImageDrawable(ic);
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
+                    () -> iv.setImageTintList(android.content.res.ColorStateList.valueOf(tint)));
+            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            int p = (int) (12 * d);
+            iv.setPadding(p, p, p, p);
+            iv.setContentDescription(label);
+            iv.setClickable(true);
+            iv.setFocusable(true);
+            return iv;
+        }
+        TextView tv = new TextView(ctx);
+        tv.setText("✕");
+        tv.setTextSize(18);
+        tv.setTextColor(tint);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMinimumWidth(target);
+        tv.setMinimumHeight(target);
+        tv.setContentDescription(label);
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        return tv;
     }
 
     /** Gives focus back to IG's window (or takes it again) while the dialog stays shown and tappable. */
@@ -855,8 +1098,8 @@ public class CommentSearchHook {
                                     ? "<video class=media controls preload=none src=\"" + name + "\" onerror=\"this.remove()\"></video>"
                                     : "<img class=media loading=lazy src=\"" + name + "\" onerror=\"this.remove()\">");
                         }
-                        ModuleLog.line(TAG + "post media: " + pi + " item(s) for " + mediaId);
-                    } catch (Throwable t) { ModuleLog.line(TAG + "post media failed: " + t); }
+                        ModuleLog.line(TAG + "post media: " + pi + " item(s) for " + ps.reso.instaeclipse.utils.log.LogRedact.id(mediaId));
+                    } catch (Throwable t) { ModuleLog.error(TAG + "post media failed: " + t); }
                 }
                 Map<String, List<String[]>> kids = new java.util.HashMap<>();
                 Set<String> ids = new java.util.HashSet<>();
@@ -892,7 +1135,7 @@ public class CommentSearchHook {
                  .append(".replies{margin:6px 0 0 50px;border-left:2px solid var(--line);padding-left:10px}")
                  .append(".replies .c{margin-top:6px;padding:10px 12px;border-radius:14px}.replies .av{width:28px;height:28px;font-size:12px}")
                  .append("details>summary{cursor:pointer;color:var(--sub);font-size:13px;font-weight:600;margin:6px 0 0 50px;list-style:none}")
-                 .append("details>summary::before{content:'— ';}mark{background:var(--mark);color:inherit;border-radius:3px}")
+                 .append("details>summary::before{content:'· ';}mark{background:var(--mark);color:inherit;border-radius:3px}")
                  .append(".foot{color:var(--sub);font-size:12px;text-align:center;margin:20px 0 8px}.hide{display:none!important}")
                  .append(".media{display:block;margin-top:8px;max-width:min(260px,100%);max-height:320px;border-radius:12px;border:1px solid var(--line)}")
                  .append(".postmedia{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.postmedia .media{margin-top:0;max-width:min(200px,46%)}")
@@ -941,7 +1184,7 @@ public class CommentSearchHook {
 
                 // Preferred path: hand the HTML + comment media to the companion service, which saves
                 // everything into <SAF folder>/comments/<folder>/ and inlines the media as base64 data
-                // URIs — so GIF/image comments are kept on device and never expire.
+                // URIs - so GIF/image comments are kept on device and never expire.
                 String saf = FeatureFlags.downloaderCustomUri;
                 boolean delegated = false;
                 if (saf != null && !saf.isEmpty()) {
@@ -961,34 +1204,56 @@ public class CommentSearchHook {
                             it.putExtra("mediaNames", ns);
                             it.putExtra("mediaMimes", ms);
                         }
+                        final String page = h.toString();
                         ps.reso.instaeclipse.utils.ipc.CompanionBridge.downloadLegacy(ctx, it, error -> {
-                            if (error != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, error, android.widget.Toast.LENGTH_LONG).show());
+                            if (error == null) return;
+                            if (ps.reso.instaeclipse.mods.media.FeedVideoDownloadHook.saveLocallyInstead(error)) {
+                                // The installed app couldn't take it (one older than this code refuses what it
+                                // doesn't know): Instagram writes the export itself.
+                                ModuleLog.line(TAG + "companion: " + error + "; writing locally");
+                                new Thread(() -> {
+                                    try {
+                                        writeCommentsLocally(ctx, file, page, media, cCount);
+                                    } catch (Throwable t) {
+                                        ModuleLog.error(TAG + "❌ local export: " + t);
+                                        MAIN.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_toast_download_failed, String.valueOf(t.getMessage())), Toast.LENGTH_SHORT).show());
+                                    }
+                                }, "IE-CommentExport").start();
+                                return;
+                            }
+                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx,
+                                            ps.reso.instaeclipse.utils.ipc.CompanionBridge.userMessage(ctx, error), Toast.LENGTH_LONG).show());
                         });
                         delegated = true;
                         ModuleLog.line(TAG + "delegated comment export (" + cCount + " comments, "
-                                + media.size() + " media) to companion service: " + folder);
+                                + media.size() + " media) to companion service");
                     } catch (Throwable t) {
-                        ModuleLog.line(TAG + "comment export delegate failed, writing locally: " + t);
+                        ModuleLog.error(TAG + "comment export delegate failed, writing locally: " + t);
                     }
                 }
 
-                if (!delegated) {
-                    // No SAF folder set: fall back to the old single-file export with the media still
-                    // pointing at the Instagram CDN links (which work only until they expire).
-                    String html = h.toString();
-                    for (String[] m : media) html = html.replace("src=\"" + m[1] + "\"", "src=\"" + esc(m[0]) + "\"");
-                    try (java.io.OutputStream out = ps.reso.instaeclipse.mods.media.FeedVideoDownloadHook.openCommentsExport(ctx, file)) {
-                        out.write(html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                    }
-                    ModuleLog.line(TAG + "exported " + cCount + " comments to " + file);
-                    MAIN.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_comment_export_done, cCount, file), Toast.LENGTH_LONG).show());
-                }
+                if (!delegated) writeCommentsLocally(ctx, file, h.toString(), media, cCount);
             } catch (Throwable t) {
-                ModuleLog.line(TAG + "❌ export: " + t);
+                ModuleLog.error(TAG + "❌ export: " + t);
                 MAIN.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_toast_download_failed, String.valueOf(t.getMessage())), Toast.LENGTH_SHORT).show());
             }
         }).start();
+    }
+
+    /**
+     * The single-file export, written by Instagram itself: with no SAF folder set, or when the app
+     * couldn't take it. The media keep pointing at the Instagram CDN links (which work only until
+     * they expire).
+     */
+    private static void writeCommentsLocally(Context ctx, String file, String html, List<String[]> media, int cCount)
+            throws Exception {
+        for (String[] m : media) html = html.replace("src=\"" + m[1] + "\"", "src=\"" + esc(m[0]) + "\"");
+        try (java.io.OutputStream out = ps.reso.instaeclipse.mods.media.FeedVideoDownloadHook.openCommentsExport(ctx, file)) {
+            out.write(html.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        ModuleLog.line(TAG + "exported " + cCount + " comments");
+        MAIN.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_comment_export_done, cCount, file), Toast.LENGTH_LONG).show());
     }
 
     private static void commentHtml(StringBuilder h, String[] r, java.text.SimpleDateFormat fmt,
@@ -1081,27 +1346,29 @@ public class CommentSearchHook {
                             List<String> urls;
                             try { urls = ps.reso.instaeclipse.mods.media.FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, o); }
                             catch (Throwable ex) { urls = null; }
-                            ModuleLog.line(TAG + "post media candidate " + o.getClass().getName() + " id=" + s + " urls=" + (urls == null ? 0 : urls.size()));
+                            ModuleLog.line(TAG + "post media candidate " + o.getClass().getName() + " id=" + ps.reso.instaeclipse.utils.log.LogRedact.id(s) + " urls=" + (urls == null ? 0 : urls.size()));
                             if (urls != null && !urls.isEmpty()) return urls;
                         }
                     }
                 }
                 for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass())
-                    for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+                    for (Field f : k.getDeclaredFields()) {
                         if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) continue;
                         try { f.setAccessible(true); Object v = f.get(o); if (v != null) q.add(v); } catch (Throwable ignored) {}
                     }
             } catch (Throwable ignored) {}
         }
-        ModuleLog.line(TAG + "walkForMedia: " + seen.size() + " nodes, " + candidates + " id-bearing, no match for " + mediaId);
+        ModuleLog.line(TAG + "walkForMedia: " + seen.size() + " nodes, " + candidates + " id-bearing, no match for " + ps.reso.instaeclipse.utils.log.LogRedact.id(mediaId));
         return new ArrayList<>();
     }
 
     private static GradientDrawable round(int color, float radius) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(radius);
-        return g;
+        return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(color);
+            g.setCornerRadius(radius);
+            return g;
+        });
     }
 
     private static final int[] AVATAR_COLORS = {0xFFE1306C, 0xFF833AB4, 0xFFF77737, 0xFF0095F6, 0xFF00A86B, 0xFFC13584, 0xFFFD1D1D, 0xFF5851DB};
@@ -1134,7 +1401,8 @@ public class CommentSearchHook {
         // Reels open comments in a half-height sheet; at that size the list can't scroll far
         // enough for Instagram to fetch more pages. Drag the sheet open to full height first.
         if (root != null && expandSheet(root)) {
-            MAIN.postDelayed(() -> startLoadAll(progress, done), 700);
+            loading = () -> startLoadAll(progress, done); // kept in "loading" so stopLoading() cancels it too
+            MAIN.postDelayed(loading, 700);
             return;
         }
         startLoadAll(progress, done);
@@ -1178,7 +1446,7 @@ public class CommentSearchHook {
             ModuleLog.line(TAG + "load all: opening the sheet to full height");
             return true;
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "⚠️ expand sheet: " + t);
+            ModuleLog.error(TAG + "⚠️ expand sheet: " + t);
             return false;
         }
     }
@@ -1195,11 +1463,17 @@ public class CommentSearchHook {
         final long started = System.currentTimeMillis();
         final long[] lastChange = {started};
         final int[] lastCount = {latest.size()};
+        // Safe pacing: each expand/scroll step waits a random 0.7–1.6 s (3–6 s every 8 steps).
+        // Tapping "load all" again or closing the sheet still cancels via stopLoading().
+        final ps.reso.instaeclipse.utils.pacing.SafePacer pacer =
+                ps.reso.instaeclipse.utils.pacing.SafePacer.create(ps.reso.instaeclipse.utils.feature.FeatureFlags.safePacing);
+        final long maxRunMs = pacer.isEnabled() ? 10 * 60_000 : 5 * 60_000;
+        final int[] step = {0};
         loading = new Runnable() {
             @Override
             public void run() {
                 if (loading != this) return;
-                if (!list.isAttachedToWindow() || System.currentTimeMillis() - started > 5 * 60_000) {
+                if (!list.isAttachedToWindow() || System.currentTimeMillis() - started > maxRunMs) {
                     loading = null;
                     done.run();
                     return;
@@ -1223,8 +1497,11 @@ public class CommentSearchHook {
                     done.run();
                     return;
                 }
-                MAIN.postDelayed(this, rv ? ps.reso.instaeclipse.utils.core.Pace.between(300, 600, 1100)
-                        : ps.reso.instaeclipse.utils.core.Pace.between(450, 800, 1300));
+                long base = rv ? 300 : 450;
+                long delay = Math.max(base, pacer.delayBefore(++step[0]));
+                // the extra paced wait is not "idle": don't let a long pause end loading early
+                lastChange[0] += delay - base;
+                MAIN.postDelayed(this, delay);
             }
         };
         MAIN.post(loading);
@@ -1292,7 +1569,7 @@ public class CommentSearchHook {
                     }
                     boolean ok = cur != null && cur.isClickable()
                             && p.performAction(target, android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
-                    logA11y("click '" + t + "' via " + (target == id ? "itself" : "parent " + target) + " -> " + ok);
+                    logA11y("click via " + (target == id ? "itself" : "parent " + target) + " -> " + ok);
                     if (ok) clicked++;
                 }
                 for (int i = 0; i < n.getChildCount(); i++) q.add((int) (((long) childIdMethod.invoke(n, i)) >> 32));
@@ -1301,7 +1578,7 @@ public class CommentSearchHook {
             if (clicked > 0) ModuleLog.line(TAG + "load all: opened " + clicked + " reply thread(s)");
             return clicked;
         } catch (Throwable t) {
-            logA11y(String.valueOf(t.getCause() != null ? t.getCause() : t));
+            logA11yError(String.valueOf(t.getCause() != null ? t.getCause() : t));
             return 0;
         }
     }
@@ -1319,6 +1596,10 @@ public class CommentSearchHook {
 
     private static void logA11y(String msg) {
         ModuleLog.line(TAG + "replies: " + msg);
+    }
+
+    private static void logA11yError(String msg) {
+        ModuleLog.error(TAG + "replies: " + msg);
     }
 
     /** RecyclerView scrolls directly; other lists (Compose) get a synthetic upward drag. */

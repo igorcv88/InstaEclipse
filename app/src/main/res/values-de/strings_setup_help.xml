@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Einrichten</string>
+    <string name="home_get_vector">Vector holen</string>
+    <string name="home_not_set_up">Noch nicht eingerichtet</string>
+    <string name="home_not_set_up_sub">InstaEclipse ist noch nicht in deinem Instagram. Das dauert nur ein paar Schritte.</string>
+    <string name="home_not_active">Noch nicht aktiv in Instagram</string>
+    <string name="home_not_active_sub">Öffne in Vector InstaEclipse, hake Instagram an und starte Instagram dann neu.</string>
+    <string name="home_paused">Pausiert nach Abstürzen</string>
+    <string name="home_paused_sub">Die meisten Funktionen sind aus, damit sich Instagram öffnen lässt. Um sie wieder einzuschalten, halte in Instagram den Such-Tab gedrückt, öffne „Probleme beheben“ und tippe auf „Zurücksetzen &amp; neu starten“.</string>
+    <string name="home_repatch_body_shared">Patche es erneut, um alles aus dieser Version zu bekommen. Du bleibst angemeldet. Bis dahin hat es einen Schlüssel, den jeder nutzen kann, deshalb kommen Einstellungen aus dieser App nicht an und Downloads sind pausiert.</string>
+    <string name="setup_root_steps">1. Installiere Vector 2.2 oder neuer.\n2. Schalte InstaEclipse in Vector ein.\n3. Hake Instagram in der Liste an.\n4. Starte Instagram neu.</string>
+    <string name="get_which_file">Welche Datei du nimmst</string>
+    <string name="get_which_file_sub">Wähle auf APKMirror die Datei für %1$s, den Typ, den dieses Handy nutzt. Die meisten Handys brauchen arm64-v8a.</string>
+    <string name="get_back_to_patcher">Patche die heruntergeladene Datei</string>
+    <string name="get_back_to_patcher_sub">Lade sie auf APKMirror herunter, geh dann zurück und wähle sie im Patcher aus. Installiere sie hier nicht.</string>
+    <string name="get_back_to_patcher_button">Zurück zum Patcher</string>
+    <string name="get_next_patch">Weiter: Instagram patchen</string>
+    <string name="get_next_patch_sub">Ohne Root funktioniert InstaEclipse erst nach diesem Schritt.</string>
+    <string name="patch_done_menu">Dann öffne das Menü</string>
+    <string name="patch_done_menu_sub">Halte in Instagram den Such-Tab (Lupe) gedrückt.</string>
+    <string name="setup_framework_alt">Mein Handy ist gerootet</string>
+</resources>

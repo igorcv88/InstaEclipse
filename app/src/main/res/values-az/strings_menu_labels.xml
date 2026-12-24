@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Baxılmamış hekayələr, ana lentdə deyil</string>
+    <string name="menu_sub_free_app_icons">Instagram loqosunu basılı saxlayın</string>
+    <string name="menu_sub_photo_zoom">Fotonu basılı saxlayın</string>
+    <string name="menu_sub_extreme_mode">Instagram-ı yenidən quraşdırana qədər bu açarları kilidləyir</string>
+    <string name="menu_sub_saved_collections">Hər kolleksiyaya kilid düyməsi əlavə edir</string>
+    <string name="menu_hdr_links">Keçidlər</string>
+    <string name="menu_hdr_meta">Meta AI və təkliflər</string>
+    <string name="menu_hdr_uploads">Göndərmələr</string>
+</resources>

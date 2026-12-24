@@ -24,7 +24,15 @@ public final class DownloadEngine {
     }
     private DownloadEngine() { }
     private static final long RESERVE_BYTES = 16L * 1024 * 1024;
+    /**
+     * How a job is going. [phase] is one of the PHASE_ names; for a byte count [total] is the
+     * file's length or -1, for {@link #PHASE_RETRYING} [done] is the try about to start and
+     * [total] the number of tries.
+     */
     public interface Progress { void onProgress(String phase, long done, long total); }
+    public static final String PHASE_MEDIA = "Downloading media", PHASE_VIDEO = "Downloading video",
+            PHASE_AUDIO = "Downloading audio", PHASE_JOINING = "Joining tracks without re-encoding",
+            PHASE_VERIFYING = "Verifying saved tracks", PHASE_RETRYING = "Retrying";
     public static final class Cancellation {
         private volatile boolean cancelled;
         private Runnable closer;
@@ -44,11 +52,17 @@ public final class DownloadEngine {
         public final String status;
         /** Fixed diagnostic tags only; never exception messages, URLs, IDs or file paths. */
         public final String diagnostic;
+        /** For a connection that failed every try, what went wrong; null otherwise. */
+        public final FetchRetry.Problem problem;
         Failure(String status, String message, boolean offer) {
             this(status, message, offer, "");
         }
         private Failure(String status, String message, boolean offer, String diagnostic) {
+            this(status, message, offer, diagnostic, null);
+        }
+        private Failure(String status, String message, boolean offer, String diagnostic, FetchRetry.Problem problem) {
             super(message); this.status = status; this.canOfferFallback = offer; this.diagnostic = diagnostic;
+            this.problem = problem;
         }
     }
     public static final class Result implements AutoCloseable {
@@ -142,8 +156,8 @@ public final class DownloadEngine {
         try {
             checkCancelled(cancel);
             Downloader.Result fetched = Downloader.fetch(url, kind, destination,
-                    new MediaUrlPolicy(MediaUrlPolicy.DNS, hop -> !MediaUrlPolicy.proxied(hop)),
-                    capacity(context.getCacheDir().getUsableSpace(), false), progress(cancel, listenerOrSilent, "Downloading media"));
+                    new MediaUrlPolicy(MediaUrlPolicy.DNS, hop -> !MediaUrlPolicy.proxied(hop), kind == Downloader.Kind.IMAGE),
+                    capacity(context.getCacheDir().getUsableSpace(), false), progress(cancel, listenerOrSilent, PHASE_MEDIA));
             require(fetched);
             if (kind == Downloader.Kind.AUDIO) inspect(destination, true, null, cancel, audioSource);
             else if (kind == Downloader.Kind.VIDEO)
@@ -183,16 +197,20 @@ public final class DownloadEngine {
                 return attempt.run(choice, invalidManifest || i > 0);
             } catch (Failure failure) {
                 if (first == null) first = failure;
-                boolean terminal = failure.status.equals("CANCELLED") || failure.status.equals("STORAGE");
+                // A lower rendition can't fix the network or the storage, so neither is tried on.
+                boolean terminal = failure.status.equals("CANCELLED") || failure.status.equals("STORAGE")
+                        || failure.problem != null;
                 if (terminal) throw failure;
                 if (!request.options.allowFallback) {
                     boolean offer = i + 1 < plan.choices.size();
                     throw new Failure(failure.status, failure.getMessage() + (offer
-                            ? ". Best selection failed; choose an explicit lower-quality fallback to retry." : ""), offer, failure.diagnostic);
+                            ? ". Best selection failed; choose an explicit lower-quality fallback to retry." : ""), offer, failure.diagnostic,
+                            failure.problem);
                 }
             }
         }
-        throw new Failure(first.status, first.getMessage() + ". No permitted candidate completed successfully.", false, first.diagnostic);
+        throw new Failure(first.status, first.getMessage() + ". No permitted candidate completed successfully.", false,
+                first.diagnostic, first.problem);
     }
 
     private static Result run(File cache, DownloadRequest request, RenditionPicker.Choice choice,
@@ -204,7 +222,7 @@ public final class DownloadEngine {
             checkCancelled(cancellation);
             long cap = capacity(cache.getUsableSpace(), choice.dash);
             File video = temp(cache, files), audio = null;
-            Downloader.Progress reporting = progress(cancellation, progress, "Downloading video");
+            Downloader.Progress reporting = progress(cancellation, progress, PHASE_VIDEO);
             MediaUrlPolicy policy = new MediaUrlPolicy(MediaUrlPolicy.DNS, url -> !MediaUrlPolicy.proxied(url));
             Downloader.Result fetched = Downloader.fetch(choice.video.url, Downloader.Kind.VIDEO, video,
                     policy, cap, reporting);
@@ -217,7 +235,7 @@ public final class DownloadEngine {
                     audio = temp(cache, files);
                     require(Downloader.fetch(choice.audio.url, Downloader.Kind.AUDIO, audio, policy,
                             Math.min(Downloader.MAX_BYTES - video.length(), Math.min(cap, capacity(cache.getUsableSpace(), true))),
-                            progress(cancellation, progress, "Downloading audio")));
+                            progress(cancellation, progress, PHASE_AUDIO)));
                 }
                 checkCancelled(cancellation);
                 if (cache.getUsableSpace() < video.length() + (audio == null ? 0 : audio.length()) + RESERVE_BYTES)
@@ -241,7 +259,7 @@ public final class DownloadEngine {
                 mime = "video/mp4";
             }
             phase = DownloadDiagnostics.Phase.INSPECT_OUTPUT;
-            progress.onProgress("Verifying saved tracks", 0, -1);
+            progress.onProgress(PHASE_VERIFYING, 0, -1);
             Metadata verified = inspect(video, choice.expectAudio, choice.video, cancellation);
             phase = DownloadDiagnostics.Phase.VERIFY_OUTPUT;
             if (before != null) verifyJoined(before, beforeAudio, verified);
@@ -292,15 +310,31 @@ public final class DownloadEngine {
         catch (IOException e) { throw new Failure("STORAGE", "Temporary storage could not create a media file", false); }
     }
     static void require(Downloader.Result result) throws Failure {
-        if (!result.ok()) throw new Failure(result.status == Downloader.Status.STORAGE_ERROR ? "STORAGE" : result.status.name(),
-                "Selected media download failed: " + result.reason, false);
+        if (result.ok()) return;
+        String status = result.status == Downloader.Status.STORAGE_ERROR ? "STORAGE" : result.status.name();
+        // A connection that failed every try is said in plain words; the technical reason, which
+        // names no address, stays in the diagnostic for the log.
+        if (result.problem != null)
+            throw new Failure(status, plainProblem(result.problem), false, result.reason, result.problem);
+        throw new Failure(status, "Selected media download failed: " + result.reason, false);
+    }
+
+    /** English words for a network problem, for logs and for callers that show the message as is. */
+    public static String plainProblem(FetchRetry.Problem problem) {
+        switch (problem) {
+            case TIMEOUT: return "the connection timed out";
+            case OFFLINE: return "no internet connection";
+            case SERVER: return "Instagram's server is busy right now";
+            default: return "the connection was lost";
+        }
     }
     private static Downloader.Progress progress(Cancellation cancel, Progress progress, String phase) {
         return new Downloader.Progress() {
             @Override public void transferred(long done, long total) { progress.onProgress(phase, done, total); }
             @Override public void reading(Runnable closer) { cancel.reading(closer); }
             @Override public boolean cancelled() { return cancel.isCancelled(); }
-            @Override public void joining() { progress.onProgress("Joining tracks without re-encoding", 0, -1); }
+            @Override public void joining() { progress.onProgress(PHASE_JOINING, 0, -1); }
+            @Override public void retrying(int attempt, int attempts) { progress.onProgress(PHASE_RETRYING, attempt, attempts); }
         };
     }
     private static void checkCancelled(Cancellation cancel) throws Failure {
@@ -462,12 +496,55 @@ public final class DownloadEngine {
         return samples > 0 && duration > 0 && last - first + durationTolerance(duration) < duration;
     }
 
+    /**
+     * Joins an already fetched DASH video track and its (optional) audio track into {@code out}
+     * through the verified engine route: inspection of both sources, {@link Mp4Join} for VP9/AV1
+     * or sparse tracks (MediaMuxer can not write those), the interleaved native muxer otherwise,
+     * then inspection of the result against its sources. Used by the legacy Original-quality path
+     * instead of its own sequential MediaMuxer copy. On any failure {@code out} is deleted.
+     */
+    public static void joinVerified(File video, File audio, File out, Cancellation cancellation) throws Failure {
+        if (Looper.myLooper() == Looper.getMainLooper()) throw new Failure("THREAD", "Downloads must run on a worker thread", false);
+        Cancellation cancel = cancellation == null ? new Cancellation() : cancellation;
+        DownloadRequest.Rendition anyVideo = new DownloadRequest.Rendition("", 0, 0, 0, "", 0);
+        DownloadDiagnostics.Phase phase = DownloadDiagnostics.Phase.INSPECT_VIDEO;
+        boolean complete = false;
+        try {
+            checkCancelled(cancel);
+            Metadata before = inspect(video, false, anyVideo, cancel);
+            if (before.hasAudio) throw new Failure("JOIN", "DASH video unexpectedly contains embedded audio", false);
+            Metadata beforeAudio = null;
+            if (audio != null) {
+                phase = DownloadDiagnostics.Phase.INSPECT_AUDIO;
+                beforeAudio = inspect(audio, true, null, cancel);
+            }
+            phase = usesPortableJoin(before, beforeAudio)
+                    ? DownloadDiagnostics.Phase.JOIN_PORTABLE : DownloadDiagnostics.Phase.JOIN_NATIVE;
+            if (!joinTracks(video, audio, out, before, beforeAudio, cancel, (p, d, t) -> { }))
+                throw new Failure("CANCELLED", "Download cancelled", false);
+            if (out.length() > Downloader.MAX_BYTES)
+                throw new Failure("TOO_LARGE", "Joined output exceeds the media size limit", false);
+            phase = DownloadDiagnostics.Phase.INSPECT_OUTPUT;
+            Metadata verified = inspect(out, audio != null, anyVideo, cancel);
+            phase = DownloadDiagnostics.Phase.VERIFY_OUTPUT;
+            verifyJoined(before, beforeAudio, verified);
+            checkCancelled(cancel);
+            complete = true;
+        } catch (Failure e) { throw e;
+        } catch (IOException | RuntimeException e) {
+            checkCancelled(cancel);
+            throw diagnosedFailure(phase, e);
+        } finally {
+            if (!complete) Downloader.delete(out);
+        }
+    }
+
     /** Shared production route for already inspected DASH sources; no quality or encoding change. */
     static boolean joinTracks(File video, File audio, File out, Metadata sourceVideo, Metadata sourceAudio,
             Cancellation cancellation, Progress listener) throws IOException {
         checkCancelled(cancellation);
         return usesPortableJoin(sourceVideo, sourceAudio)
-                ? Mp4Join.join(video, audio, out, progress(cancellation, listener, "Joining tracks without re-encoding"))
+                ? Mp4Join.join(video, audio, out, progress(cancellation, listener, PHASE_JOINING))
                 : nativeJoin(video, audio, out, cancellation);
     }
 

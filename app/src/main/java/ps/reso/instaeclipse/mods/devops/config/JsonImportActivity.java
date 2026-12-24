@@ -1,6 +1,5 @@
 package ps.reso.instaeclipse.mods.devops.config;
 
-import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
@@ -8,7 +7,6 @@ import android.os.Bundle;
 import android.widget.Toast;
 
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
 
 import ps.reso.instaeclipse.R;
@@ -21,8 +19,12 @@ public class JsonImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Recreated while the picker is open: its result is delivered to this instance; a second
+        // chooser on top would make the user pick twice.
+        if (savedInstanceState != null) return;
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("application/json");
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, ps.reso.instaeclipse.utils.core.FilePick.JSON_MIMES);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         startActivityForResult(Intent.createChooser(intent, getString(R.string.json_select_config)), PICK_JSON_FILE);
     }
@@ -32,6 +34,16 @@ public class JsonImportActivity extends Activity {
         if (requestCode == PICK_JSON_FILE) {
             if (resultCode == RESULT_OK && data != null) {
                 Uri uri = data.getData();
+                if (uri == null) {
+                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_cancelled), Toast.LENGTH_SHORT).show();
+                    finish();
+                    return;
+                }
+                if (!ps.reso.instaeclipse.utils.core.FilePick.accepts(this, uri, ps.reso.instaeclipse.utils.core.FilePick.JSON_EXTS)) {
+                    ps.reso.instaeclipse.utils.core.FilePick.wrongFile(this, ".json");
+                    finish();
+                    return;
+                }
                 try (InputStream inputStream = getContentResolver().openInputStream(uri)) {
                     String json = ps.reso.instaeclipse.utils.ipc.BrokerPayload.readConfig(inputStream);
                     if (json.startsWith("{") && json.endsWith("}")) {
@@ -54,14 +66,25 @@ public class JsonImportActivity extends Activity {
                             Intent broadcast = new Intent(action);
                             broadcast.setPackage(targetPackage);
                             broadcast.putExtra("json_content", json);
-                            sendBroadcast(broadcast);
-                            ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_sent), Toast.LENGTH_SHORT).show();
+                            if (ACTION_IMPORT_CONFIG.equals(action)) {
+                                // Success only once Instagram confirms it wrote the file; a closed
+                                // Instagram never received it.
+                                android.content.Context app = getApplicationContext();
+                                ps.reso.instaeclipse.utils.ipc.HostCommands.sendConfig(this, broadcast, applied ->
+                                        ps.reso.instaeclipse.utils.toast.IeToast.relayFromCompanion(app, app.getString(
+                                                applied == ps.reso.instaeclipse.utils.ipc.HostCommands.Applied.DONE ? R.string.ig_toast_config_imported
+                                                        : applied == ps.reso.instaeclipse.utils.ipc.HostCommands.Applied.FAILED ? R.string.ig_toast_config_import_failed
+                                                        : R.string.qa_ig_no_answer), Toast.LENGTH_LONG));
+                            } else {
+                                sendBroadcast(broadcast);
+                                ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_sent), Toast.LENGTH_SHORT).show();
+                            }
                         }
                     } else {
                         ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_not_valid), Toast.LENGTH_LONG).show();
                     }
                 } catch (Exception e) {
-                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_read_failed, "Cannot read this configuration (maximum 200,000 characters)"), Toast.LENGTH_LONG).show();
+                    ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.qa_json_too_large), Toast.LENGTH_LONG).show();
                 }
             } else {
                 ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, getString(R.string.json_cancelled), Toast.LENGTH_SHORT).show();
@@ -70,9 +93,8 @@ public class JsonImportActivity extends Activity {
         finish();
     }
 
-    @SuppressLint("NewApi")
     private String readStream(InputStream inputStream) {
-        Scanner scanner = new Scanner(inputStream, StandardCharsets.UTF_8).useDelimiter("\\A");
+        Scanner scanner = new Scanner(inputStream, "UTF-8").useDelimiter("\\A");
         return scanner.hasNext() ? scanner.next() : "";
     }
 }

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">No se puede leer este archivo. Un archivo de ajustes puede tener hasta 200.000 caracteres.</string>
+    <string name="qa_dl_bad_request">no se pudo leer el contenido seleccionado</string>
+    <string name="qa_dl_save_failed">no se pudo guardar el archivo</string>
+    <string name="qa_export_failed">no se pudo terminar la exportación</string>
+    <string name="qa_translate_chooser">Traducir</string>
+    <string name="qa_hue_a11y">Tono, %1$s</string>
+    <string name="qa_companion_unreachable">No se puede conectar con la app InstaEclipse. Instala o abre InstaEclipse y vuelve a intentarlo.</string>
+    <string name="qa_companion_busy">InstaEclipse está ocupado. Vuelve a intentarlo en un momento.</string>
+    <string name="qa_companion_failed">InstaEclipse no pudo hacerlo. Vuelve a intentarlo.</string>
+    <string name="qa_companion_denied">InstaEclipse no lo permitió. Abre InstaEclipse y comprueba que este Instagram está aprobado.</string>
+    <string name="qa_companion_open_screen">Vuelve a esa pantalla e inténtalo de nuevo.</string>
+    <string name="qa_companion_bad_request">No se pudo leer esta solicitud. Vuelve a intentarlo.</string>
+    <string name="qa_ig_no_answer">Instagram no respondió. Abre Instagram y vuelve a intentarlo.</string>
+    <string name="qa_config_none">Instagram aún no tiene configuración de desarrollador. Importa una primero.</string>
+    <string name="qa_config_export_failed">Instagram no pudo leer su configuración de desarrollador.</string>
+    <string name="qa_ig_follow_words">Seguir|Seguir también|Seguir de vuelta</string>
+    <string name="qa_ig_message">Mensaje|Enviar mensaje</string>
+    <string name="qa_ig_edit_profile">Editar perfil</string>
+    <string name="qa_ig_share_profile">Compartir perfil</string>
+    <string name="qa_ig_options_words">Opciones|Más opciones</string>
+    <string name="qa_ig_note_prompt">El mood de hoy...</string>
+    <string name="qa_legacy_hide_save">Ocultar Guardar en todas partes</string>
+    <string name="qa_legacy_hide_save_sub">Interruptor antiguo. Quita el botón Guardar de todas las publicaciones, como las dos filas de Guardar de arriba.</string>
+    <string name="qa_legacy_hide_repost">Ocultar Republicar en todas partes</string>
+    <string name="qa_legacy_hide_repost_sub">Interruptor antiguo. Quita el botón Republicar de todas las publicaciones, como las dos filas de Republicar de arriba.</string>
+    <string name="qa_legacy_highlights">Ocultar historias destacadas (interruptor antiguo)</string>
+    <string name="qa_legacy_highlights_sub">Interruptor antiguo. Funciona como Ocultar la barra de destacadas de arriba.</string>
+    <string name="qa_legacy_chat_calls">Ocultar botones de llamada (interruptor antiguo)</string>
+    <string name="qa_legacy_chat_calls_sub">Interruptor antiguo. Funciona como Ocultar botones de llamada en Más opciones.</string>
+</resources>

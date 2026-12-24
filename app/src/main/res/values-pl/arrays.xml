@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Północne zaćmienie</item>
+        <item>Czysty OLED</item>
+        <item>Arktyczny szron</item>
+        <item>Różowe złoto</item>
+        <item>Głębia oceanu</item>
+        <item>Leśne korony</item>
+        <item>Bursztynowy zachód</item>
+        <item>Lawendowy sen</item>
+        <item>Kwiat wiśni</item>
+        <item>Cyber neon</item>
+        <item>Kawa mokka</item>
+        <item>Królewski fiolet</item>
+        <item>Świeża mięta</item>
+        <item>Łupek Pro</item>
+        <item>Rafa koralowa</item>
+        <item>Nordycki lód</item>
+        <item>Złota godzina</item>
+        <item>Zieleń Matrixa</item>
+        <item>Ametystowa noc</item>
+        <item>Delikatna brzoskwinia</item>
+        <item>Stalowa szarość</item>
+        <item>Tropikalny turkus</item>
+        <item>Burgund</item>
+        <item>Błękit nieba</item>
+        <item>Piaskowa wydma</item>
+        <item>Fioletowa burza</item>
+        <item>Szmaragdowe miasto</item>
+        <item>Pudrowy róż</item>
+        <item>Włókno węglowe</item>
+        <item>Zorza polarna</item>
+    </string-array>
+</resources>

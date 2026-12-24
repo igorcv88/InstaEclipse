@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Bu dosya okunamıyor. Bir ayar dosyası en fazla 200.000 karakter olabilir.</string>
+    <string name="qa_dl_bad_request">seçilen medya okunamadı</string>
+    <string name="qa_dl_save_failed">dosya kaydedilemedi</string>
+    <string name="qa_export_failed">dışa aktarma tamamlanamadı</string>
+    <string name="qa_translate_chooser">Çevir</string>
+    <string name="qa_hue_a11y">Ton, %1$s</string>
+    <string name="qa_companion_unreachable">InstaEclipse uygulamasına ulaşılamıyor. InstaEclipse\'i yükleyin veya açın, sonra tekrar deneyin.</string>
+    <string name="qa_companion_busy">InstaEclipse meşgul. Biraz sonra tekrar deneyin.</string>
+    <string name="qa_companion_failed">InstaEclipse bunu yapamadı. Tekrar deneyin.</string>
+    <string name="qa_companion_denied">InstaEclipse buna izin vermedi. InstaEclipse\'i açın ve bu Instagram\'ın onaylı olduğunu kontrol edin.</string>
+    <string name="qa_companion_open_screen">O ekrana geri dönüp tekrar deneyin.</string>
+    <string name="qa_companion_bad_request">Bu istek okunamadı. Tekrar deneyin.</string>
+    <string name="qa_ig_no_answer">Instagram yanıt vermedi. Instagram\'ı açıp tekrar deneyin.</string>
+    <string name="qa_config_none">Instagram\'da henüz geliştirici yapılandırması yok. Önce bir tane içe aktarın.</string>
+    <string name="qa_config_export_failed">Instagram geliştirici yapılandırmasını okuyamadı.</string>
+    <string name="qa_ig_follow_words">Takip Et|Sen de Takip Et|Geri Takip Et</string>
+    <string name="qa_ig_message">Mesaj|Mesaj Gönder</string>
+    <string name="qa_ig_edit_profile">Profili düzenle</string>
+    <string name="qa_ig_share_profile">Profili paylaş</string>
+    <string name="qa_ig_options_words">Seçenekler|Diğer seçenekler</string>
+    <string name="qa_ig_note_prompt">Bugünün havası...</string>
+    <string name="qa_legacy_hide_save">Kaydet\'i her yerde gizle</string>
+    <string name="qa_legacy_hide_save_sub">Eski anahtar. Kaydet düğmesini tüm gönderilerden kaldırır, yukarıdaki iki Kaydet satırı gibi.</string>
+    <string name="qa_legacy_hide_repost">Yeniden paylaş\'ı her yerde gizle</string>
+    <string name="qa_legacy_hide_repost_sub">Eski anahtar. Yeniden paylaş düğmesini tüm gönderilerden kaldırır, yukarıdaki iki satır gibi.</string>
+    <string name="qa_legacy_highlights">Öne çıkanları gizle (eski anahtar)</string>
+    <string name="qa_legacy_highlights_sub">Eski anahtar. Yukarıdaki Öne çıkanlar şeridini gizle gibi çalışır.</string>
+    <string name="qa_legacy_chat_calls">Arama düğmelerini gizle (eski anahtar)</string>
+    <string name="qa_legacy_chat_calls_sub">Eski anahtar. Diğer seçeneklerdeki Arama düğmelerini gizle gibi çalışır.</string>
+</resources>

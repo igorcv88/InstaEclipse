@@ -24,10 +24,12 @@ public class DataImportActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Recreated while the picker is open: its result comes here, a second picker would stay behind.
+        if (savedInstanceState != null) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/x-zip-compressed", "application/octet-stream"});
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, ps.reso.instaeclipse.utils.core.FilePick.ZIP_MIMES);
         // Opens where backups are saved (Download/InstaEclipse).
         intent.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI, android.provider.DocumentsContract.buildDocumentUri(
                 "com.android.externalstorage.documents", "primary:Download/InstaEclipse"));
@@ -49,6 +51,11 @@ public class DataImportActivity extends Activity {
             return;
         }
         Uri uri = data.getData();
+        if (!ps.reso.instaeclipse.utils.core.FilePick.accepts(this, uri, ps.reso.instaeclipse.utils.core.FilePick.ZIP_EXTS)) {
+            ps.reso.instaeclipse.utils.core.FilePick.wrongFile(this, ".zip");
+            finish();
+            return;
+        }
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             List<String> pieces = DataBackup.pieces(in);
             String id = UUID.randomUUID().toString();

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Copier le fichier</string>
+    <string name="patch_check_check">Vérifier le fichier</string>
+    <string name="patch_check_patch">Patcher Instagram</string>
+    <string name="patch_check_sign">Signer avec ta clé</string>
+    <string name="patch_check_pack">Assembler les parties</string>
+    <string name="patch_check_save">Enregistrer une copie</string>
+    <string name="patch_check_waiting">En attente</string>
+    <string name="patch_check_running">En cours</string>
+    <string name="patch_check_done">Terminé</string>
+    <string name="patch_check_failed">Échec</string>
+    <string name="patch_check_stopped">Arrêté</string>
+    <string name="patch_part_of">Partie %1$d sur %2$d : %3$s</string>
+    <string name="patch_step_detail">%1$s : %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">La clé de signature de ce téléphone est illisible, donc rien ne peut être signé avec. Restaure la sauvegarde de ta clé, puis relance le patch.</string>
+    <string name="patch_key_broken_title">La clé de signature est illisible</string>
+    <string name="patcher_err_full">Le téléphone n\'a plus d\'espace de stockage pendant le patch. Libère un peu d\'espace, puis réessaie.</string>
+    <string name="patcher_err_memory">Le téléphone n\'a plus de mémoire pendant le patch. Ferme les autres applis, puis réessaie.</string>
+    <string name="patcher_err_file_gone">Le fichier Instagram ne peut plus être lu. Il a peut-être été déplacé ou supprimé. Choisis-le à nouveau.</string>
+    <string name="install_err_memory">Pas assez de mémoire pour transmettre l\'appli à Android. Ferme les autres applis, puis réessaie.</string>
+    <string name="patch_time_limit">La limite quotidienne d\'Android pour le travail en arrière-plan est atteinte, donc le patch s\'est arrêté. Relance le patch quand tu es prêt.</string>
+    <string name="patch_ask_title">Patcher cette version ?</string>
+    <string name="patch_ask_newer">Instagram %1$s est plus récent que les versions sur lesquelles InstaEclipse a été testé. Certaines fonctions risquent de ne pas marcher avant une mise à jour.</string>
+    <string name="patch_ask_older">Instagram %1$s est plus ancien que les versions prises en charge par InstaEclipse. Beaucoup de fonctions ne marcheront pas.</string>
+    <string name="patch_ask_unknown">Le fichier n\'indique pas sa version d\'Instagram, donc InstaEclipse ne peut pas savoir si elle est prise en charge.</string>
+    <string name="patch_ask_below_installed">Ce fichier (%1$s) est plus ancien que l\'Instagram de ton téléphone (%2$s). Android ne l\'installe qu\'après avoir retiré le plus récent, et cela te déconnecte.</string>
+    <string name="patch_ask_go">Patcher quand même</string>
+    <string name="patch_version_unknown_name">cette version</string>
+    <string name="patch_note_channel">Patch</string>
+    <string name="patch_note_channel_desc">La progression pendant qu\'InstaEclipse patche Instagram, et quand il est prêt à installer</string>
+    <string name="patch_note_running">Patch d\'Instagram en cours</string>
+    <string name="patch_note_waiting">En attente de ta réponse. Ouvre InstaEclipse pour continuer.</string>
+    <string name="patch_note_ready">L\'Instagram patché est prêt</string>
+    <string name="patch_note_ready_sub">La version %1$s est prête à installer. Touche pour ouvrir.</string>
+    <string name="patch_note_open">Ouvre InstaEclipse pour continuer.</string>
+    <string name="patch_killed_title">Le patch n\'est pas allé au bout</string>
+    <string name="patch_killed_body">Android a fermé InstaEclipse pendant le patch, donc il s\'est arrêté. Cela peut arriver quand le téléphone a besoin de mémoire ou économise la batterie. Rien n\'a été installé. Un nouveau patch repart du début.</string>
+    <string name="patch_killed_again">Relancer le patch</string>
+    <string name="patch_killed_over">Tout recommencer</string>
+    <string name="patch_killed_pick">Le fichier ne peut plus être ouvert. Choisis-le à nouveau.</string>
+</resources>

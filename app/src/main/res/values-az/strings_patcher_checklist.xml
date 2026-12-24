@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Faylı kopyala</string>
+    <string name="patch_check_check">Faylı yoxla</string>
+    <string name="patch_check_patch">Instagram-ı yamaqla</string>
+    <string name="patch_check_sign">Açarınla imzala</string>
+    <string name="patch_check_pack">Hissələri yığ</string>
+    <string name="patch_check_save">Bir nüsxə saxla</string>
+    <string name="patch_check_waiting">Gözləyir</string>
+    <string name="patch_check_running">İşləyir</string>
+    <string name="patch_check_done">Hazırdır</string>
+    <string name="patch_check_failed">Alınmadı</string>
+    <string name="patch_check_stopped">Dayandırıldı</string>
+    <string name="patch_part_of">Hissə %1$d / %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Bu telefondakı imza açarı oxunmur, ona görə onunla heç nə imzalamaq olmur. Açarın ehtiyat nüsxəsini bərpa et, sonra yenidən yamaqla.</string>
+    <string name="patch_key_broken_title">İmza açarı oxunmur</string>
+    <string name="patcher_err_full">Yamaqlama zamanı telefonun yaddaşında yer qalmadı. Bir az yer boşalt, sonra yenidən cəhd et.</string>
+    <string name="patcher_err_memory">Yamaqlama zamanı telefonun operativ yaddaşı bitdi. Digər tətbiqləri bağla, sonra yenidən cəhd et.</string>
+    <string name="patcher_err_file_gone">Instagram faylı artıq oxunmur. Yeri dəyişdirilmiş və ya silinmiş ola bilər. Onu yenidən seç.</string>
+    <string name="install_err_memory">Tətbiqi Android-ə vermək üçün kifayət qədər yaddaş yox idi. Digər tətbiqləri bağla, sonra yenidən cəhd et.</string>
+    <string name="patch_time_limit">Android-in arxa fon işləri üçün gündəlik limiti bitdi, ona görə yamaqlama dayandı. Hazır olanda yenidən yamaqla.</string>
+    <string name="patch_ask_title">Bu versiya yamaqlansın?</string>
+    <string name="patch_ask_newer">Instagram %1$s InstaEclipse-in yoxlandığı versiyalardan daha yenidir. Bəzi funksiyalar yeniləməyə qədər işləməyə bilər.</string>
+    <string name="patch_ask_older">Instagram %1$s InstaEclipse-in dəstəklədiyi versiyalardan daha köhnədir. Bir çox funksiya işləməyəcək.</string>
+    <string name="patch_ask_unknown">Fayl hansı Instagram versiyası olduğunu demir, ona görə InstaEclipse onun dəstəkləndiyini bilə bilmir.</string>
+    <string name="patch_ask_below_installed">Bu fayl (%1$s) telefonundakı Instagram-dan (%2$s) daha köhnədir. Android onu yalnız yenisi silindikdən sonra quraşdırır və bu, hesabdan çıxmağına səbəb olur.</string>
+    <string name="patch_ask_go">Yenə də yamaqla</string>
+    <string name="patch_version_unknown_name">bu versiya</string>
+    <string name="patch_note_channel">Yamaqlama</string>
+    <string name="patch_note_channel_desc">InstaEclipse Instagram-ı yamaqlayarkən gediş və quraşdırmağa hazır olanda bildiriş</string>
+    <string name="patch_note_running">Instagram yamaqlanır</string>
+    <string name="patch_note_waiting">Cavabın gözlənilir. Davam etmək üçün InstaEclipse-i aç.</string>
+    <string name="patch_note_ready">Yamaqlanmış Instagram hazırdır</string>
+    <string name="patch_note_ready_sub">%1$s versiyası quraşdırmağa hazırdır. Açmaq üçün toxun.</string>
+    <string name="patch_note_open">Davam etmək üçün InstaEclipse-i aç.</string>
+    <string name="patch_killed_title">Yamaqlama bitmədi</string>
+    <string name="patch_killed_body">Android yamaqlama zamanı InstaEclipse-i bağladı, ona görə yamaq dayandı. Bu, telefona yaddaş lazım olanda və ya batareyaya qənaət edəndə ola bilər. Heç nə quraşdırılmadı. Yenidən yamaqlama əvvəldən başlayır.</string>
+    <string name="patch_killed_again">Yenidən yamaqla</string>
+    <string name="patch_killed_over">Yenidən başla</string>
+    <string name="patch_killed_pick">Fayl artıq açılmır. Onu yenidən seç.</string>
+</resources>

@@ -1,5 +1,8 @@
 package ps.reso.instaeclipse.mods.ghost;
 
+import ps.reso.instaeclipse.utils.toast.IeToast;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
@@ -42,9 +45,9 @@ import java.util.Set;
 
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
+import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Bulk unsend (#245): select several of your own messages right in the chat and unsend them at once.
@@ -66,11 +69,12 @@ import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
  *       ({@code ": null_direct_message"}, X.0F55 on 451).</li>
  * </ul>
  * Rows of the chat list ({@code id/message_list}) are mapped to their message through each row's
- * RecyclerView layout params (its view holder's bound model).
+ * RecyclerView layout params (its view holder's bound model). A chat drawn with Compose has no such
+ * rows; there {@link ComposeChatRows} gives each message and its place.
  */
 public final class BulkUnsend {
 
-    private static final String TAG = "(IE|BulkUnsend) ";
+    private static final String TAG = "(InstaEclipse | BulkUnsend) ";
     private static final String DTK = "com.instagram.model.direct.DirectThreadKey";
     private static final String SESSION = "com.instagram.common.session.UserSession";
 
@@ -92,6 +96,12 @@ public final class BulkUnsend {
         return unsendMethod != null && refCtor != null && messageClass != null;
     }
 
+    /** Whether messages can be picked in the chat on screen. */
+    public static boolean usable() {
+        Activity act = CurrentConversation.foreground();
+        return ready() && act != null && rowsIn(act) != null;
+    }
+
     public static void onLookup(Object cache) {
         if (cache != null) lastCache = cache;
     }
@@ -102,7 +112,7 @@ public final class BulkUnsend {
 
     public static void install(DexKitBridge bridge, ClassLoader cl, Class<?> message) {
         messageClass = message;
-        if (message == null) { ModuleLog.line(TAG + "❌ no message class"); return; }
+        if (message == null) { ModuleLog.line(TAG + "❌ no message class"); FeatureStatusTracker.setMissing("BulkUnsend"); return; }
         try {
             Class<?> dtk = cl.loadClass(DTK);
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
@@ -125,13 +135,13 @@ public final class BulkUnsend {
                 }
                 if (unsendMethod != null) break;
             }
-            if (unsendMethod == null) { ModuleLog.line(TAG + "❌ unsend method not found"); return; }
+            if (unsendMethod == null) { ModuleLog.line(TAG + "❌ unsend method not found"); FeatureStatusTracker.setMissing("BulkUnsend"); return; }
             unsendMethod.setAccessible(true);
             Class<?> refBase = unsendMethod.getParameterTypes()[0];
             for (ClassData cd : DexKitQueryCache.findClass(bridge, FindClass.create().matcher(ClassMatcher.create()
                     .superClass(refBase.getName())))) {
                 Class<?> c = cd.getInstance(cl);
-                for (Constructor<?> k : ps.reso.instaeclipse.utils.core.SafeReflect.constructors(c)) {
+                for (Constructor<?> k : c.getDeclaredConstructors()) {
                     Class<?>[] p = k.getParameterTypes();
                     if (p.length == 2 && p[0] == message && p[1] == dtk) { refCtor = k; break; }
                 }
@@ -139,11 +149,12 @@ public final class BulkUnsend {
             }
             if (refCtor == null) { ModuleLog.line(TAG + "❌ message ref not found"); return; }
             refCtor.setAccessible(true);
+            ComposeChatRows.install(bridge, cl);
             FeatureStatusTracker.setHooked("BulkUnsend");
             ModuleLog.line(TAG + "✅ unsend=" + unsendMethod.getDeclaringClass().getName() + "." + unsendMethod.getName()
                     + " ref=" + refCtor.getDeclaringClass().getName());
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ install: " + t);
+            ModuleLog.error(TAG + "❌ install: " + t);
         }
     }
 
@@ -172,7 +183,7 @@ public final class BulkUnsend {
             return c.session != null && c.threadKey != null;
         });
         if (c.session == null) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c.sender.getClass())) {
+            for (Field f : c.sender.getClass().getDeclaredFields()) {
                 if (!SESSION.equals(f.getType().getName())) continue;
                 try { f.setAccessible(true); c.session = f.get(c.sender); } catch (Throwable ignored) {}
             }
@@ -215,7 +226,7 @@ public final class BulkUnsend {
             if (!n.startsWith("X.") && !n.startsWith("com.instagram.") && !n.startsWith("androidx.recyclerview.")) continue;
             for (Class<?> x = k; x != null && x != Object.class; x = x.getSuperclass()) {
                 if (x.getName().startsWith("android.")) break;
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(x)) {
+                for (Field f : x.getDeclaredFields()) {
                     if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) continue;
                     try {
                         f.setAccessible(true);
@@ -238,7 +249,7 @@ public final class BulkUnsend {
     private static boolean isMine(Object msg, String me) {
         if (me == null) return false;
         for (Class<?> k = msg.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+            for (Field f : k.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
                 try { f.setAccessible(true); if (me.equals(f.get(msg))) return true; } catch (Throwable ignored) {}
             }
@@ -246,9 +257,18 @@ public final class BulkUnsend {
         return false;
     }
 
+    /** False when {@code key} belongs to another chat than the one on screen; true when that can't be told. */
+    private static boolean isOpenChat(Activity act, Object key) {
+        CurrentConversation.Snapshot open = CurrentConversation.resolve(act);
+        String id = CurrentConversation.threadIdOfKey(key);
+        boolean same = open == null || id == null || id.equals(open.threadId);
+        ModuleLog.line(TAG + "open chat " + (open == null || id == null ? "unknown" : same ? "confirmed" : "is another one"));
+        return same;
+    }
+
     private static Object threadKeyOf(Object msg) {
         for (Class<?> k = msg.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+            for (Field f : k.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || !DTK.equals(f.getType().getName())) continue;
                 try { f.setAccessible(true); Object v = f.get(msg); if (v != null) return v; } catch (Throwable ignored) {}
             }
@@ -268,31 +288,97 @@ public final class BulkUnsend {
         return found[0];
     }
 
+    // ── Chat list ────────────────────────────────────────────────────────────────
+
+    /** The list that draws the open chat. Places are in pixels of {@link #view()}. */
+    private interface ChatRows {
+        View view();
+        /** Changes whenever a row moved. */
+        long signature();
+        List<ComposeChatRows.Row> rows();
+    }
+
+    private static final class RecyclerRows implements ChatRows {
+        final ViewGroup rv;
+
+        RecyclerRows(ViewGroup rv) { this.rv = rv; }
+
+        @Override public View view() { return rv; }
+
+        @Override public long signature() {
+            long sig = rv.getChildCount();
+            for (int i = 0; i < rv.getChildCount(); i++) sig = sig * 31 + rv.getChildAt(i).getTop() + rv.getChildAt(i).hashCode();
+            return sig;
+        }
+
+        @Override public List<ComposeChatRows.Row> rows() {
+            List<ComposeChatRows.Row> rows = new ArrayList<>();
+            for (int i = 0; i < rv.getChildCount(); i++) {
+                View ch = rv.getChildAt(i);
+                Object msg = messageOf(ch);
+                if (msg != null) rows.add(new ComposeChatRows.Row(msg, ch.getTop() + ch.getTranslationY(), ch.getBottom() + ch.getTranslationY()));
+            }
+            return rows;
+        }
+    }
+
+    private static final class ComposeRows implements ChatRows {
+        final View host;
+
+        ComposeRows(View host) { this.host = host; }
+
+        @Override public View view() { return host; }
+
+        @Override public long signature() {
+            long sig = 0;
+            for (ComposeChatRows.Row r : rows())
+                sig = (sig * 31 + System.identityHashCode(r.message)) * 31 + Float.floatToIntBits(r.top) + Float.floatToIntBits(r.bottom);
+            return sig;
+        }
+
+        @Override public List<ComposeChatRows.Row> rows() { return ComposeChatRows.rows(host, messageClass::isInstance); }
+    }
+
+    /** The list on screen, or null when none of the known ones draws this chat. */
+    private static ChatRows rowsIn(Activity act) {
+        @SuppressLint("DiscouragedApi")
+        int listId = act.getResources().getIdentifier("message_list", "id", act.getPackageName());
+        View list = listId != 0 ? act.getWindow().getDecorView().findViewById(listId) : null;
+        // Behind a Compose chat the old list is still there, without a size.
+        if (list instanceof ViewGroup rv && list.isShown() && list.getWidth() > 0 && list.getHeight() > 0) return new RecyclerRows(rv);
+        View host = ComposeChatRows.hostIn(act.getWindow().getDecorView());
+        return host != null ? new ComposeRows(host) : null;
+    }
+
     // ── Selection mode ───────────────────────────────────────────────────────────
 
     /** Turns the open chat into selection mode with {@code pressed} (the long-pressed message) selected. */
     public static void show(Activity act, Object pressed) {
         if (act == null) return;
         if (active != null) active.exit();
-        if (!ready() || lastCache == null) { toast(act, I18n.t(act, R.string.ig_bulk_unsend_unavailable)); return; }
+        if (!ready() || lastCache == null) {
+            ModuleLog.line(TAG + "⚠️ not ready: hooks=" + ready() + " lookup=" + (lastCache != null));
+            toast(act, I18n.t(act, R.string.ig_bulk_unsend_unavailable));
+            return;
+        }
         Ctx c;
-        try { c = resolve(lastCache); } catch (Throwable t) { c = null; ModuleLog.line(TAG + "⚠️ resolve: " + t); }
-        @SuppressLint("DiscouragedApi")
-        int listId = act.getResources().getIdentifier("message_list", "id", act.getPackageName());
-        View list = listId != 0 ? act.getWindow().getDecorView().findViewById(listId) : null;
-        if (c == null || c.sender == null || !(list instanceof ViewGroup rv) || !list.isShown()) {
+        try { c = resolve(lastCache); } catch (Throwable t) { c = null; ModuleLog.error(TAG + "⚠️ resolve: " + t); }
+        ChatRows list = rowsIn(act);
+        if (c != null && !isOpenChat(act, c.threadKey)) c = null;
+        if (c == null || c.sender == null || list == null) {
             ModuleLog.line(TAG + "⚠️ resolve: sender=" + (c != null && c.sender != null) + " list=" + (list != null));
             toast(act, I18n.t(act, R.string.ig_bulk_unsend_unavailable));
             return;
         }
         String me = c.session != null ? userId(c.session) : null;
-        active = new Selection(act, rv, c, me, pressed);
-        ModuleLog.line(TAG + "selection mode: me=" + (me != null) + " key=" + (c.threadKey != null));
+        active = new Selection(act, list, c, me, pressed);
+        ModuleLog.line(TAG + "selection mode: " + list.getClass().getSimpleName() + " me=" + (me != null) + " key=" + (c.threadKey != null));
     }
 
     private static final class Selection {
         final Activity act;
-        final ViewGroup rv;
+        final ChatRows list;
+        final View rv;
         final Ctx ctx;
         final String me;
         final List<Object> selected = new ArrayList<>();
@@ -303,61 +389,91 @@ public final class BulkUnsend {
         final ViewTreeObserver.OnPreDrawListener preDraw;
         long lastLayout;
 
-        Selection(Activity act, ViewGroup rv, Ctx ctx, String me, Object pressed) {
+        Selection(Activity act, ChatRows list, Ctx ctx, String me, Object pressed) {
             this.act = act;
-            this.rv = rv;
+            this.list = list;
+            this.rv = list.view();
             this.ctx = ctx;
             this.me = me;
             if (pressed != null) selected.add(pressed);
             float d = act.getResources().getDisplayMetrics().density;
-            int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(0xFF0095F6);
-
-            overlay = new Overlay(act, this, accent, d);
-            bar = new LinearLayout(act);
-            bar.setGravity(Gravity.CENTER_VERTICAL);
-            bar.setPadding((int) (16 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
             boolean dark = (act.getResources().getConfiguration().uiMode
                     & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(dark ? 0xFF1C1C1E : 0xFFFFFFFF);
-            bg.setCornerRadius(22 * d);
-            bg.setStroke(Math.max(1, (int) d), dark ? 0x33FFFFFF : 0x1F000000);
-            bar.setBackground(bg);
-            bar.setElevation(8 * d);
-            TextView cancel = new TextView(act);
-            cancel.setText(I18n.t(act, R.string.ig_dialog_cancel));
-            cancel.setTextSize(15);
-            cancel.setTextColor(dark ? 0xFFF5F5F5 : 0xFF111111);
-            cancel.setPadding((int) (6 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
-            cancel.setOnClickListener(v -> exit());
-            bar.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(dark ? 0xFFFFB1C2 : 0xFF9A3D58);
+            int onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(accent);
+
+            overlay = new Overlay(act, this, accent, dark, d);
+            bar = new LinearLayout(act);
             go = new TextView(act);
-            go.setTextSize(15);
-            go.setTypeface(Typeface.DEFAULT_BOLD);
-            go.setTextColor(Color.WHITE);
-            go.setGravity(Gravity.CENTER);
-            go.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), (int) (10 * d));
-            android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
-            pill.setColor(accent);
-            pill.setCornerRadius(20 * d);
-            go.setBackground(pill);
-            go.setOnClickListener(v -> unsendSelected());
-            bar.addView(go);
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(bar);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setPaddingRelative((int) (14 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(dark ? 0xF51C2126 : 0xF7FFF8F8);
+                bg.setCornerRadius(28 * d);
+                bg.setStroke(Math.max(1, (int) d), dark ? 0x33FFFFFF : 0x1F000000);
+                bar.setBackground(bg);
+                bar.setElevation(4 * d);
+                TextView cancel = new TextView(act);
+                cancel.setText(I18n.t(act, R.string.ig_dialog_cancel));
+                cancel.setTextSize(15);
+                cancel.setTypeface(Typeface.DEFAULT_BOLD);
+                cancel.setTextColor(dark ? 0xFFF5F5F5 : 0xFF111111);
+                cancel.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                cancel.setMinHeight((int) (48 * d));
+                cancel.setMinWidth((int) (48 * d));
+                cancel.setPaddingRelative((int) (10 * d), (int) (8 * d), (int) (12 * d), (int) (8 * d));
+                cancel.setOnClickListener(v -> exit());
+                bar.addView(cancel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                go.setTextSize(15);
+                go.setTypeface(Typeface.DEFAULT_BOLD);
+                go.setTextColor(onAccent);
+                go.setGravity(Gravity.CENTER);
+                go.setMinHeight((int) (48 * d));
+                go.setMinWidth((int) (48 * d));
+                go.setPadding((int) (20 * d), (int) (10 * d), (int) (20 * d), (int) (10 * d));
+                android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+                pill.setColor(accent);
+                pill.setCornerRadius(24 * d);
+                go.setBackground(pill);
+                go.setOnClickListener(v -> unsendSelected());
+                bar.addView(go);
+            });
             updateBar();
 
             ViewGroup content = act.findViewById(android.R.id.content);
             content.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-            // over the composer (hidden while selecting), so the newest message stays visible
-            int m = (int) (10 * d);
-            blp.setMargins(m, 0, m, m);
+            // over the composer (hidden while selecting), above the navigation bar
+            int m = (int) (12 * d);
+            int navBottom = 0;
+            try {
+                android.view.WindowInsets ins = content.getRootWindowInsets();
+                if (ins != null) {
+                    navBottom = android.os.Build.VERSION.SDK_INT >= 30
+                            ? ins.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()).bottom
+                            : ins.getSystemWindowInsetBottom();
+                }
+            } catch (Throwable ignored) {}
+            blp.setMargins(m, 0, m, m + navBottom);
+            bar.setOnApplyWindowInsetsListener((v, insets) -> {
+                int b = android.os.Build.VERSION.SDK_INT >= 30
+                        ? insets.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout()).bottom
+                        : insets.getSystemWindowInsetBottom();
+                if (v.getLayoutParams() instanceof FrameLayout.LayoutParams flp) {
+                    flp.bottomMargin = m + b;
+                    v.setLayoutParams(flp);
+                }
+                return insets;
+            });
             content.addView(bar, blp);
+            bar.requestApplyInsets();
 
             preDraw = () -> {
                 if (!rv.isShown() || !rv.isAttachedToWindow()) { exit(); return true; }
-                long sig = rv.getChildCount();
-                for (int i = 0; i < rv.getChildCount(); i++) sig = sig * 31 + rv.getChildAt(i).getTop() + rv.getChildAt(i).hashCode();
+                long sig = list.signature();
                 if (sig != lastLayout) { lastLayout = sig; overlay.invalidate(); }
                 return true;
             };
@@ -375,12 +491,17 @@ public final class BulkUnsend {
 
         /** The row under (x, y) in rv coordinates and its message, if it's one of ours. */
         Object messageAt(float x, float y) {
-            for (int i = rv.getChildCount() - 1; i >= 0; i--) {
-                View ch = rv.getChildAt(i);
-                if (y < ch.getTop() || y > ch.getBottom()) continue;
-                Object msg = messageOf(ch);
-                return msg != null && isMine(msg) ? msg : null;
+            for (ComposeChatRows.Row row : list.rows()) {
+                if (y < row.top || y > row.bottom) continue;
+                Object picked = selectedIn(row);
+                return picked != null ? picked : isMine(row.message) ? row.message : null;
             }
+            return null;
+        }
+
+        /** The selected message this row shows, or null. */
+        Object selectedIn(ComposeChatRows.Row row) {
+            for (Object msg : selected) if (row.shows(msg)) return msg;
             return null;
         }
 
@@ -427,16 +548,16 @@ public final class BulkUnsend {
         MotionEvent down;
         boolean forwarding;
 
-        Overlay(Context c, Selection s, int accent, float d) {
+        Overlay(Context c, Selection s, int accent, boolean dark, float d) {
             super(c);
             this.s = s;
             this.d = d;
             slop = ViewConfiguration.get(c).getScaledTouchSlop();
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(2 * d);
-            ring.setColor(0xCCFFFFFF);
+            ring.setColor(dark ? 0xCCFFFFFF : 0x99111111);
             fill.setColor(accent);
-            tick.setColor(Color.WHITE);
+            tick.setColor(ps.reso.instaeclipse.utils.ui.Contrast.on(accent));
             tick.setStyle(Paint.Style.STROKE);
             tick.setStrokeWidth(2.2f * d);
             tick.setStrokeCap(Paint.Cap.ROUND);
@@ -451,14 +572,13 @@ public final class BulkUnsend {
             float ox = dx(), oy = dy();
             canvas.save();
             canvas.clipRect(ox, oy, ox + s.rv.getWidth(), oy + s.rv.getHeight());
-            float r = 11 * d, cx = ox + 22 * d;
-            for (int i = 0; i < s.rv.getChildCount(); i++) {
-                View ch = s.rv.getChildAt(i);
-                Object msg = messageOf(ch);
-                if (msg == null || !s.isMine(msg)) continue;
-                float top = oy + ch.getTop() + ch.getTranslationY(), bottom = oy + ch.getBottom() + ch.getTranslationY();
+            boolean rtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            float r = 11 * d, cx = rtl ? ox + s.rv.getWidth() - 22 * d : ox + 22 * d;
+            for (ComposeChatRows.Row row : s.list.rows()) {
+                boolean on = s.selectedIn(row) != null;
+                if (!on && !s.isMine(row.message)) continue;
+                float top = oy + row.top, bottom = oy + row.bottom;
                 float cy = (top + bottom) / 2f;
-                boolean on = s.selected.contains(msg);
                 if (on) {
                     canvas.drawRect(ox, top, ox + s.rv.getWidth(), bottom, tint);
                     canvas.drawCircle(cx, cy, r, fill);
@@ -518,9 +638,14 @@ public final class BulkUnsend {
     /** Unsends {@code msgs} one after another on a background thread. */
     private static void unsendAll(Activity act, Ctx c, List<Object> msgs) {
         Handler main = new Handler(Looper.getMainLooper());
+        // Safe pacing: random gap between unsends, longer pause every 8; Stop cancels.
+        ps.reso.instaeclipse.utils.pacing.PacedRun run = ps.reso.instaeclipse.utils.pacing.PacedRun.start(
+                act, I18n.t(act, R.string.ig_dialog_bulk_unsend), msgs.size());
         new Thread(() -> {
             int ok = 0;
-            for (Object m : msgs) {
+            for (int i = 0; i < msgs.size(); i++) {
+                if (!run.awaitTurn(i)) break;
+                Object m = msgs.get(i);
                 try {
                     Object key = threadKeyOf(m);
                     if (key == null) key = c.threadKey;
@@ -529,17 +654,19 @@ public final class BulkUnsend {
                     Object ref = refCtor.newInstance(m, key);
                     Object future = unsendMethod.invoke(c.sender, ref, key);
                     Object r = future instanceof java.util.concurrent.Future<?> f ? f.get(10, java.util.concurrent.TimeUnit.SECONDS) : future;
-                    ModuleLog.line(TAG + "unsend → " + r + " (key from " + (threadKeyOf(m) != null ? "message" : "thread") + ")");
+                    ModuleLog.line(TAG + "unsend → " + (r == null || r instanceof Boolean ? String.valueOf(r) : r.getClass().getName()) + " (key from " + (threadKeyOf(m) != null ? "message" : "thread") + ")");
                     ok++;
-                    // With Lower ban risk on, paced so a large batch doesn't look like a script (see Pace).
-                    Thread.sleep(ps.reso.instaeclipse.utils.core.Pace.next(250, ok, 1200, 2500, 15, 5000, 8000));
+                    if (!run.pacer.isEnabled()) Thread.sleep(250); // previous fixed gap when pacing is off
                 } catch (Throwable t) {
-                    ModuleLog.line(TAG + "⚠️ unsend: " + t + " / " + t.getCause());
+                    ModuleLog.error(TAG + "⚠️ unsend: " + t + " / " + t.getCause());
                 }
+                run.done(i + 1);
             }
+            run.finish();
             final int done = ok;
-            ModuleLog.line(TAG + "✅ unsent " + done + "/" + msgs.size());
-            main.post(() -> toast(act, I18n.t(act, R.string.ig_bulk_unsend_done, done)));
+            String stopped = run.stoppedText(done);
+            ModuleLog.line(TAG + "✅ unsent " + done + "/" + msgs.size() + (stopped != null ? " (stopped)" : ""));
+            main.post(() -> toast(act, stopped != null ? stopped : I18n.t(act, R.string.ig_bulk_unsend_done, done)));
         }, "IE-BulkUnsend").start();
     }
 
@@ -547,7 +674,7 @@ public final class BulkUnsend {
     private static void rememberIds(Object msg, Object key) {
         String thread = ps.reso.instaeclipse.utils.ghost.CurrentThreadTracker.firstStringField(key);
         for (Class<?> k = msg.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(k)) {
+            for (Field f : k.getDeclaredFields()) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
                 try {
                     f.setAccessible(true);
@@ -560,6 +687,6 @@ public final class BulkUnsend {
     }
 
     private static void toast(Context c, String s) {
-        try { ps.reso.instaeclipse.utils.toast.IeToast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
+        try { IeToast.makeText(c, s, Toast.LENGTH_SHORT).show(); } catch (Throwable ignored) {}
     }
 }

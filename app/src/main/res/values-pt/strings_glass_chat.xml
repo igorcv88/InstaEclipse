@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Mensagens de vidro</string>
+    <string name="ig_glass_chat_bubbles_sub">Balões, respostas e reações viram vidro. Também liga o cabeçalho e a barra de mensagem de vidro.</string>
+    <string name="ig_glass_chat_look">Aparência das mensagens de vidro</string>
+    <string name="ig_glass_chat_blur">Força do desfoque</string>
+    <string name="ig_glass_chat_tint">Tom</string>
+    <string name="ig_glass_chat_tint_theme">Seguir o tema</string>
+    <string name="ig_glass_chat_tint_custom">Cor própria</string>
+    <string name="ig_glass_chat_readable">O texto continua legível (WCAG AA) em qualquer fundo.</string>
+    <string name="ig_glass_chat_preview_in">Você vem hoje à noite?</string>
+    <string name="ig_glass_chat_preview_out">Estou a caminho!</string>
+    <string name="ig_glass_chat_preview_reply">Respondeu a você</string>
+    <string name="ig_glass_chat_preview_title">Prévia</string>
+</resources>

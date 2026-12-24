@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Διάλεξε φωτογραφία, GIF ή σύντομο βίντεο</string>
+    <string name="wp_picker_failed">Δεν ήταν δυνατό το άνοιγμα της συλλογής</string>
+    <string name="wp_too_big_image">Η εικόνα είναι πολύ μεγάλη (πάνω από %1$d MB)</string>
+    <string name="wp_too_big_gif">Το GIF είναι πολύ μεγάλο (πάνω από %1$d MB)</string>
+    <string name="wp_too_big_video">Το βίντεο είναι πολύ μεγάλο (πάνω από %1$d MB)</string>
+    <string name="wp_too_long_video">Το βίντεο είναι πολύ μεγάλο σε διάρκεια (πάνω από %1$d δευτερόλεπτα)</string>
+    <string name="wp_not_media">Το αρχείο δεν είναι φωτογραφία, GIF ή βίντεο</string>
+    <string name="wp_import_failed">Δεν ήταν δυνατή η προσθήκη του αρχείου</string>
+</resources>

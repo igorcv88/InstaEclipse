@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">依類型分開儲存</string>
+    <string name="dl_split_type_sub">貼文、Reels、限時動態、訊息和 Instants 各自存到獨立資料夾</string>
+    <string name="dl_post_date">保留原始發布日期</string>
+    <string name="dl_post_date_sub">儲存的檔案使用貼文的發布日期，相簿會依該日期排序</string>
+    <string name="dl_quick_carousel">快速下載輪播</string>
+    <string name="dl_quick_carousel_sub">直接儲存螢幕上的這一項，不再詢問目前還是全部</string>
+    <string name="dl_data_saver">行動數據省流量</string>
+    <string name="dl_data_saver_sub">使用行動數據和其他計量付費網路時，影片以最低畫質播放。Wi-Fi 下保留你的選擇</string>
+    <string name="dl_hold_reels">長按 Reels 選擇畫質</string>
+    <string name="dl_hold_reels_sub">長按 Reels 分頁選擇影片畫質</string>
+    <string name="dl_hdr">HDR 正常亮度</string>
+    <string name="dl_hdr_sub">以正常亮度顯示 HDR 相片和影片，不讓螢幕為其調亮</string>
+    <string name="dl_hold_reels_next">套用到下一部開始播放的影片</string>
+    <string name="dl_buttons">限時動態下載按鈕</string>
+    <string name="dl_buttons_sub">在限時動態上直接顯示下載按鈕，位於按讚按鈕旁</string>
+    <string name="dl_select_posts">選取貼文</string>
+    <string name="dl_select_count">已選取 %1$d 則</string>
+    <string name="dl_select_all">全選</string>
+    <string name="dl_select_max">最多可選取 %1$d 則貼文</string>
+    <string name="dl_select_none">點按貼文即可選取</string>
+    <string name="dl_profile_select">在個人檔案選取貼文</string>
+    <string name="dl_profile_select_sub">在個人檔案選單中選取多則貼文一起下載</string>
+    <string name="dl_button_posts">貼文下載按鈕</string>
+    <string name="dl_button_posts_sub">在每則貼文的操作列中、儲存按鈕左側顯示下載按鈕</string>
+    <string name="dl_button_reels">Reels 下載按鈕</string>
+    <string name="dl_button_reels_sub">在每則 Reel 的按讚按鈕上方顯示下載按鈕</string>
+    <string name="dl_collections">收藏集</string>
+    <string name="dl_collections_sub">在下載對話框中儲存到收藏集：檔案存入獨立資料夾，並加入媒體中心的同名收藏集</string>
+    <string name="dl_coll_pick">儲存到收藏集</string>
+    <string name="dl_coll_title">下載到 %1$s</string>
+    <string name="dl_coll_new">新增收藏集</string>
+    <string name="dl_coll_name">收藏集名稱</string>
+    <string name="dl_coll_bad_name">請輸入不含 / 或 \\ 的名稱</string>
+    <string name="dl_button_view_once">限看一次下載按鈕</string>
+    <string name="dl_button_view_once_sub">在限看一次照片與影片檢視器頂端顯示下載按鈕</string>
+</resources>

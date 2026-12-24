@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Gece Yarısı Tutulması</item>
+        <item>Saf OLED</item>
+        <item>Kutup Ayazı</item>
+        <item>Pembe Altın</item>
+        <item>Derin Okyanus</item>
+        <item>Orman Örtüsü</item>
+        <item>Gün Batımı Kehribarı</item>
+        <item>Lavanta Rüyası</item>
+        <item>Kiraz Çiçeği</item>
+        <item>Siber Neon</item>
+        <item>Mocha Kahve</item>
+        <item>Kraliyet Moru</item>
+        <item>Taze Nane</item>
+        <item>Arduvaz Pro</item>
+        <item>Mercan Resifi</item>
+        <item>İskandinav Buzu</item>
+        <item>Altın Saat</item>
+        <item>Matrix Yeşili</item>
+        <item>Ametist Gecesi</item>
+        <item>Yumuşak Şeftali</item>
+        <item>Çelik Gri</item>
+        <item>Tropik Turkuaz</item>
+        <item>Bordo Şarap</item>
+        <item>Gök Mavisi</item>
+        <item>Kum Tepesi</item>
+        <item>Mor Fırtına</item>
+        <item>Zümrüt Şehir</item>
+        <item>Allık Pembesi</item>
+        <item>Karbon Fiber</item>
+        <item>Kuzey Işıkları</item>
+    </string-array>
+</resources>

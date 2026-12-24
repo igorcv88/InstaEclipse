@@ -12,8 +12,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
@@ -31,7 +31,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * scoped to their own feed-row container so the same ids elsewhere (reels, profile, stories) are
  * left alone.
  *
- * Resource names (resolved at runtime so id-number churn between builds doesn't matter) — all
+ * Resource names (resolved at runtime so id-number churn between builds doesn't matter) - all
  * verified present in res/values/public.xml on IG 451 AND 452:
  *  - Follow/Subscribe → inline_follow_button, follow_in_header, subscribe_button,
  *                       subscribe_shortcut_button, subscribe_shortcut_stub
@@ -48,7 +48,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * Fails open: anything thrown while resolving or hiding is swallowed, so the feed never crashes.
  */
 public class FeedDeclutterHook {
-    private static final String TAG = "(IE|FeedDeclutter) ";
+    private static final String TAG = "(InstaEclipse | FeedDeclutter) ";
     private static final Set<View> watched = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static boolean resolved;
@@ -59,18 +59,10 @@ public class FeedDeclutterHook {
 
     // Follow / Subscribe (inside the header).
     private static int idInlineFollow, idHeaderFollow, idSubscribe, idSubscribeShortcut, idSubscribeShortcutStub;
-    // Save / Like (inside the buttons row). Modern builds render save_button/like_button/like_count;
-    // the row_feed_button_* ids are legacy and kept as fallbacks for older clients.
-    private static int idSaveButton, idLikeButton, idLikeCount;
-    private static int idSaveButtonNew, idSaveCount, idLikeButtonNew;
-    // Activity bubbles.
-    private static int idCollabFacepileStub, idSuEndCardFacepile, idAdditionalFacepiles;
     // Audio icon.
     private static int idFixedAudioStub, idMkHeaderAudioStub, idAudioIcon, idAudioIconStub;
     // Made with Edits.
     private static int idClipsAttributionLabel, idClipsAttribution;
-    // Captions.
-    private static int idMediaCaption, idClipsCaption;
 
     public void install(ClassLoader cl) {
         try {
@@ -85,23 +77,17 @@ public class FeedDeclutterHook {
                 }
             });
             FeatureStatusTracker.setHooked("HideFeedFollowButton");
-            FeatureStatusTracker.setHooked("HideFeedSaveButton");
-            FeatureStatusTracker.setHooked("HideFeedLikeButton");
-            FeatureStatusTracker.setHooked("HideFeedActivityBubbles");
             FeatureStatusTracker.setHooked("HideFeedAudioIcon");
             FeatureStatusTracker.setHooked("HideFeedMadeWithEdits");
-            FeatureStatusTracker.setHooked("HideFeedCaptions");
             ModuleLog.line(TAG + "✅ installed");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ " + t);
+            ModuleLog.error(TAG + "❌ " + t);
         }
     }
 
     private static boolean anyOn() {
-        return FeatureFlags.hideFeedFollowButton || FeatureFlags.hideFeedSaveButton
-                || FeatureFlags.hideFeedLikeButton || FeatureFlags.hideFeedActivityBubbles
-                || FeatureFlags.hideFeedAudioIcon || FeatureFlags.hideFeedMadeWithEdits
-                || FeatureFlags.hideFeedCaptions;
+        return FeatureFlags.hideFeedFollowButton
+                || FeatureFlags.hideFeedAudioIcon || FeatureFlags.hideFeedMadeWithEdits;
     }
 
     @SuppressLint("DiscouragedApi")
@@ -119,16 +105,7 @@ public class FeedDeclutterHook {
             idSubscribeShortcut = r.getIdentifier("subscribe_shortcut_button", "id", pkg);
             idSubscribeShortcutStub = r.getIdentifier("subscribe_shortcut_stub", "id", pkg);
 
-            idSaveButton = r.getIdentifier("row_feed_button_save", "id", pkg);
-            idLikeButton = r.getIdentifier("row_feed_button_like", "id", pkg);
-            idLikeCount = r.getIdentifier("row_feed_like_count", "id", pkg);
-            idSaveButtonNew = r.getIdentifier("save_button", "id", pkg);
-            idSaveCount = r.getIdentifier("save_count", "id", pkg);
-            idLikeButtonNew = r.getIdentifier("like_button", "id", pkg);
 
-            idCollabFacepileStub = r.getIdentifier("row_feed_collaborative_profile_facepile_stub", "id", pkg);
-            idSuEndCardFacepile = r.getIdentifier("feed_su_end_card_facepile_view", "id", pkg);
-            idAdditionalFacepiles = r.getIdentifier("additional_text_facepiles", "id", pkg);
 
             idFixedAudioStub = r.getIdentifier("fixed_media_header_audio_icon_stub", "id", pkg);
             idMkHeaderAudioStub = r.getIdentifier("mk_header_audio_icon_view_stub", "id", pkg);
@@ -138,8 +115,6 @@ public class FeedDeclutterHook {
             idClipsAttributionLabel = r.getIdentifier("clips_attribution_label", "id", pkg);
             idClipsAttribution = r.getIdentifier("clips_attribution", "id", pkg);
 
-            idMediaCaption = r.getIdentifier("media_caption_component", "id", pkg);
-            idClipsCaption = r.getIdentifier("clips_caption_component", "id", pkg);
             resolved = true;
         } catch (Throwable ignored) {}
     }
@@ -157,24 +132,11 @@ public class FeedDeclutterHook {
                     hideAll(decor, idInlineFollow, idHeaderFollow, idSubscribe, idSubscribeShortcut, idSubscribeShortcutStub);
                 }
             }
-            if (FeatureFlags.hideFeedSaveButton) {
-                // save_button/save_count are feed-specific real views; hide them anywhere in the feed.
-                hideAll(decor, idSaveButton, idSaveButtonNew, idSaveCount);
-            }
-            if (FeatureFlags.hideFeedLikeButton) {
-                hideAll(decor, idLikeButton, idLikeButtonNew, idLikeCount);
-            }
-            if (FeatureFlags.hideFeedActivityBubbles) {
-                hideAll(decor, idCollabFacepileStub, idSuEndCardFacepile, idAdditionalFacepiles);
-            }
             if (FeatureFlags.hideFeedAudioIcon) {
                 hideAll(decor, idFixedAudioStub, idMkHeaderAudioStub, idAudioIcon, idAudioIconStub);
             }
             if (FeatureFlags.hideFeedMadeWithEdits) {
                 hideAll(decor, idClipsAttributionLabel, idClipsAttribution);
-            }
-            if (FeatureFlags.hideFeedCaptions) {
-                hideAll(decor, idMediaCaption, idClipsCaption);
             }
         } catch (Throwable ignored) {}
     }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Zachować załatany Instagram?</string>
+    <string name="patch_leave_body">Nie jest jeszcze zainstalowany. Zachowaj go, a patcher zaproponuje go następnym razem, albo usuń, aby zwolnić %1$s.</string>
+    <string name="patch_leave_keep">Zachowaj na później</string>
+    <string name="patch_leave_delete">Usuń</string>
+    <string name="patch_leave_stay">Zostań</string>
+    <string name="patch_earlier_title">Załatany Instagram z wcześniej</string>
+    <string name="patch_earlier_body">Instagram %1$s jest załatany i czeka. Zainstaluj go teraz albo usuń, aby zwolnić %2$s.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">Załatany plik został usunięty.</string>
+</resources>

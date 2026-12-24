@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">按类型分开保存</string>
+    <string name="dl_split_type_sub">帖子、Reels、快拍、私信和 Instants 各自保存到单独的文件夹</string>
+    <string name="dl_post_date">保留原始发布日期</string>
+    <string name="dl_post_date_sub">保存的文件使用帖子的发布日期，相册会按该日期排序</string>
+    <string name="dl_quick_carousel">快速下载轮播</string>
+    <string name="dl_quick_carousel_sub">直接保存屏幕上的这一项，不再询问当前还是全部</string>
+    <string name="dl_data_saver">移动数据省流量</string>
+    <string name="dl_data_saver_sub">使用移动数据和其他按流量计费的网络时，视频以最低画质播放。Wi-Fi 下保持你的选择</string>
+    <string name="dl_hold_reels">长按 Reels 选择画质</string>
+    <string name="dl_hold_reels_sub">长按 Reels 标签选择视频画质</string>
+    <string name="dl_hdr">HDR 正常亮度</string>
+    <string name="dl_hdr_sub">以正常亮度显示 HDR 照片和视频，不让屏幕为其调亮</string>
+    <string name="dl_hold_reels_next">对下一个开始播放的视频生效</string>
+    <string name="dl_buttons">快拍下载按钮</string>
+    <string name="dl_buttons_sub">在快拍上直接显示下载按钮，位于点赞按钮旁</string>
+    <string name="dl_select_posts">选择帖子</string>
+    <string name="dl_select_count">已选择 %1$d 个</string>
+    <string name="dl_select_all">全选</string>
+    <string name="dl_select_max">最多可选择 %1$d 个帖子</string>
+    <string name="dl_select_none">点按帖子即可选择</string>
+    <string name="dl_profile_select">在主页上选择帖子</string>
+    <string name="dl_profile_select_sub">在主页菜单中选取多个帖子一起下载</string>
+    <string name="dl_button_posts">帖子下载按钮</string>
+    <string name="dl_button_posts_sub">在每个帖子的操作栏中、收藏按钮左侧显示下载按钮</string>
+    <string name="dl_button_reels">Reels 下载按钮</string>
+    <string name="dl_button_reels_sub">在每个 Reel 的点赞按钮上方显示下载按钮</string>
+    <string name="dl_collections">收藏夹</string>
+    <string name="dl_collections_sub">在下载对话框中保存到收藏夹：文件存入单独的文件夹，并加入媒体中心的同名收藏夹</string>
+    <string name="dl_coll_pick">保存到收藏夹</string>
+    <string name="dl_coll_title">下载到 %1$s</string>
+    <string name="dl_coll_new">新建收藏夹</string>
+    <string name="dl_coll_name">收藏夹名称</string>
+    <string name="dl_coll_bad_name">请输入不含 / 或 \\ 的名称</string>
+    <string name="dl_button_view_once">查看一次下载按钮</string>
+    <string name="dl_button_view_once_sub">在查看一次照片和视频查看器顶部显示下载按钮</string>
+</resources>

@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d aktiv</string>
-    <string name="menu_inactive_all_good">Aktiv edilmiş bütün funksiyalar bu Instagram versiyasında işləyir.</string>
-    <string name="menu_inactive_hint">Bunlar aktiv edilib, lakin bu Instagram versiyasında işə düşə bilmədi:</string>
+    <string name="feat_group_browsing">Baxış</string>
+    <string name="feat_group_messages">Mesajlar</string>
+    <string name="menu_lock_hidden">Kilid və gizli söhbətlər</string>
+    <string name="menu_hidden_chats">Gizli söhbətlər</string>
+    <string name="menu_explore_search">Kəşf et və axtarış</string>
+    <string name="ig_dialog_unsent_clear_all">Bütün geri alınmış mesajları sil</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Bütün söhbətlərin saxlanmış geri alınmış mesajları silinsin? Bunu geri qaytarmaq olmaz.</string>
+    <string name="ig_menu_open_full_settings">Tam ayarları aç</string>
+    <string name="menu_health_title">Funksiya vəziyyəti</string>
 </resources>

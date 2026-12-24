@@ -1,7 +1,8 @@
 package ps.reso.instaeclipse.mods.ghost;
 
+import ps.reso.instaeclipse.utils.toast.IeToast;
+
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.view.View;
@@ -15,42 +16,45 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.WeakHashMap;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.dialog.DialogUtils;
-import ps.reso.instaeclipse.utils.dialog.IeDialog;
+import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
+import ps.reso.instaeclipse.utils.ghost.AlertPeople;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
+import ps.reso.instaeclipse.utils.ghost.PinnedThreads;
 import ps.reso.instaeclipse.utils.ghost.HiddenThreads;
 import ps.reso.instaeclipse.utils.ghost.HeaderGestureBinding;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
+import ps.reso.instaeclipse.utils.ui.ResIds;
 
 /** One owner for optional shortcuts and the non-destructive title gesture. */
 public final class ConversationMenuHook {
     private static final String HIDE = "ie_hidechat_btn", UNSENT = "ie_unsent_btn";
+    private static final int BUTTON_SIZE_DP = 40; // header shortcut button size
+    private static final int BUTTON_PAD_DP = 9; // header shortcut button padding
     private static final Map<Activity, Registration> registrations = new WeakHashMap<>();
     private static final Map<View, WeakReference<Registration>> titles = new WeakHashMap<>();
     private static boolean installed;
-    private static WeakReference<Dialog> openDialog = new WeakReference<>(null);
 
     public static synchronized void install() {
         if (installed) return;
         installed = true;
         // Hook the actual superclass callback; inherited methods and renamed Activities work too.
         XposedBridge.hookAllMethods(Activity.class, "onPostResume", new XC_MethodHook() {
-            @Override protected void afterHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
+            @Override protected void afterHookedMethod(MethodHookParam p) {
                 Activity a = (Activity) p.thisObject;
-                if (!"com.instagram.android".equals(a.getPackageName())) return;
+                if (!ps.reso.instaeclipse.utils.core.KnownInstagrams.isInstagramHost(a.getPackageName(), a.getApplicationInfo())) return;
                 register(a);
             }
         });
         XC_MethodHook release = new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
-                Dialog dialog = openDialog.get();
-                if (dialog != null && dialog.getOwnerActivity() == p.thisObject) dialog.dismiss();
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                ThreadHeaderMenu.close((Activity) p.thisObject);
                 Registration r = registrations.remove((Activity) p.thisObject);
                 if (r != null) r.release();
             }
@@ -59,7 +63,7 @@ public final class ConversationMenuHook {
         XposedBridge.hookAllMethods(Activity.class, "onDestroy", release);
         // No replacement native click/long-click listener is ever installed.
         XposedBridge.hookAllMethods(View.class, "performLongClick", new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
                 View v = (View) p.thisObject;
                 WeakReference<Registration> ref = titles.get(v);
                 Registration registration = ref == null ? null : ref.get();
@@ -97,12 +101,12 @@ public final class ConversationMenuHook {
     }
 
     private static View find(Activity a, String name) {
-        int id = a.getResources().getIdentifier(name, "id", a.getPackageName());
+        int id = ResIds.id(a, name);
         return id == 0 ? null : a.findViewById(id);
     }
 
     private static View findInHeader(Activity a, View header, String name) {
-        int id = a.getResources().getIdentifier(name, "id", a.getPackageName());
+        int id = ResIds.id(a, name);
         return id == 0 ? null : header.findViewById(id);
     }
 
@@ -115,6 +119,11 @@ public final class ConversationMenuHook {
     private static final class Registration implements ViewTreeObserver.OnGlobalLayoutListener {
         final WeakReference<Activity> activity;
         final WeakReference<View> decor;
+        /** A shortcut may be in this window: only then is it worth looking for one to take out. */
+        boolean mayHaveShortcut;
+        /** The header whose menu was last given our rows, and which rows those were. */
+        WeakReference<View> menuHeader = new WeakReference<>(null);
+        int menuRows;
         final HeaderGestureBinding<View> gesture = new HeaderGestureBinding<>(
                 new HeaderGestureBinding.Access<View>() {
                     @Override public View parent(View view) {
@@ -143,20 +152,42 @@ public final class ConversationMenuHook {
             View header = find(a, "direct_thread_header");
             if (header == null || !header.isShown()) {
                 releaseTitleReference();
-                remove(root, HIDE); remove(root, UNSENT);
+                // Runs on every layout of every screen: no walk of the whole window unless needed.
+                if (mayHaveShortcut) {
+                    remove(root, HIDE); remove(root, UNSENT);
+                    mayHaveShortcut = false;
+                }
                 return;
             }
+            mayHaveShortcut = true;
+            syncMenu(a, header);
             View next = findInHeader(a, header, "header_title");
             if (next == null) next = findInHeader(a, header, "thread_title");
             if (next == null) next = findInHeader(a, header, "action_bar_title");
             // The helper claims the existing native tap target without replacing any listener.
-            gesture.update(next, header, FeatureFlags.hideSpecificChats || FeatureFlags.keepUnsentMessages);
+            gesture.update(next, header, FeatureFlags.hideSpecificChats || FeatureFlags.keepUnsentMessages
+                    || hasExtras() || FeatureCatalog.num("chat_options_place") != 0);
             shortcut(a, root, header, HIDE,
                     FeatureFlags.hideSpecificChats && FeatureFlags.showHideChatButton,
                     R.drawable.ic_eye_off, R.string.ie_hide_this_chat);
             shortcut(a, root, header, UNSENT,
                     FeatureFlags.keepUnsentMessages && FeatureFlags.showDeletedMessagesButton,
                     R.drawable.ic_delete, R.string.ie_view_deleted_for_chat);
+        }
+        /** The chat menu has its button as soon as one of these is on, whatever else is. */
+        void syncMenu(Activity a, View header) {
+            boolean extras = hasExtras();
+            int rows = (extras ? 8 : 0) | (FeatureFlags.keepUnsentMessages ? 1 : 0) | (FeatureFlags.hideSpecificChats ? 2 : 0)
+                    | (FeatureFlags.voiceMessagesList ? 4 : 0);
+            if (menuHeader.get() == header && menuRows == rows) return;
+            menuHeader = new WeakReference<>(header);
+            menuRows = rows;
+            // Only the row's place: fill() gives it its label and action when the menu opens.
+            if ((rows & 1) != 0) ThreadHeaderMenu.add(a, "unsent", "", () -> {}); else ThreadHeaderMenu.remove(a, "unsent");
+            if ((rows & 2) != 0) ThreadHeaderMenu.add(a, "hide", "", () -> {}); else ThreadHeaderMenu.remove(a, "hide");
+            if (extras) ThreadHeaderMenu.add(a, "pin", "", () -> {}); else ThreadHeaderMenu.remove(a, "pin");
+            // 459's chat never reaches the thread tracker that adds this row elsewhere.
+            if ((rows & 4) != 0) VoiceMessagesHook.addToHeaderMenu(a); else ThreadHeaderMenu.remove(a, "voice");
         }
         void releaseTitleReference() { gesture.release(); }
         void release() {
@@ -201,49 +232,83 @@ public final class ConversationMenuHook {
         button.setTag(tag);
         button.setImageDrawable(icon);
         button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        int size = Math.round(40 * a.getResources().getDisplayMetrics().density);
-        int pad = Math.round(9 * a.getResources().getDisplayMetrics().density);
+        int size = Math.round(BUTTON_SIZE_DP * a.getResources().getDisplayMetrics().density);
+        int pad = Math.round(BUTTON_PAD_DP * a.getResources().getDisplayMetrics().density);
         button.setPadding(pad, pad, pad, pad);
         button.setContentDescription(I18n.t(a, labelRes));
         button.setFocusable(true);
         button.setOnClickListener(v -> {
             if (UNSENT.equals(tag)) showDeleted(a); else show(a);
         });
-        target.addView(button, new LinearLayout.LayoutParams(size, size));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        // Centre it like IG's own buttons; a taller row would leave it stuck to the top.
+        lp.gravity = android.view.Gravity.CENTER_VERTICAL;
+        target.addView(button, lp);
     }
 
+    /** Everything our menu offers for the open chat (also reached by holding the chat's name). */
     public static void show(Activity a) {
-        if (a == null || a.isFinishing() || a.isDestroyed() || (openDialog.get() != null && openDialog.get().isShowing())) return;
-        CurrentConversation.Snapshot snapshot = CurrentConversation.resolve(a);
-        if (snapshot == null) { message(a, R.string.ig_hide_chat_no_thread); return; }
-        boolean hidden = HiddenThreads.isHidden(snapshot.accountId, snapshot.threadId);
-        ArrayList<String> labels = new ArrayList<>();
-        ArrayList<Runnable> actions = new ArrayList<>();
-        if (FeatureFlags.hideSpecificChats || hidden) {
-            labels.add(I18n.t(a, hidden ? R.string.ie_unhide_this_chat : R.string.ie_hide_this_chat));
-            actions.add(() -> setHidden(a, snapshot, !hidden));
-        }
-        if (FeatureFlags.keepUnsentMessages) {
-            labels.add(I18n.t(a, R.string.ie_view_deleted_for_chat));
-            actions.add(() -> {
-                if (!CurrentConversation.revalidate(a, snapshot) || !FeatureFlags.keepUnsentMessages) {
-                    message(a, R.string.ie_chat_changed); return;
-                }
-                DialogUtils.showThreadUnsent(a, snapshot.threadId, chatTitle(a), () -> show(a));
-            });
-        }
-        if (labels.isEmpty()) { message(a, R.string.ie_chat_features_disabled); return; }
+        ThreadHeaderMenu.open(a);
+    }
 
-        try {
-            IeDialog menu = new IeDialog(a).title(I18n.t(a, R.string.ie_chat_actions))
-                    .choices(labels.toArray(new String[0]), -1, which -> actions.get(which).run())
-                    .onDismiss(() -> openDialog.clear());
-            menu.secondary(a.getString(android.R.string.cancel), null);
-            Dialog dialog = menu.show();
-            dialog.setOwnerActivity(a);
-            openDialog = new WeakReference<>(dialog);
+    /** Puts View deleted messages and Hide / Unhide this chat into the menu that is about to open. */
+    static void fill(Activity a, Map<String, ThreadHeaderMenu.Entry> menu) {
+        menu.remove("unsent");
+        menu.remove("hide");
+        for (String key : new String[]{"pin", "alerts", "sound"}) menu.remove(key);
+        CurrentConversation.Snapshot snapshot = CurrentConversation.resolve(a);
+        boolean hidden = snapshot != null && HiddenThreads.isHidden(snapshot.accountId, snapshot.threadId);
+        if (FeatureFlags.keepUnsentMessages)
+            menu.put("unsent", new ThreadHeaderMenu.Entry(() -> I18n.t(a, R.string.ie_view_deleted_for_chat), () -> {
+                if (snapshot == null) message(a, R.string.ig_hide_chat_no_thread);
+                else if (!CurrentConversation.revalidate(a, snapshot)) message(a, R.string.ie_chat_changed);
+                else DialogUtils.showThreadUnsent(a, snapshot.threadId, chatTitle(a));
+            }));
+        if (snapshot != null) extras(a, menu, snapshot);
+        if (FeatureFlags.hideSpecificChats || hidden)
+            menu.put("hide", new ThreadHeaderMenu.Entry(
+                    () -> I18n.t(a, hidden ? R.string.ie_unhide_this_chat : R.string.ie_hide_this_chat),
+                    () -> setHidden(a, snapshot, !hidden)));
+    }
+
+    /** Pin on this phone, alerts from this person and the chat's own sound. */
+    private static void extras(Activity a, Map<String, ThreadHeaderMenu.Entry> menu, CurrentConversation.Snapshot chat) {
+        if (FeatureCatalog.on("pin_more_chats")) {
+            boolean pinned = PinnedThreads.isPinned(chat.accountId, chat.threadId);
+            menu.put("pin", new ThreadHeaderMenu.Entry(() -> I18n.t(a, pinned ? R.string.chat_unpin : R.string.chat_pin), () -> {
+                if (!CurrentConversation.revalidate(a, chat)) { message(a, R.string.ie_chat_changed); return; }
+                PinnedThreads.set(chat.accountId, chat.threadId, !pinned);
+                HideChatsHook.refreshAccount(chat.accountId);
+                message(a, pinned ? R.string.chat_unpinned : R.string.chat_pinned);
+            }));
         }
-        catch (RuntimeException failure) { openDialog.clear(); }
+        if (FeatureCatalog.on("typing_alerts") || FeatureCatalog.on("online_alerts")) {
+            String[] names = {chatTitle(a), ps.reso.instaeclipse.utils.ghost.ThreadNames.resolve(chat.threadId), chat.threadId};
+            boolean on = AlertPeople.wants(names);
+            menu.put("alerts", new ThreadHeaderMenu.Entry(() -> I18n.t(a, on ? R.string.chat_alerts_off : R.string.chat_alerts_on), () -> {
+                AlertPeople.set(!on, names);
+                message(a, on ? R.string.chat_alerts_now_off : R.string.chat_alerts_now_on);
+            }));
+        }
+        if (FeatureCatalog.on("conversation_sounds"))
+            menu.put("sound", new ThreadHeaderMenu.Entry(() -> I18n.t(a, R.string.chat_sound), () -> DialogUtils.showChatSound(a, chat.threadId)));
+    }
+
+    /** Whether the chat menu has something to offer from the switches above. */
+    private static boolean hasExtras() {
+        return FeatureCatalog.on("pin_more_chats") || FeatureCatalog.on("typing_alerts") || FeatureCatalog.on("online_alerts")
+                || FeatureCatalog.on("conversation_sounds");
+    }
+
+    private static void setHidden(Activity a, CurrentConversation.Snapshot snapshot, boolean hide) {
+        if (snapshot == null) { message(a, R.string.ig_hide_chat_no_thread); return; }
+        if (!CurrentConversation.revalidate(a, snapshot)) { message(a, R.string.ie_chat_changed); return; }
+        ps.reso.instaeclipse.utils.ghost.HiddenThreadStore.Result result =
+                HiddenThreads.setHidden(snapshot.accountId, snapshot.threadId, chatTitle(a), hide);
+        if (!result.success) { message(a, R.string.ie_hidden_save_failed); return; }
+        HideChatsHook.refreshAccount(snapshot.accountId);
+        message(a, hide ? R.string.ig_hide_chat_hidden : R.string.ig_hide_chat_unhidden);
+        if (hide) a.onBackPressed();
     }
 
     private static void showDeleted(Activity a) {
@@ -255,39 +320,18 @@ public final class ConversationMenuHook {
         DialogUtils.showThreadUnsent(a, snapshot.threadId, chatTitle(a));
     }
 
+    private static void message(Activity a, int resource) {
+        if (a != null) IeToast.makeText(a, I18n.t(a, resource), Toast.LENGTH_LONG).show();
+    }
+
     /** The open chat's name from its header, so lists are titled by person, not thread id. */
     static String chatTitle(Activity a) {
         View title = find(a, "header_title");
         if (title == null) title = find(a, "thread_title");
-        return title instanceof TextView ? ((TextView) title).getText().toString().trim() : "";
-    }
-
-    /** Label for the header menu entry: hide or unhide, by this chat's state on this account. */
-    public static String hideLabel(Activity a) {
-        CurrentConversation.Snapshot s = CurrentConversation.resolve(a);
-        boolean hidden = s != null && HiddenThreads.isHidden(s.accountId, s.threadId);
-        return I18n.t(a, hidden ? R.string.ie_unhide_this_chat : R.string.ie_hide_this_chat);
-    }
-
-    /** Hide or unhide the open chat for the current account (header menu entry). */
-    public static void toggleHidden(Activity a) {
-        CurrentConversation.Snapshot s = CurrentConversation.resolve(a);
-        if (s == null) { message(a, R.string.ig_hide_chat_no_thread); return; }
-        setHidden(a, s, !HiddenThreads.isHidden(s.accountId, s.threadId));
-    }
-
-    private static void setHidden(Activity a, CurrentConversation.Snapshot snapshot, boolean hide) {
-        if (!CurrentConversation.revalidate(a, snapshot)) { message(a, R.string.ie_chat_changed); return; }
-        if (hide && !FeatureFlags.hideSpecificChats) { message(a, R.string.ie_chat_changed); return; }
-        ps.reso.instaeclipse.utils.ghost.HiddenThreadStore.Result result =
-                HiddenThreads.setHidden(snapshot.accountId, snapshot.threadId, chatTitle(a), hide);
-        if (!result.success) { message(a, R.string.ie_hidden_save_failed); return; }
-        HideChatsHook.refreshAccount(snapshot.accountId);
-        message(a, hide ? R.string.ig_hide_chat_hidden : R.string.ig_hide_chat_unhidden);
-        if (hide) a.onBackPressed();
-    }
-
-    private static void message(Activity a, int resource) {
-        if (a != null) ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, resource), Toast.LENGTH_LONG).show();
+        String shown = title instanceof TextView ? ((TextView) title).getText().toString().trim() : "";
+        if (!shown.isEmpty()) return shown;
+        // Instagram's newer header is drawn by Compose and has no title View to read.
+        CurrentConversation.Snapshot snapshot = CurrentConversation.resolve(a);
+        return snapshot == null ? "" : ps.reso.instaeclipse.utils.ghost.ThreadNames.resolve(snapshot.threadId);
     }
 }

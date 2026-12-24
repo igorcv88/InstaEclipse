@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.ghost;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import android.annotation.SuppressLint;
 import android.view.View;
@@ -18,17 +19,21 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
+import ps.reso.instaeclipse.utils.core.StringTables;
+import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.ghost.ThreadNames;
+import ps.reso.instaeclipse.utils.ghost.UnsentMedia;
+import ps.reso.instaeclipse.utils.ghost.UnsentNotifier;
 import ps.reso.instaeclipse.utils.ghost.CurrentConversation;
 import ps.reso.instaeclipse.utils.ghost.UnsentRetentionState;
+import ps.reso.instaeclipse.utils.ghost.UnsentEvents;
 import ps.reso.instaeclipse.mods.ui.UIHookManager;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Unsent messages log (anti-unsend). GitHub issue #25.
@@ -77,7 +82,7 @@ public class KeepUnsentMessagesHook {
         if (dtk == null) return null;
         try {
             for (Class<?> c = dtk.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                for (Field f : c.getDeclaredFields()) {
                     if (f.getType() != String.class || Modifier.isStatic(f.getModifiers())) continue;
                     f.setAccessible(true);
                     Object v = f.get(dtk);
@@ -117,23 +122,126 @@ public class KeepUnsentMessagesHook {
                 if (!found.isEmpty()) DexKitCache.saveMethods("KeepUnsent_localDelete", found);
             }
             for (Method m : found) XposedBridge.hookMethod(m, mark);
-            ModuleLog.line("(IE|KeepUnsent) local delete hooked " + found.size());
+            ModuleLog.line("(InstaEclipse | KeepUnsent) local delete hooked " + found.size());
         } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) local delete lookup failed: " + t.getMessage());
+            ModuleLog.error("(InstaEclipse | KeepUnsent) local delete lookup failed: " + t.getMessage());
         }
     }
-
     public void install(DexKitBridge bridge, ClassLoader classLoader) {
         hookLocalDelete(bridge, classLoader);
         CurrentConversation.install(bridge, classLoader);
         ownership = UnsentMessageResolver.resolve(bridge, classLoader);
-        if (ownership != null) retentionReady = hookReconcile(bridge, classLoader);
-        if (retentionReady) installMarker(bridge, classLoader);
-        ModuleLog.line("(IE|KeepUnsent) sender binding=" + (ownership != null)
+        if (ownership != null) {
+            disappearing = DisappearingMark.resolve(bridge, classLoader, ownership.entryType(), ownership.messageType());
+            retentionReady = hookReconcile(bridge, classLoader);
+        }
+        if (retentionReady) {
+            installMarker(bridge, classLoader);
+            FeatureStatusTracker.setHooked("HideUnsentLabel");
+        } else {
+            FeatureStatusTracker.setBroken("HideUnsentLabel", "messages can't be kept in the chat on this Instagram version");
+        }
+        ModuleLog.line("(InstaEclipse | KeepUnsent) sender binding=" + (ownership != null)
                 + "; optional in-chat binding=" + retentionReady);
         resolveEntryClass(bridge, classLoader);
+        hookServerEvents(bridge, classLoader);
         hookRemovePrimitive(bridge, classLoader);
         hookCurrentThread(bridge, classLoader);
+    }
+
+    // ── What the server says was unsent ─────────────────────────────────────────
+    private static final String DELTA_ANCHOR = "Failed to parse value as DirectMessage. op=";
+    private static final String PUSH_ANCHOR = "direct_v2_delete_item";
+
+    /** The message delta processor (add / replace / remove of /direct_v2/threads/T/items/I) and the delete push. */
+    private static void hookServerEvents(DexKitBridge bridge, ClassLoader loader) {
+        List<Method> deltas = methodsUsing(bridge, loader, "KeepUnsent_delta", DELTA_ANCHOR, null);
+        for (Method m : deltas) XposedBridge.hookMethod(m, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (!FeatureFlags.keepUnsentMessages) return;
+                String[] removed = removedByDelta(param.args);
+                if (removed != null) UnsentEvents.confirm(removed[0], removed[1], "delta");
+            }
+        });
+        UnsentEvents.deltasBound = !deltas.isEmpty();
+        List<Method> pushes = methodsUsing(bridge, loader, "KeepUnsent_push", PUSH_ANCHOR,
+                "com.instagram.common.notifications.push.intf.PushChannelType");
+        for (Method m : pushes) XposedBridge.hookMethod(m, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                if (!FeatureFlags.keepUnsentMessages || param.args.length == 0 || param.args[0] == null) return;
+                List<String> texts = strings(param.args[0]);
+                if (!texts.contains(PUSH_ANCHOR)) return;
+                for (String link : texts) {
+                    String[] removed = UnsentEvents.pushedRemoval(PUSH_ANCHOR, link);
+                    if (removed != null) { UnsentEvents.confirm(removed[0], removed[1], "push"); return; }
+                }
+            }
+        });
+        ModuleLog.line("(InstaEclipse | KeepUnsent) server unsend events: deltas=" + deltas.size() + " push=" + pushes.size());
+    }
+
+    /** [thread, item] when a delta removes a chat message: its op object holds "remove" and the item's path. */
+    static String[] removedByDelta(Object[] args) {
+        if (args == null) return null;
+        for (Object arg : args) {
+            if (arg == null || arg instanceof java.util.Map || arg instanceof List || arg instanceof String) continue;
+            List<String> texts = strings(arg);
+            if (!texts.contains("remove")) continue;
+            for (String path : texts) {
+                String[] removed = UnsentEvents.removedItem("remove", path);
+                if (removed != null) return removed;
+            }
+        }
+        return null;
+    }
+
+    private static List<String> strings(Object obj) {
+        List<String> out = new java.util.ArrayList<>();
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass())
+            for (Field f : c.getDeclaredFields()) {
+                if (f.getType() != String.class || Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v != null) out.add((String) v);
+                } catch (Throwable ignored) { }
+            }
+        return out;
+    }
+
+    private static List<Method> methodsUsing(DexKitBridge bridge, ClassLoader loader, String key, String anchor, String paramType) {
+        List<Method> found = DexKitCache.isCacheValid() ? DexKitCache.loadMethods(key, loader) : null;
+        if (found != null && !found.isEmpty()) return found;
+        found = new java.util.ArrayList<>();
+        try {
+            List<MethodData> users = StringTables.withoutTables(DexKitQueryCache.findMethod(bridge, FindMethod.create()
+                    .matcher(MethodMatcher.create().usingStrings(anchor))));
+            if (users.isEmpty()) users = StringTables.findUsers(bridge, anchor);
+            for (MethodData md : users) {
+                try {
+                    Method m = md.getMethodInstance(loader);
+                    if (Modifier.isAbstract(m.getModifiers())) continue;
+                    if (paramType != null) {
+                        boolean has = false;
+                        for (Class<?> p : m.getParameterTypes()) if (p.getName().equals(paramType)) has = true;
+                        if (!has || m.getParameterTypes().length == 0 || m.getParameterTypes()[0].isPrimitive()) continue;
+                    }
+                    found.add(m);
+                } catch (Throwable ignored) { }
+            }
+            if (!found.isEmpty()) DexKitCache.saveMethods(key, found);
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | KeepUnsent) " + key + " lookup failed");
+        }
+        return found;
+    }
+
+    /** A removal Instagram made by itself (refresh, takedown, expiry) is not an unsend once the server's events can be seen. */
+    private static boolean serverSaidUnsent(Object[] args, String identity) {
+        if (!UnsentEvents.deltasBound) return true;
+        if (UnsentEvents.isConfirmed(identity)) return true;
+        for (Object a : args) if (a instanceof String && UnsentEvents.isConfirmed((String) a)) return true;
+        return false;
     }
 
     /** Track the open thread: the (DirectThreadKey, boolean)->void "igThreadIgid" method fires
@@ -171,9 +279,9 @@ public class KeepUnsentMessagesHook {
                 try { XposedBridge.hookMethod(md.getMethodInstance(classLoader), hook); n++; }
                 catch (Throwable ignored) {}
             }
-            ModuleLog.line("(IE|KeepUnsent) current-thread tracker hooked " + n + " method(s)");
+            ModuleLog.line("(InstaEclipse | KeepUnsent) current-thread tracker hooked " + n + " method(s)");
         } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) ⚠️ current-thread tracker: " + t.getMessage());
+            ModuleLog.error("(InstaEclipse | KeepUnsent) ⚠️ current-thread tracker: " + t.getMessage());
         }
     }
 
@@ -206,7 +314,7 @@ public class KeepUnsentMessagesHook {
     }
 
     /** Resolve the DM thread's display name. Prefer the stable header title view
-     *  (com.instagram.android:id/header_title — a Button/TextView holding e.g. "just abdul"), since
+     *  (com.instagram.android:id/header_title - a Button/TextView holding e.g. "just abdul"), since
      *  the display name can contain spaces the handle regex would reject; fall back to the
      *  handle-token scan only if that view is absent. */
     @SuppressLint("DiscouragedApi")
@@ -258,6 +366,132 @@ public class KeepUnsentMessagesHook {
         return null;
     }
 
+    private Object ownerOf(Object store) { return ownership == null ? store : ownership.ownerOf(store); }
+
+    /** Tells disappearing messages apart: they leave a chat by themselves. Null = not found, then nothing is inferred. */
+    private DisappearingMark disappearing;
+
+    /**
+     * Messages of the other person that a fresh page from the server no longer has: unsent while this
+     * account was not connected. The remove method is never called for those.
+     *
+     * @return ids of the messages to put back, empty when nothing is kept in the chat
+     */
+    /** Lines Instagram writes itself ("named the group", calls, placeholders): they come and go without anybody unsending. */
+    static boolean isNotice(org.json.JSONObject message) {
+        String type = message == null ? "" : message.optString("item_type", "");
+        return type.equals("action_log") || type.equals("video_call_event") || type.endsWith("placeholder");
+    }
+
+    private final ReplacedChats chats = new ReplacedChats();
+
+    private String chatOf(Object entry) {
+        String account = ownership.accountOf(entry), thread = account == null ? null : threadIdOfEntry(entry);
+        return thread == null ? null : account + ":" + thread;
+    }
+
+    private void rememberChat(Object entry) {
+        try {
+            if (FeatureFlags.keepUnsentMessages && !ownership.messagesOf(entry).isEmpty()) chats.remember(chatOf(entry), entry);
+        } catch (Throwable ignored) { }
+    }
+
+    /** What the previous object of this chat had and the page that fills the new, still empty one lacks. */
+    private List<Object> missingAfterReplacement(Object entry, List<?> page) {
+        try {
+            if (!ownership.messagesOf(entry).isEmpty()) return Collections.emptyList();
+            Object old = chats.before(chatOf(entry), entry);
+            return old == null ? Collections.emptyList() : ReplacedChats.missing(ownership.messagesOf(old), page,
+                    ownership::identityOf, ownership.order(), System.currentTimeMillis());
+        } catch (Throwable ignored) { return Collections.emptyList(); }
+    }
+
+    private Set<String> keepMissing(Object entry, List<Object> missing) {
+        Set<String> keep = new LinkedHashSet<>();
+        if (disappearing == null) return keep;
+        List<Object> candidates = new java.util.ArrayList<>();
+        List<UnsentMessageResolver.Selection> selections = new java.util.ArrayList<>();
+        int unconfirmed = 0;
+        for (Object message : missing) {
+            UnsentMessageResolver.Selection gone = ownership.describe(entry, message);
+            if (gone == null || gone.own || disappearing.test(message) || BulkUnsend.isOwnUnsend(gone.identity())
+                    || isNotice(ChatExportHook.toJson(message))) continue;
+            boolean told = UnsentEvents.isConfirmed(gone.identity());
+            // With the server's events in view, a message that only left the cache is a trim, not an unsend.
+            if (UnsentEvents.deltasBound && !told) { unconfirmed++; continue; }
+            candidates.add(message);
+            selections.add(gone);
+        }
+        if (unconfirmed > 0)
+            ModuleLog.line("(InstaEclipse | KeepUnsent) " + unconfirmed + " missing message(s) without an unsend from the server, not kept");
+        if (!UnsentEvents.deltasBound && isReloadNotUnsend(candidates.size())) {
+            ModuleLog.line("(InstaEclipse | KeepUnsent) ignored " + candidates.size() + " missing message(s): a reload, not unsends");
+            return keep;
+        }
+        for (int i = 0; i < candidates.size(); i++) {
+            Object message = candidates.get(i);
+            UnsentMessageResolver.Selection gone = selections.get(i);
+            String thread = threadIdOfEntry(entry);
+            logMessage(message, thread, gone.identity(), gone.accountId + ":" + thread + ":" + gone.identity());
+            if (FeatureFlags.keepUnsentInChat && retained.protect(entry, ownership.ownerOfEntry(entry), gone.accountId,
+                    thread, gone.identity(), gone.senderId, message)) keep.add(gone.identity());
+        }
+        return keep;
+    }
+
+    /** More received messages than this vanishing at once is Instagram reloading the chat, not people unsending. */
+    static final int MAX_UNSENT_AT_ONCE = 10;
+
+    static boolean isReloadNotUnsend(int count) { return count > MAX_UNSENT_AT_ONCE; }
+
+    /** The part of {@code before} that is no longer in {@code after}, by identity. */
+    static List<Object> missingFrom(List<Object> before, List<Object> after) {
+        return missingFrom(before, after, message -> null);
+    }
+
+    /** As above, but a new object for a message that is still there (same id) is not missing either. */
+    static List<Object> missingFrom(List<Object> before, List<Object> after, java.util.function.Function<Object, String> id) {
+        Set<Object> left = Collections.newSetFromMap(new IdentityHashMap<>());
+        left.addAll(after);
+        Set<String> ids = new java.util.HashSet<>();
+        for (Object message : after) {
+            String known = message == null ? null : id.apply(message);
+            if (known != null) ids.add(known);
+        }
+        List<Object> missing = new java.util.ArrayList<>();
+        for (Object message : before) {
+            if (message == null || left.contains(message)) continue;
+            String known = id.apply(message);
+            if (known == null || !ids.contains(known)) missing.add(message);
+        }
+        return missing;
+    }
+
+    /** The chat an entry belongs to: its DirectThreadKey comes from the entry or from one of its fields. */
+    static String threadIdOfEntry(Object entry) {
+        try {
+            Object key = keyFrom(entry);
+            for (Class<?> c = entry.getClass(); key == null && c != null && c != Object.class; c = c.getSuperclass())
+                for (Field f : c.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    f.setAccessible(true);
+                    if ((key = keyFrom(f.get(entry))) != null) break;
+                }
+            return CurrentConversation.threadIdOfKey(key);
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private static Object keyFrom(Object owner) throws Exception {
+        if (owner == null) return null;
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass())
+            for (Method m : c.getDeclaredMethods())
+                if (m.getParameterCount() == 0 && !Modifier.isStatic(m.getModifiers()) && m.getReturnType().getName().equals(DTK)) {
+                    m.setAccessible(true);
+                    return m.invoke(owner);
+                }
+        return null;
+    }
+
     // ── Removal: log the message's text, then let Instagram remove it ───────────
     private void hookRemovePrimitive(DexKitBridge bridge, ClassLoader classLoader) {
         XC_MethodHook hook = new XC_MethodHook() {
@@ -267,7 +501,7 @@ public class KeepUnsentMessagesHook {
                 if (!FeatureFlags.keepUnsentMessages || param.args.length == 0) return;
                 // Bulk actions are excluded regardless of optional native sender discovery.
                 for (Object arg : param.args) if (arg instanceof String id && BulkUnsend.isOwnUnsend(id)) {
-                    retained.clearStore(param.thisObject);
+                    retained.clearStore(ownerOf(param.thisObject));
                     return;
                 }
                 UnsentMessageResolver.Selection selected = ownership == null || param.args.length < 3 ? null
@@ -276,18 +510,27 @@ public class KeepUnsentMessagesHook {
                         param.args[2] instanceof String ? (String) param.args[2] : null);
                 if (userDeletedLocally()) {
                     if (selected != null) retained.forget(selected.threadEntry, selected.identity());
-                    else retained.clearStore(param.thisObject);
+                    else retained.clearStore(ownerOf(param.thisObject));
                     return;
                 }
                 if (selected != null && selected.own) {
                     retained.forget(selected.threadEntry, selected.identity());
-                    return; // Do not save our own message; native deletion still runs.
+                    // Our own message is only listed when asked for; it always leaves the chat.
+                    if (FeatureCatalog.on("unsent_own")) {
+                        String thread = CurrentConversation.threadIdOfKey(param.args[0]);
+                        logMessage(selected.message, thread, selected.identity(), selected.accountId + ":" + thread + ":" + selected.identity(), true);
+                    }
+                    return;
+                }
+                if (!serverSaidUnsent(param.args, selected == null ? null : selected.identity())) {
+                    ModuleLog.line("(InstaEclipse | KeepUnsent) removal without an unsend from the server, not logged");
+                    return;
                 }
                 if (selected != null) {
                     String thread = CurrentConversation.threadIdOfKey(param.args[0]);
                     logMessage(selected.message, thread, selected.identity(), selected.accountId + ":" + thread + ":" + selected.identity());
                     if (FeatureFlags.keepUnsentInChat && retentionReady
-                            && retained.protect(selected.threadEntry, param.thisObject, selected.accountId,
+                            && retained.protect(selected.threadEntry, ownerOf(param.thisObject), selected.accountId,
                             thread, selected.identity(), selected.senderId, selected.message)) {
                         param.setResult(null);
                         UnsentMarkerHook.refreshVisible(); // the row may already be on screen
@@ -296,7 +539,7 @@ public class KeepUnsentMessagesHook {
                 }
                 // Unknown ownership is history-only, preserving the upstream logger fallback.
                 // Do not let a previously retained object reappear after this unresolved removal.
-                retained.clearStore(param.thisObject);
+                retained.clearStore(ownerOf(param.thisObject));
                 String threadId = threadIdOf(param.args[0]);
                 for (Object a : param.args) {
                     if (a instanceof String && ((String) a).length() >= 6) logRemoved(param.thisObject, param.args[0], threadId, (String) a);
@@ -309,7 +552,7 @@ public class KeepUnsentMessagesHook {
             if (cached != null && !cached.isEmpty()) {
                 for (Method m : cached) XposedBridge.hookMethod(m, hook);
                 FeatureStatusTracker.setHooked("KeepUnsentMessages");
-                ModuleLog.line("(IE|KeepUnsent) ✅ remove hooked (cached) " + cached.size());
+                ModuleLog.line("(InstaEclipse | KeepUnsent) ✅ remove hooked (cached) " + cached.size());
                 return;
             }
         }
@@ -317,15 +560,18 @@ public class KeepUnsentMessagesHook {
         try {
             LinkedHashSet<Class<?>> stores = new LinkedHashSet<>();
             for (String anchor : STORE_ANCHORS) {
-                for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create()
-                        .matcher(MethodMatcher.create().usingStrings(anchor)))) {
+                List<MethodData> users = StringTables.withoutTables(DexKitQueryCache.findMethod(bridge, FindMethod.create()
+                        .matcher(MethodMatcher.create().usingStrings(anchor))));
+                // 457+: the anchor lives in a shared string table (DirectThreadStoreImpl.H2v loads it by index).
+                if (users.isEmpty()) users = StringTables.findUsers(bridge, anchor);
+                for (MethodData md : users) {
                     try { stores.add(md.getMethodInstance(classLoader).getDeclaringClass()); } catch (Throwable ignored) {}
                 }
                 if (!stores.isEmpty()) break;
             }
             java.util.List<Method> hooked = new java.util.ArrayList<>();
             for (Class<?> store : stores) {
-                for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(store)) {
+                for (Method m : store.getDeclaredMethods()) {
                     if (m.getReturnType() != void.class || !Modifier.isSynchronized(m.getModifiers())) continue;
                     Class<?>[] p = m.getParameterTypes();
                     boolean r3 = p.length == 3 && p[0].getName().equals(DTK) && p[1] == String.class && p[2] == String.class;
@@ -335,22 +581,304 @@ public class KeepUnsentMessagesHook {
                         m.setAccessible(true);
                         XposedBridge.hookMethod(m, hook);
                         hooked.add(m);
-                        ModuleLog.line("(IE|KeepUnsent) ✅ remove hook → " + store.getName() + "." + m.getName() + " (" + p.length + "-arg)");
-                    } catch (Throwable t) { ModuleLog.line("(IE|KeepUnsent) ⚠️ " + t.getMessage()); }
+                        ModuleLog.line("(InstaEclipse | KeepUnsent) ✅ remove hook → " + store.getName() + "." + m.getName() + " (" + p.length + "-arg)");
+                    } catch (Throwable t) { ModuleLog.error("(InstaEclipse | KeepUnsent) ⚠️ " + t.getMessage()); }
                 }
                 if (!hooked.isEmpty()) break;
             }
-            if (hooked.isEmpty()) { ModuleLog.line("(IE|KeepUnsent) ❌ remove primitive not found"); return; }
+            if (hooked.isEmpty()) { ModuleLog.line("(InstaEclipse | KeepUnsent) ❌ remove primitive not found"); if (!retentionReady) FeatureStatusTracker.setMissing("KeepUnsentMessages"); return; }
             DexKitCache.saveMethods(CACHE_KEY, hooked);
             FeatureStatusTracker.setHooked("KeepUnsentMessages");
         } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) ❌ remove: " + t);
+            ModuleLog.error("(InstaEclipse | KeepUnsent) ❌ remove: " + t);
         }
     }
 
+    /** Optional, session-only reconcile protection; refuse ambiguous or unrelated entry classes. */
+    private boolean hookReconcile(DexKitBridge bridge, ClassLoader loader) {
+        try {
+            Set<Method> candidates = new LinkedHashSet<>();
+            for (MethodData data : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
+                    MethodMatcher.create().usingStrings(RECONCILE_ANCHOR)))) {
+                Class<?> owner = data.getMethodInstance(loader).getDeclaringClass();
+                if (owner != ownership.entryType()) continue;
+                for (Method method : owner.getDeclaredMethods()) {
+                    Class<?>[] parameters = method.getParameterTypes();
+                    if (!Modifier.isStatic(method.getModifiers()) || method.getReturnType() != void.class
+                            || parameters.length != 6 || parameters[0] != owner) continue;
+                    boolean lists = true;
+                    for (int i = 1; i < parameters.length; i++)
+                        if (!List.class.isAssignableFrom(parameters[i])) lists = false;
+                    if (lists) candidates.add(method);
+                }
+            }
+            if (candidates.size() != 1) return false;
+            Method method = candidates.iterator().next();
+            method.setAccessible(true);
+            final Class<?> owner = method.getDeclaringClass(); // a static synchronized method locks its class
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                // (entry, cached part of the chat, page from the server, added, removed, changed), same on 452 and 459.
+                private final ThreadLocal<List<Object>> cached = new ThreadLocal<>();
+                private final ThreadLocal<List<Object>> replaced = new ThreadLocal<>();
+
+                @Override @SuppressWarnings("unchecked")
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    cached.remove();
+                    replaced.remove();
+                    if (!FeatureFlags.keepUnsentMessages || !(param.args[1] instanceof List) || !(param.args[2] instanceof List<?> page)
+                            || page.isEmpty()) return;
+                    cached.set(new java.util.ArrayList<>((List<Object>) param.args[1]));
+                    replaced.set(missingAfterReplacement(param.args[0], page));
+                }
+
+                @Override @SuppressWarnings("unchecked")
+                protected void afterHookedMethod(MethodHookParam param) {
+                    onSettingsChanged();
+                    List<Object> before = cached.get(), gone = replaced.get();
+                    cached.remove();
+                    replaced.remove();
+                    if (!FeatureFlags.keepUnsentMessages || param.hasThrowable()) return;
+                    Object[] args = param.args;
+                    if (args == null || args.length != 6 || args[0] == null) return;
+                    try {
+                        synchronized (args[0]) {
+                            Set<String> missing = Collections.emptySet();
+                            if (before != null) {
+                                List<Object> dropped = missingFrom(before, (List<Object>) args[1], ownership::identityOf);
+                                // Only what the server's page covers: the rest was trimmed from the cache, not unsent.
+                                List<Object> left = ReplacedChats.withinPage(dropped, (List<?>) args[2],
+                                        ownership::identityOf, ownership.order(), System.currentTimeMillis());
+                                if (!dropped.isEmpty() || gone != null && !gone.isEmpty())
+                                    ModuleLog.line("(InstaEclipse | KeepUnsent) refresh: " + dropped.size() + " left the cached chat, "
+                                            + left.size() + " inside the server's page of " + ((List<?>) args[2]).size()
+                                            + ", " + (gone == null ? 0 : gone.size()) + " missing from a replaced chat");
+                                if (gone != null) left.addAll(gone);
+                                missing = keepMissing(args[0], left);
+                            }
+                            rememberChat(args[0]);
+                            if (!FeatureFlags.keepUnsentInChat) return;
+                            List<Object> live = findLiveList(args);
+                            // 459 hands over a part of the chat instead of the stored list itself.
+                            Set<String> only = live == null ? missing : null;
+                            if (live == null) {
+                                if (missing.isEmpty()) return;
+                                live = (List<Object>) args[1];
+                            }
+                            java.util.List<List<Object>> deltas = new java.util.ArrayList<>();
+                            for (int i = 1; i < args.length; i++)
+                                if (args[i] instanceof List && args[i] != live) deltas.add((List<Object>) args[i]);
+                            // The hook runs after Instagram let go of its own lock on the reconcile; take it again
+                            // so the sync thread never reads the chat while a kept message goes back in.
+                            synchronized (owner) {
+                                retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
+                                    public String identity(Object message) { return ownership.identityOf(message); }
+                                    public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
+                                        return ownership.insertionIndex(messages, record.message);
+                                    }
+                                    public boolean received(UnsentRetentionState.Record record, Object candidate) {
+                                        return ownership.stillReceived(record.store, args[0], candidate,
+                                                record.accountId, record.messageId, record.senderId);
+                                    }
+                                }, only);
+                            }
+                            if (!missing.isEmpty()) {
+                                ModuleLog.line("(InstaEclipse | KeepUnsent) kept " + missing.size() + " message(s) missing from the server's page");
+                                UnsentMarkerHook.refreshVisible();
+                            }
+                        }
+                    } catch (Throwable failure) {
+                        ModuleLog.error("(InstaEclipse | KeepUnsent) optional reconcile declined incompatible data");
+                    }
+                }
+            });
+            // Chats loaded from Instagram's own storage
+            for (java.lang.reflect.Constructor<?> created : ownership.entryType().getDeclaredConstructors())
+                XposedBridge.hookMethod(created, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        if (!param.hasThrowable()) rememberChat(param.thisObject);
+                    }
+                });
+            return true;
+        } catch (Throwable failure) {
+            ModuleLog.error("(InstaEclipse | KeepUnsent) optional reconcile binding unavailable");
+            return false;
+        }
+    }
+
+    /** The live list must be the unique list argument also owned by this native thread entry. */
+    @SuppressWarnings("unchecked")
+    static List<Object> findLiveList(Object[] args) throws IllegalAccessException {
+        if (args == null || args.length < 2 || args[0] == null) return null;
+        Set<Object> fields = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Class<?> type = args[0].getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            for (Field field : type.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers()) || !List.class.isAssignableFrom(field.getType())) continue;
+                field.setAccessible(true);
+                Object value = field.get(args[0]);
+                if (value != null) fields.add(value);
+            }
+        }
+        Set<Object> matches = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (int i = 1; i < args.length; i++) if (args[i] instanceof List && fields.contains(args[i])) matches.add(args[i]);
+        return matches.size() == 1 ? (List<Object>) matches.iterator().next() : null;
+    }
+
+    // ── Thread entry lookup ──────────────────────────────────────────────────────
+    /** The per-thread entry class (01eV on 452), which holds the thread's loaded messages. */
+    private static Class<?> entryClass;
+
+    /** The entry class declares the reconcile anchored by RECONCILE_ANCHOR. */
+    private static void resolveEntryClass(DexKitBridge bridge, ClassLoader classLoader) {
+        try {
+            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create()
+                    .matcher(MethodMatcher.create().usingStrings(RECONCILE_ANCHOR)))) {
+                entryClass = md.getMethodInstance(classLoader).getDeclaringClass();
+                ModuleLog.line("(InstaEclipse | KeepUnsent) ✅ thread entry → " + entryClass.getName());
+                return;
+            }
+            ModuleLog.line("(InstaEclipse | KeepUnsent) ❌ thread entry not found");
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | KeepUnsent) ❌ thread entry: " + t);
+        }
+    }
+
+    /** Ids already logged; the 3-arg remove calls the 4-arg one, so each removal is seen twice. */
+    private static final Set<String> loggedIds = Collections.synchronizedSet(new LinkedHashSet<String>() {
+        @Override public boolean add(String e) {
+            if (size() >= 500) { java.util.Iterator<String> it = iterator(); if (it.hasNext()) { it.next(); it.remove(); } }
+            return super.add(e);
+        }
+    });
+
+    /** Finds message {@code id} in the store's entry for {@code threadKey} and logs its text. */
+    @SuppressWarnings("unchecked")
+    private static void logRemoved(Object store, Object threadKey, String threadId, String id) {
+        if (entryClass == null || store == null || threadKey == null
+                || loggedIds.contains("unresolved:" + threadId + ":" + id)) return;
+        if (BulkUnsend.isOwnUnsend(id)) return; // our own bulk unsend, not the other side's
+        try {
+            Object entry = null;
+            for (Method m : store.getClass().getDeclaredMethods()) {
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 1 && p[0].getName().equals(DTK) && m.getReturnType() == entryClass) {
+                    m.setAccessible(true);
+                    entry = m.invoke(store, threadKey);
+                    break;
+                }
+            }
+            if (entry == null) return;
+            for (Field f : entryClass.getDeclaredFields()) {
+                if (!List.class.isAssignableFrom(f.getType()) || Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                Object v = f.get(entry);
+                if (!(v instanceof List)) continue;
+                synchronized (v) {
+                    for (Object msg : (List<Object>) v) {
+                        if (!carriesId(msg, id, 0, Collections.newSetFromMap(new IdentityHashMap<>()))) continue;
+                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id);
+                        return;
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | KeepUnsent) local history lookup unavailable");
+        }
+    }
+
+    private static void logMessage(Object message, String threadId, String messageId, String identity) {
+        logMessage(message, threadId, messageId, identity, false);
+    }
+
+    private static void logMessage(Object message, String threadId, String messageId, String identity, boolean own) {
+        if (loggedIds.contains(identity)) return;
+        org.json.JSONObject json = ChatExportHook.toJson(message);
+        boolean known = json != null && json.length() > 0;
+        String body = known ? ChatExportHook.describe(json) : bodyOf(message);
+        if (body == null) return;
+        loggedIds.add(identity);
+        if (known && !UnsentMedia.keeps(UnsentMedia.kind(json))) return; // this kind is switched off
+        String name = ThreadNames.resolve(threadId);
+        boolean added = ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, name, body, own);
+        durableIdsDirty = true; // the durable-mark cache picks up this new entry
+        if (added && known) saveMedia(json, messageId);
+        if (added && !own) UnsentNotifier.unsent(threadId, name, body);
+        ModuleLog.line("(InstaEclipse | KeepUnsent) saved local history entry; thread resolved=" + (threadId != null));
+    }
+
+    /** Photos, videos, voice messages and GIFs; view-once media is not touched. */
+    private static void saveMedia(org.json.JSONObject json, String messageId) {
+        String type = json.optString("item_type", "");
+        if (!FeatureCatalog.on("unsent_media")
+                || !type.equals("media") && !type.equals("voice_media") && !type.equals("animated_media")) return;
+        try {
+            String[] media = ChatExportHook.mediaForMessage(json, type);
+            if (media != null) UnsentMedia.save(messageId, media[0], media[2]);
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | KeepUnsent) media address not read");
+        }
+    }
+
+    /** Fallback when Instagram's serializer was not found: the longest human-looking String in the
+     *  message's object graph. It has to skip single lower-case words and all-caps texts. */
+    private static String bodyOf(Object msg) {
+        String[] best = new String[1];
+        findBody(msg, 0, Collections.newSetFromMap(new IdentityHashMap<>()), best);
+        return best[0];
+    }
+
+    private static void findBody(Object obj, int depth, Set<Object> seen, String[] best) {
+        if (obj == null || depth > 3 || !seen.add(obj)) return;
+        String cn = obj.getClass().getName();
+        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return;
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                Object v;
+                try { v = f.get(obj); } catch (Throwable e) { continue; }
+                if (v instanceof String) {
+                    String s = (String) v;
+                    if (looksLikeBody(s) && (best[0] == null || s.length() > best[0].length())) best[0] = s;
+                } else if (v != null && !f.getType().isPrimitive()) {
+                    findBody(v, depth + 1, seen, best);
+                }
+            }
+        }
+    }
+
+    private static boolean looksLikeBody(String s) {
+        if (s == null || s.length() < 2) return false;
+        if (s.startsWith("mid.") || s.contains("://") || s.contains("cdn")) return false;
+        if (s.matches("[0-9]+") || s.matches("[a-z0-9_]+")) return false;   // ids / snake_case tokens
+        // Reject enum/type tokens: strings with letters that are ALL uppercase (TEXT, ACTION_LOG,
+        // RAVEN_MEDIA, EXPIRING_MEDIA, LINK, …). Real message text is not all-caps.
+        if (s.equals(s.toUpperCase(java.util.Locale.ROOT)) && !s.equals(s.toLowerCase(java.util.Locale.ROOT))) return false;
+        boolean hasLetter = false;
+        for (int i = 0; i < s.length(); i++) if (Character.isLetter(s.charAt(i))) { hasLetter = true; break; }
+        return hasLetter;
+    }
+
+    /** True when {@code id} is one of the message's String fields (depth-limited). */
+    private static boolean carriesId(Object obj, String id, int depth, Set<Object> seen) {
+        if (obj == null || depth > 3 || !seen.add(obj)) return false;
+        String cn = obj.getClass().getName();
+        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return false;
+        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                Object v;
+                try { v = f.get(obj); } catch (Throwable e) { continue; }
+                if (id.equals(v)) return true;
+                if (v != null && !(v instanceof String) && !f.getType().isPrimitive() && carriesId(v, id, depth + 1, seen)) return true;
+            }
+        }
+        return false;
+    }
+
     /** "Unsent" mark on the rows of retained messages (#222). Matched by message id against the
-     *  session retention set, and — so the mark survives a refresh/restart that wiped that set but
-     *  left the bubble in IG's cache — by body text against this thread's durable UnsentLog. */
+     *  session retention set, and - so the mark survives a refresh/restart that wiped that set but
+     *  left the bubble in IG's cache - by body text against this thread's durable UnsentLog. */
     private void installMarker(DexKitBridge bridge, ClassLoader classLoader) {
         final UnsentMessageResolver resolver = ownership;
         UnsentMarkerHook.install(bridge, classLoader, resolver.messageType(), new UnsentMarkerHook.Matcher() {
@@ -387,210 +915,5 @@ public class KeepUnsentMessagesHook {
         durableIdsCache = set;
         durableIdsDirty = false;
         return set;
-    }
-
-    /** Optional, session-only reconcile protection; refuse ambiguous or unrelated entry classes. */
-    private boolean hookReconcile(DexKitBridge bridge, ClassLoader loader) {
-        try {
-            Set<Method> candidates = new LinkedHashSet<>();
-            for (MethodData data : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
-                    MethodMatcher.create().usingStrings(RECONCILE_ANCHOR)))) {
-                Class<?> owner = data.getMethodInstance(loader).getDeclaringClass();
-                if (owner != ownership.entryType()) continue;
-                for (Method method : ps.reso.instaeclipse.utils.core.SafeReflect.methods(owner)) {
-                    Class<?>[] parameters = method.getParameterTypes();
-                    if (!Modifier.isStatic(method.getModifiers()) || method.getReturnType() != void.class
-                            || parameters.length != 6 || parameters[0] != owner) continue;
-                    boolean lists = true;
-                    for (int i = 1; i < parameters.length; i++)
-                        if (!List.class.isAssignableFrom(parameters[i])) lists = false;
-                    if (lists) candidates.add(method);
-                }
-            }
-            if (candidates.size() != 1) return false;
-            Method method = candidates.iterator().next();
-            method.setAccessible(true);
-            XposedBridge.hookMethod(method, new XC_MethodHook() {
-                @Override @SuppressWarnings("unchecked")
-                protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                    onSettingsChanged();
-                    if (!FeatureFlags.keepUnsentMessages || !FeatureFlags.keepUnsentInChat || param.hasThrowable()) return;
-                    Object[] args = param.args;
-                    if (args == null || args.length != 6 || args[0] == null) return;
-                    try {
-                        synchronized (args[0]) {
-                            List<Object> live = findLiveList(args);
-                            if (live == null) return;
-                            java.util.List<List<Object>> deltas = new java.util.ArrayList<>();
-                            for (int i = 1; i < args.length; i++)
-                                if (args[i] instanceof List && args[i] != live) deltas.add((List<Object>) args[i]);
-                            retained.reconcile(args[0], live, deltas, new UnsentRetentionState.Validator() {
-                                public String identity(Object message) { return ownership.identityOf(message); }
-                                public int insertionIndex(UnsentRetentionState.Record record, List<Object> messages) {
-                                    return ownership.insertionIndex(messages, record.message);
-                                }
-                                public boolean received(UnsentRetentionState.Record record, Object candidate) {
-                                    return ownership.stillReceived(record.store, args[0], candidate,
-                                            record.accountId, record.messageId, record.senderId);
-                                }
-                            });
-                        }
-                    } catch (Throwable failure) {
-                        ModuleLog.line("(IE|KeepUnsent) optional reconcile declined incompatible data");
-                    }
-                }
-            });
-            return true;
-        } catch (Throwable failure) {
-            ModuleLog.line("(IE|KeepUnsent) optional reconcile binding unavailable");
-            return false;
-        }
-    }
-
-    /** The live list must be the unique list argument also owned by this native thread entry. */
-    @SuppressWarnings("unchecked")
-    static List<Object> findLiveList(Object[] args) throws IllegalAccessException {
-        if (args == null || args.length < 2 || args[0] == null) return null;
-        Set<Object> fields = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Class<?> type = args[0].getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(type)) {
-                if (Modifier.isStatic(field.getModifiers()) || !List.class.isAssignableFrom(field.getType())) continue;
-                field.setAccessible(true);
-                Object value = field.get(args[0]);
-                if (value != null) fields.add(value);
-            }
-        }
-        Set<Object> matches = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (int i = 1; i < args.length; i++) if (args[i] instanceof List && fields.contains(args[i])) matches.add(args[i]);
-        return matches.size() == 1 ? (List<Object>) matches.iterator().next() : null;
-    }
-
-    // ── Thread entry lookup ──────────────────────────────────────────────────────
-    /** The per-thread entry class (01eV on 452), which holds the thread's loaded messages. */
-    private static Class<?> entryClass;
-
-    /** The entry class declares the reconcile anchored by RECONCILE_ANCHOR. */
-    private static void resolveEntryClass(DexKitBridge bridge, ClassLoader classLoader) {
-        try {
-            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create()
-                    .matcher(MethodMatcher.create().usingStrings(RECONCILE_ANCHOR)))) {
-                entryClass = md.getMethodInstance(classLoader).getDeclaringClass();
-                ModuleLog.line("(IE|KeepUnsent) ✅ thread entry → " + entryClass.getName());
-                return;
-            }
-            ModuleLog.line("(IE|KeepUnsent) ❌ thread entry not found");
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) ❌ thread entry: " + t);
-        }
-    }
-
-    /** Ids already logged; the 3-arg remove calls the 4-arg one, so each removal is seen twice. */
-    private static final Set<String> loggedIds = Collections.synchronizedSet(new LinkedHashSet<String>() {
-        @Override public boolean add(String e) {
-            if (size() >= 500) { java.util.Iterator<String> it = iterator(); if (it.hasNext()) { it.next(); it.remove(); } }
-            return super.add(e);
-        }
-    });
-
-    /** Finds message {@code id} in the store's entry for {@code threadKey} and logs its text. */
-    @SuppressWarnings("unchecked")
-    private static void logRemoved(Object store, Object threadKey, String threadId, String id) {
-        if (entryClass == null || store == null || threadKey == null
-                || loggedIds.contains("unresolved:" + threadId + ":" + id)) return;
-        if (BulkUnsend.isOwnUnsend(id)) return; // our own bulk unsend, not the other side's
-        try {
-            Object entry = null;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(store.getClass())) {
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && p[0].getName().equals(DTK) && m.getReturnType() == entryClass) {
-                    m.setAccessible(true);
-                    entry = m.invoke(store, threadKey);
-                    break;
-                }
-            }
-            if (entry == null) return;
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entryClass)) {
-                if (!List.class.isAssignableFrom(f.getType()) || Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v = f.get(entry);
-                if (!(v instanceof List)) continue;
-                synchronized (v) {
-                    for (Object msg : (List<Object>) v) {
-                        if (!carriesId(msg, id, 0, Collections.newSetFromMap(new IdentityHashMap<>()))) continue;
-                        logMessage(msg, threadId, id, "unresolved:" + threadId + ":" + id);
-                        return;
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|KeepUnsent) local history lookup unavailable");
-        }
-    }
-
-    private static void logMessage(Object message, String threadId, String messageId, String identity) {
-        if (loggedIds.contains(identity)) return;
-        String body = bodyOf(message);
-        if (body == null) return;
-        loggedIds.add(identity);
-        ps.reso.instaeclipse.utils.ghost.UnsentLog.add(threadId, messageId, ThreadNames.resolve(threadId), body);
-        durableIdsDirty = true; // force the durable-mark cache to pick up this new entry
-        ModuleLog.line("(IE|KeepUnsent) saved local history entry; thread resolved=" + (threadId != null));
-    }
-
-    /** The longest human-looking String in the message's object graph (its text). */
-    private static String bodyOf(Object msg) {
-        String[] best = new String[1];
-        findBody(msg, 0, Collections.newSetFromMap(new IdentityHashMap<>()), best);
-        return best[0];
-    }
-
-    private static void findBody(Object obj, int depth, Set<Object> seen, String[] best) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (v instanceof String) {
-                    String s = (String) v;
-                    if (looksLikeBody(s) && (best[0] == null || s.length() > best[0].length())) best[0] = s;
-                } else if (v != null && !f.getType().isPrimitive()) {
-                    findBody(v, depth + 1, seen, best);
-                }
-            }
-        }
-    }
-
-    private static boolean looksLikeBody(String s) {
-        if (s == null || s.length() < 2) return false;
-        if (s.startsWith("mid.") || s.contains("://") || s.contains("cdn")) return false;
-        if (s.matches("[0-9]+") || s.matches("[a-z0-9_]+")) return false;   // ids / snake_case tokens
-        // Reject enum/type tokens: strings with letters that are ALL uppercase (TEXT, ACTION_LOG,
-        // RAVEN_MEDIA, EXPIRING_MEDIA, LINK, …). Real message text is not all-caps.
-        if (s.equals(s.toUpperCase()) && !s.equals(s.toLowerCase())) return false;
-        boolean hasLetter = false;
-        for (int i = 0; i < s.length(); i++) if (Character.isLetter(s.charAt(i))) { hasLetter = true; break; }
-        return hasLetter;
-    }
-
-    /** True when {@code id} is one of the message's String fields (depth-limited). */
-    private static boolean carriesId(Object obj, String id, int depth, Set<Object> seen) {
-        if (obj == null || depth > 3 || !seen.add(obj)) return false;
-        String cn = obj.getClass().getName();
-        if (!cn.startsWith("X.") && !cn.startsWith("com.instagram.")) return false;
-        for (Class<?> c = obj.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v;
-                try { v = f.get(obj); } catch (Throwable e) { continue; }
-                if (id.equals(v)) return true;
-                if (v != null && !(v instanceof String) && !f.getType().isPrimitive() && carriesId(v, id, depth + 1, seen)) return true;
-            }
-        }
-        return false;
     }
 }

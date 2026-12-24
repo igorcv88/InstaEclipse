@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">إعداد</string>
+    <string name="home_get_vector">احصل على Vector</string>
+    <string name="home_not_set_up">لم يُعدّ بعد</string>
+    <string name="home_not_set_up_sub">InstaEclipse ليس في Instagram لديك بعد. يحتاج ذلك بضع خطوات.</string>
+    <string name="home_not_active">غير مفعّل في Instagram بعد</string>
+    <string name="home_not_active_sub">في Vector، افتح InstaEclipse وحدّد Instagram، ثم أعد تشغيل Instagram.</string>
+    <string name="home_paused">متوقف مؤقتًا بعد تعطلات</string>
+    <string name="home_paused_sub">معظم الميزات متوقفة ليتمكن Instagram من الفتح. لتشغيلها مجددًا، اضغط مطولًا على تبويب البحث في Instagram، وافتح حل المشاكل ثم اضغط إعادة تعيين وإعادة تشغيل.</string>
+    <string name="home_repatch_body_shared">أعد ترقيعه لتحصل على كل ما في هذا الإصدار. يبقى تسجيل دخولك قائمًا. وحتى ذلك الحين يحمل مفتاحًا يستطيع أي أحد استخدامه، لذا لا تصله الإعدادات من هذا التطبيق والتنزيلات متوقفة مؤقتًا.</string>
+    <string name="setup_root_steps">1. ثبّت Vector 2.2 أو أحدث.\n2. في Vector، فعّل InstaEclipse.\n3. حدّد Instagram في قائمته.\n4. أعد تشغيل Instagram.</string>
+    <string name="get_which_file">أي ملف تختار</string>
+    <string name="get_which_file_sub">في APKMirror، اختر الملف الخاص بـ %1$s، وهو النوع الذي يستخدمه هذا الهاتف. معظم الهواتف تحتاج arm64-v8a.</string>
+    <string name="get_back_to_patcher">رقّع الملف الذي تنزّله</string>
+    <string name="get_back_to_patcher_sub">نزّله من APKMirror، ثم ارجع واختره في أداة الترقيع. لا تثبّته هنا.</string>
+    <string name="get_back_to_patcher_button">العودة إلى أداة الترقيع</string>
+    <string name="get_next_patch">التالي: ترقيع Instagram</string>
+    <string name="get_next_patch_sub">بدون روت، لا يعمل InstaEclipse إلا بعد هذه الخطوة.</string>
+    <string name="patch_done_menu">ثم افتح القائمة</string>
+    <string name="patch_done_menu_sub">في Instagram، المس مطولًا تبويب البحث (العدسة المكبّرة).</string>
+    <string name="setup_framework_alt">هاتفي فيه روت</string>
+</resources>

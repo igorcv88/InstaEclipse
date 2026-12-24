@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Внешний вид</string>
+    <string name="cos_hint">Как Instagram выглядит и двигается: персонажи, лайки, кольца историй, шрифты и эмодзи.</string>
+    <string name="cos_characters">Персонажи</string>
+    <string name="cos_studio_hint">Выберите место, затем карточку. Удерживайте карточку, чтобы увидеть её в движении, как в Instagram.</string>
+    <string name="cos_show_in">Показать в</string>
+    <string name="cos_like_in_instagram">Собственные анимации лайков Instagram выбираются в меню внутри Instagram, во Внешнем виде.</string>
+</resources>

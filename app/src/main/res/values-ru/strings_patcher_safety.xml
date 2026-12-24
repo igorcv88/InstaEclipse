@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Сохранить пропатченный Instagram?</string>
+    <string name="patch_leave_body">Он ещё не установлен. Сохраните его, и патчер предложит его в следующий раз, или удалите, чтобы освободить %1$s.</string>
+    <string name="patch_leave_keep">Сохранить на потом</string>
+    <string name="patch_leave_delete">Удалить</string>
+    <string name="patch_leave_stay">Остаться</string>
+    <string name="patch_earlier_title">Пропатченный Instagram с прошлого раза</string>
+    <string name="patch_earlier_body">Instagram %1$s пропатчен и ждёт. Установите его сейчас или удалите, чтобы освободить %2$s.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">Пропатченный файл удалён.</string>
+</resources>

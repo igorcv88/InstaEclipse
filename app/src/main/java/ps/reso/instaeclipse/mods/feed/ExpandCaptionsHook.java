@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.feed;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.FindMethod;
@@ -10,14 +11,13 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.Xposed.Module;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Auto-expand feed captions (#246): no "… more" truncation.
@@ -38,6 +38,8 @@ public class ExpandCaptionsHook {
     private static final ThreadLocal<Integer> IN_BUILDER = new ThreadLocal<>();
 
     public void install(DexKitBridge bridge) {
+        if (!ps.reso.instaeclipse.utils.feature.FeatureFlags.expandCaptions
+                && !DexKitCache.isCacheValid()) return;
         List<Method> pair = DexKitCache.isCacheValid() ? DexKitCache.loadMethods(CACHE_KEY, Module.hostClassLoader) : null;
         if (pair == null || pair.size() != 2) {
             pair = find(bridge);
@@ -76,25 +78,36 @@ public class ExpandCaptionsHook {
                     .usingStrings(" [...]").paramCount(7)))) {
                 Method b = md.getMethodInstance(Module.hostClassLoader);
                 if (!Modifier.isStatic(b.getModifiers()) || b.getReturnType() == void.class) continue;
+                Method instanceMatch = null;
                 for (MethodData inv : md.getInvokes()) {
                     try {
                         if (!inv.isMethod()) continue;
                         Method h = inv.getMethodInstance(Module.hostClassLoader);
                         Class<?>[] p = h.getParameterTypes();
-                        if (Modifier.isStatic(h.getModifiers()) && h.getReturnType() == CharSequence.class
+                        if (h.getReturnType() == CharSequence.class
                                 && p.length == 6 && p[1] == CharSequence.class && p[2] == CharSequence.class
                                 && p[3] == CharSequence.class && p[4] == int.class && p[5] == boolean.class) {
-                            List<Method> out = new ArrayList<>();
-                            out.add(b);
-                            out.add(h);
-                            return out;
+                            if (Modifier.isStatic(h.getModifiers())) {
+                                List<Method> out = new ArrayList<>();
+                                out.add(b);
+                                out.add(h);
+                                return out;
+                            }
+                            if (instanceMatch == null) instanceMatch = h;
                         }
                     } catch (Throwable ignored) {}
                 }
+                if (instanceMatch != null) {
+                    List<Method> out = new ArrayList<>();
+                    out.add(b);
+                    out.add(instanceMatch);
+                    return out;
+                }
             }
             ModuleLog.line(TAG + "❌ caption builder / truncation helper not found");
+            FeatureStatusTracker.setMissing("ExpandCaptions");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ " + t);
+            ModuleLog.error(TAG + "❌ " + t);
         }
         return null;
     }

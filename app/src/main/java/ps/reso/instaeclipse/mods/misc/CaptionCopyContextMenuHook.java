@@ -1,6 +1,7 @@
 package ps.reso.instaeclipse.mods.misc;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -8,7 +9,6 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
-import android.widget.EditText;
 import android.widget.Toast;
 
 import org.luckypray.dexkit.DexKitBridge;
@@ -29,26 +29,32 @@ import java.util.List;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.dialog.IeDialog;
+import ps.reso.instaeclipse.utils.dialog.TextSelectDialog;
+import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
+import ps.reso.instaeclipse.utils.core.IgModels;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
- * Adds a "Copy Caption" row to the feed-post ⋮ menu via the Download feature's row-injection.
- * IG has no native copy-caption MediaOption$Option, so an employee/internal-only debug option
- * is repurposed as carrier (those are filtered out for regular users, so no native collision).
+ * Injects a "Copy Caption" entry into the feed-post three-dots (⋮) menu, reusing the same
+ * row-injection mechanism as the Download feature (Instagram has no native "copy caption"
+ * MediaOption$Option, so we repurpose one of its employee/internal-only debug options as the
+ * carrier - those are permanently filtered out for regular users by Instagram's own code, so
+ * there's no risk of colliding with real native behavior).
  *
- * Caption extraction: Media -> LiveTreeMediaDict (by type) -> caption object (its zero-arg
- * method guarded by the "caption" string) -> longest plausible String from the caption
- * object's zero-arg getters (same heuristic as CommentCopyHook, on methods not fields).
+ * Caption text extraction: Media -> LiveTreeMediaDict (found by type) -> caption object
+ * (LiveTreeMediaDict's zero-arg method guarded by the "caption" string) -> longest plausible
+ * String returned by any of the caption object's own zero-arg getters (same heuristic
+ * CommentCopyHook uses for comment text, adapted to methods since the caption object is an
+ * interface-typed reference with no directly-scannable fields).
  */
 public class CaptionCopyContextMenuHook {
 
@@ -57,6 +63,15 @@ public class CaptionCopyContextMenuHook {
     private static Class<?> mediaOptionEnumClass;
     private static Object   copyCaptionOptionValue; // repurposed employee-only-gated option
     private static Object   translateCaptionOptionValue; // second carrier: "Translate caption" row
+    private static Object   selectTextOptionValue; // third carrier: "Select text" row (select_text)
+
+    /** Catalog key: a "Select text" row in the post and Reel menus that opens the caption selectable. */
+    private static final String SELECT_TEXT = "select_text";
+
+    /** Caption rows are wanted at all: Copy caption or Select text is on. */
+    private static boolean rowsWanted() {
+        return FeatureFlags.enableCaptionCopy || FeatureCatalog.on(SELECT_TEXT);
+    }
 
     private static Class<?> menuCreatorClass;
     private static Method   addButtonMethod;
@@ -69,6 +84,7 @@ public class CaptionCopyContextMenuHook {
     private static int idxList   = 4;
 
     private static Method captionGetter; // LiveTreeMediaDict -> caption object
+    private static volatile boolean hashedCaption; // IG 458+: read "caption" via IgModels
 
     // ── Guards ────────────────────────────────────────────────────────────────
 
@@ -81,12 +97,13 @@ public class CaptionCopyContextMenuHook {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static volatile Activity currentActivity = null;
 
-    // Options gated behind IG's employee/internal-build check (LX/EpO;->A00 denylist) — never
-    // shown to regular users, so safe to repurpose as carrier.
+    // Candidates that are gated behind Instagram's own employee/internal-build check
+    // (LX/EpO;->A00 denylist, discovered while fixing the post-download allowlist) - never
+    // shown to regular users natively, so safe to repurpose as our carrier.
     /**
-     * Other module rows in the reel overflow menu (Media info, Playback speed): carrier option
-     * name → module string. Titles set by the row-builder hook; reel label resolver is fed
-     * COPY_LINK for them so it returns a valid IG string id.
+     * Other module rows shown in the reel overflow menu (Media info, Playback speed): carrier
+     * option name → module string. Their titles are set by the same row-builder hook, and the
+     * reel label resolver is fed COPY_LINK for them so it returns a valid IG string id first.
      */
     public static final java.util.Map<String, Integer> EXTRA_REEL_LABELS = new java.util.concurrent.ConcurrentHashMap<>();
     private static Object copyLinkOptionForLabels;
@@ -100,14 +117,21 @@ public class CaptionCopyContextMenuHook {
     private static final String[] TRANSLATE_CARRIER_CANDIDATES = {
             "DEBUG_BASEL_MEDIA_INFO", "DEBUG_MEDIA_ON_DEVICE_CBR"
     };
+    // Carrier for "Select text": other internal-only debug options nobody else repurposes
+    // (PostDownloadContextMenuHook uses DEBUG_SHOPS_AD, PROMOTE_DEBUG, DEBUG_STICKER_TRANSLATION).
+    private static final String[] SELECT_CARRIER_CANDIDATES = {
+            "SHOP_LANE_DEBUG", "EXPLORE_INTERNAL_DEBUG_LOGS", "DEBUG_AD", "DEBUG_MEDIA_ON_DEVICE_CBR"
+    };
 
     // ── Entry point ──────────────────────────────────────────────────────────
 
     public void install(DexKitBridge bridge, ClassLoader classLoader) {
-        // track current Activity for the copy dialog
+        // Track current Activity for showing the copy dialog
         try {
             installActivityTracker();
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | Caption) ⚠️ activity tracker failed, copy dialog may not open: " + t);
+        }
 
         loadMediaOptionEnum(classLoader);
         resolveCaptionGetter(bridge, classLoader);
@@ -119,7 +143,7 @@ public class CaptionCopyContextMenuHook {
         try {
             installReelLabelOverrideHook(bridge, classLoader);
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ installReelLabelOverrideHook: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ installReelLabelOverrideHook: " + t);
         }
     }
 
@@ -136,7 +160,7 @@ public class CaptionCopyContextMenuHook {
         });
     }
 
-    // ── MediaOption$Option carrier value ────────────────────────────
+    // ── Step 1: MediaOption$Option carrier value ────────────────────────────
 
     private static void loadMediaOptionEnum(ClassLoader cl) {
         try {
@@ -145,7 +169,7 @@ public class CaptionCopyContextMenuHook {
             Object[] values = (Object[]) mediaOptionEnumClass.getMethod("values").invoke(null);
             for (String candidate : CARRIER_CANDIDATES) {
                 for (Object v : values) {
-                    if (v.toString().equals(candidate)) {
+                    if (enumName(v).equals(candidate)) {
                         copyCaptionOptionValue = v;
                         break;
                     }
@@ -153,10 +177,10 @@ public class CaptionCopyContextMenuHook {
                 if (copyCaptionOptionValue != null) break;
             }
             if (copyCaptionOptionValue == null)
-                ModuleLog.line("(IE|Caption) ❌ No usable carrier MediaOption$Option found");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ No usable carrier MediaOption$Option found");
             for (String candidate : TRANSLATE_CARRIER_CANDIDATES) {
                 for (Object v : values) {
-                    if (v != copyCaptionOptionValue && v.toString().equals(candidate)) {
+                    if (v != copyCaptionOptionValue && enumName(v).equals(candidate)) {
                         translateCaptionOptionValue = v;
                         break;
                     }
@@ -165,15 +189,31 @@ public class CaptionCopyContextMenuHook {
             }
             if (translateCaptionOptionValue != null)
                 EXTRA_REEL_LABELS.put(translateCaptionOptionValue.toString(), R.string.ig_caption_translate_menu_item);
-            for (Object v : values) if (v.toString().equals("COPY_LINK")) copyLinkOptionForLabels = v;
+            for (String candidate : SELECT_CARRIER_CANDIDATES) {
+                for (Object v : values) {
+                    if (v != copyCaptionOptionValue && v != translateCaptionOptionValue && enumName(v).equals(candidate)) {
+                        selectTextOptionValue = v;
+                        break;
+                    }
+                }
+                if (selectTextOptionValue != null) break;
+            }
+            if (selectTextOptionValue != null) {
+                EXTRA_REEL_LABELS.put(selectTextOptionValue.toString(), R.string.feed_select_text);
+                ModuleLog.line("(InstaEclipse | SelectText) ✅ caption carrier " + enumName(selectTextOptionValue));
+            } else {
+                ModuleLog.line("(InstaEclipse | SelectText) ❌ no free MediaOption carrier, no Select text row in post menus");
+            }
+            for (Object v : values) if (enumName(v).equals("COPY_LINK")) copyLinkOptionForLabels = v;
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ loadMediaOptionEnum: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ loadMediaOptionEnum: " + t);
         }
     }
 
-    // ── caption getter (LiveTreeMediaDict -> caption object) ────────
+    // ── Step 2: caption getter (LiveTreeMediaDict -> caption object) ────────
 
     private static void resolveCaptionGetter(DexKitBridge bridge, ClassLoader classLoader) {
+        IgModels.ensure(bridge, classLoader);
         if (DexKitCache.isCacheValid()) {
             Method cached = DexKitCache.loadMethod("CaptionGetter", classLoader);
             if (cached != null) {
@@ -183,12 +223,13 @@ public class CaptionCopyContextMenuHook {
         }
 
         try {
-            // Caption getter (0-arg, object-returning, guarded by the "caption" string) moved
-            // from LiveTreeMediaDict (<=436) onto com.instagram.feed.media.Media in the 442+
-            // refactor. Try current home then legacy. Only stable com.instagram.feed.media.*
-            // names, never obfuscated X.* (those change per IG version).
+            // The caption getter (0-arg, object-returning, guarded by the "caption" string)
+            // moved from LiveTreeMediaDict (<=436) onto com.instagram.feed.media.Media itself
+            // in the 442+ media-model refactor. Try the current home first, then the legacy
+            // class. Only stable com.instagram.feed.media.* class names are used - never an
+            // obfuscated X.* name (those change every Instagram version).
             String[] declClassCandidates = {
-                    "com.instagram.feed.media.Media",             // 442+ (447: Media caption getter)
+                    IgModels.mediaClassName(),                  // 442+ (renamed on 458+)
                     "com.instagram.feed.media.LiveTreeMediaDict"  // 436 and earlier
             };
 
@@ -213,21 +254,32 @@ public class CaptionCopyContextMenuHook {
                         m.setAccessible(true);
                         captionGetter = m;
                         DexKitCache.saveMethod("CaptionGetter", m);
-                        ModuleLog.line("(IE|Caption) ✅ captionGetter=" + declClass + "." + m.getName());
+                        ModuleLog.line("(InstaEclipse | Caption) ✅ captionGetter=" + declClass + "." + m.getName());
                         return;
                     } catch (Throwable ignored) {}
                 }
             }
-            ModuleLog.line("(IE|Caption) ❌ captionGetter not found");
+            Class<?> mediaClass = IgModels.mediaClass(classLoader);
+            hashedCaption = mediaClass != null && IgModels.accessor(mediaClass) != null;
+            ModuleLog.line(hashedCaption
+                    ? "(InstaEclipse | Caption) ✅ caption via hashed accessor"
+                    : "(InstaEclipse | Caption) ❌ captionGetter not found");
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ resolveCaptionGetter: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ resolveCaptionGetter: " + t);
         }
     }
 
     private static String extractCaptionText(Object media) {
-        if (media == null || captionGetter == null) return null;
+        if (media == null || (captionGetter == null && !hashedCaption)) return null;
+        if (captionGetter == null) {
+            Object receiver = IgModels.readable(media) ? media : firstFieldOf(media, IgModels.mediaClassName());
+            Object captionObj = IgModels.read(receiver, "caption");
+            if (captionObj == null) return null;
+            String text = IgModels.readString(captionObj, "text");
+            return text != null && !text.isEmpty() ? text : bestCaptionString(captionObj);
+        }
         try {
-            // Receiver depends on where the getter is declared:
+            // The receiver depends on where the getter is declared:
             //   442+ : declared on Media itself      -> invoke on `media` directly
             //   <=436: declared on LiveTreeMediaDict -> find that dict field on `media`
             Class<?> owner = captionGetter.getDeclaringClass();
@@ -239,7 +291,7 @@ public class CaptionCopyContextMenuHook {
                 Class<?> cls = media.getClass();
                 outer:
                 while (cls != null && cls != Object.class) {
-                    for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+                    for (Field f : cls.getDeclaredFields()) {
                         if (owner.isAssignableFrom(f.getType())) {
                             f.setAccessible(true);
                             Object v = f.get(media);
@@ -253,18 +305,43 @@ public class CaptionCopyContextMenuHook {
 
             Object captionObj = captionGetter.invoke(receiver);
             if (captionObj == null) return null;
+            // By name first: after "See translation" the translation is in there too, and often longer.
+            String text = IgModels.readString(captionObj, "text");
+            return text != null && !text.isEmpty() ? text : bestCaptionString(captionObj);
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | Caption) ❌ extractCaptionText: " + t);
+            return null;
+        }
+    }
 
-            // Longest-plausible-string over the caption wrapper. Scan zero-arg String getters
-            // and String fields (442+ caption object shape is not name-stable).
+    private static Object firstFieldOf(Object o, String typeName) {
+        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!f.getType().getName().equals(typeName)) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(o);
+                    if (v != null) return v;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    private static String bestCaptionString(Object captionObj) {
+        try {
+            // Longest-plausible-string heuristic over the caption wrapper. Scan zero-arg
+            // String getters AND String fields so it works whether the text is exposed as a
+            // getter or a bare field (the 442+ caption object shape is not name-stable).
             String bestVal = null;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.publicMethods(captionObj.getClass())) {
+            for (Method m : captionObj.getClass().getMethods()) {
                 if (m.getParameterCount() != 0 || m.getReturnType() != String.class) continue;
                 try { bestVal = pickCaption(bestVal, (String) m.invoke(captionObj)); }
                 catch (Throwable ignored) {}
             }
             Class<?> c = captionObj.getClass();
             while (c != null && c != Object.class) {
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                for (Field f : c.getDeclaredFields()) {
                     if (f.getType() != String.class) continue;
                     try { f.setAccessible(true); bestVal = pickCaption(bestVal, (String) f.get(captionObj)); }
                     catch (Throwable ignored) {}
@@ -273,7 +350,7 @@ public class CaptionCopyContextMenuHook {
             }
             return bestVal;
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ extractCaptionText: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ extractCaptionText: " + t);
             return null;
         }
     }
@@ -285,8 +362,9 @@ public class CaptionCopyContextMenuHook {
         return (best == null || val.length() > best.length()) ? val : best;
     }
 
-    // ── find MediaOptionsOverflowMenuCreator + its add-button method ─
-    // (same discovery as PostDownloadContextMenuHook, kept independent of the download feature)
+    // ── Step 3: find MediaOptionsOverflowMenuCreator + its add-button method ─
+    // (same discovery strategy as PostDownloadContextMenuHook - kept independent so this
+    // feature works regardless of whether the download feature is enabled)
 
     private static void findCreatorClassAndAddButtonMethod(DexKitBridge bridge,
                                                              ClassLoader classLoader) {
@@ -320,7 +398,7 @@ public class CaptionCopyContextMenuHook {
                             .usingStrings("MediaOptionsOverflowMenuCreator")));
 
             if (pass1.isEmpty()) {
-                ModuleLog.line("(IE|Caption) ❌ MediaOptionsOverflowMenuCreator class not found");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ MediaOptionsOverflowMenuCreator class not found");
                 return;
             }
 
@@ -369,7 +447,7 @@ public class CaptionCopyContextMenuHook {
             }
 
             if (addButtonMethod == null) {
-                ModuleLog.line("(IE|Caption) ❌ addButtonMethod not found in " + creatorClassName);
+                ModuleLog.line("(InstaEclipse | Caption) ❌ addButtonMethod not found in " + creatorClassName);
                 return;
             }
             DexKitCache.saveMethod("CaptionCopy_addButton", addButtonMethod);
@@ -379,7 +457,7 @@ public class CaptionCopyContextMenuHook {
             resolveEnumNormalValue(addButtonMethod);
 
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ findCreatorClassAndAddButtonMethod: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ findCreatorClassAndAddButtonMethod: " + t);
         }
     }
 
@@ -390,13 +468,13 @@ public class CaptionCopyContextMenuHook {
             Object firstVal = null;
             for (Object v : btnVals) {
                 if (firstVal == null) firstVal = v;
-                if (enumNormalValue == null && v.toString().equalsIgnoreCase("normal")) {
+                if (enumNormalValue == null && enumName(v).equalsIgnoreCase("normal")) {
                     enumNormalValue = v;
                 }
             }
             if (enumNormalValue == null) {
                 for (Object v : btnVals) {
-                    if (v.toString().equalsIgnoreCase("action")) { enumNormalValue = v; break; }
+                    if (enumName(v).equalsIgnoreCase("action")) { enumNormalValue = v; break; }
                 }
             }
             if (enumNormalValue == null) enumNormalValue = firstVal;
@@ -406,7 +484,7 @@ public class CaptionCopyContextMenuHook {
     /** A MediaOption$Option enum name that represents a Meta AI menu row (GEN_AI_INFO / GEN_AI /
      *  CONTENT_DEEP_DIVE = "Ask Meta AI about this", etc.). Kept in sync with RemoveMetaAIHook. */
     private static boolean isMetaAiMenuOption(String name) {
-        String n = name.toUpperCase();
+        String n = name.toUpperCase(java.util.Locale.ROOT);
         return n.contains("GEN_AI") || n.contains("GENAI") || n.contains("META_AI")
                 || n.contains("METAAI") || n.contains("ASK_META") || n.contains("CONTENT_DEEP_DIVE");
     }
@@ -415,15 +493,16 @@ public class CaptionCopyContextMenuHook {
 
     private static void installAddButtonHook() {
         if (addButtonMethod == null || copyCaptionOptionValue == null || enumNormalValue == null) {
-            ModuleLog.line("(IE|Caption) ❌ Cannot install addButton hook — prerequisites missing");
+            ModuleLog.line("(InstaEclipse | Caption) ❌ Cannot install addButton hook: prerequisites missing");
             return;
         }
 
         XposedBridge.hookMethod(addButtonMethod, new XC_MethodHook() {
 
-            // Remove Meta AI (446+): the "Ask Meta AI about this" row is added through this same
-            // addButton choke point with a Meta-AI MediaOption$Option at idxOption. Drop that add
-            // when the flag is on, only if addButton is void (never clobber a chaining return).
+            // Remove Meta AI (446+): the reel/post ⋮ menu "Ask Meta AI about this" row is added
+            // through this same addButton choke point, carrying a Meta-AI MediaOption$Option at
+            // idxOption. Drop that single add when Remove Meta AI is on - only if addButton is void
+            // (a side-effecting row-adder), never clobbering a chaining return.
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                 if (!FeatureFlags.removeMetaAI) return;
@@ -438,10 +517,11 @@ public class CaptionCopyContextMenuHook {
 
             @Override
             protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.enableCaptionCopy) return;
+                if (!rowsWanted()) return;
                 if (Boolean.TRUE.equals(sAddingCaptionRow.get())) return;
                 if (param.args[idxOption] == copyCaptionOptionValue) return;
                 if (translateCaptionOptionValue != null && param.args[idxOption] == translateCaptionOptionValue) return;
+                if (selectTextOptionValue != null && param.args[idxOption] == selectTextOptionValue) return;
 
                 Object self = param.args[idxSelf];
                 boolean alreadyProcessed;
@@ -459,8 +539,14 @@ public class CaptionCopyContextMenuHook {
 
                 sAddingCaptionRow.set(true);
                 try {
-                    addButtonMethod.invoke(null, callArgs);
-                    if (translateCaptionOptionValue != null) {
+                    if (FeatureFlags.enableCaptionCopy) addButtonMethod.invoke(null, callArgs);
+                    if (selectTextOptionValue != null && FeatureCatalog.on(SELECT_TEXT)) {
+                        Object[] selectArgs = callArgs.clone();
+                        selectArgs[idxOption] = selectTextOptionValue;
+                        selectArgs[idxText] = I18n.t(AndroidAppHelper.currentApplication(), R.string.feed_select_text);
+                        addButtonMethod.invoke(null, selectArgs);
+                    }
+                    if (FeatureFlags.enableCaptionCopy && translateCaptionOptionValue != null) {
                         Object[] translateArgs = callArgs.clone();
                         translateArgs[idxOption] = translateCaptionOptionValue;
                         translateArgs[idxText] = I18n.t(AndroidAppHelper.currentApplication(), R.string.ig_caption_translate_menu_item);
@@ -468,7 +554,7 @@ public class CaptionCopyContextMenuHook {
                     }
                     ps.reso.instaeclipse.mods.ui.MenuIcons.fixSoon();
                 } catch (Throwable t) {
-                    ModuleLog.line("(IE|Caption) ❌ addButton invoke failed: " + t);
+                    ModuleLog.error("(InstaEclipse | Caption) ❌ addButton invoke failed: " + t);
                 } finally {
                     sAddingCaptionRow.set(false);
                 }
@@ -476,7 +562,7 @@ public class CaptionCopyContextMenuHook {
         });
 
         FeatureStatusTracker.setHooked("CaptionCopy");
-        ModuleLog.line("(IE|Caption) ✅ Caption copy menu hook installed");
+        ModuleLog.line("(InstaEclipse | Caption) ✅ Caption copy menu hook installed");
     }
 
     // ── Hook B: click handler ─────────────────────────────────────────────────
@@ -485,7 +571,7 @@ public class CaptionCopyContextMenuHook {
         XC_MethodHook clickHook = new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.enableCaptionCopy) return;
+                if (!rowsWanted()) return;
                 onOptionClicked(param);
             }
         };
@@ -525,24 +611,24 @@ public class CaptionCopyContextMenuHook {
                     XposedBridge.hookMethod(m, clickHook);
                     hooked.add(m);
                 } catch (Throwable t) {
-                    ModuleLog.line("(IE|Caption) ❌ Failed to hook click candidate: " + t);
+                    ModuleLog.error("(InstaEclipse | Caption) ❌ Failed to hook click candidate: " + t);
                 }
             }
 
             if (hooked.isEmpty()) {
-                ModuleLog.line("(IE|Caption) ❌ No click handler methods could be hooked");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ No click handler methods could be hooked");
             } else {
                 DexKitCache.saveMethods("CaptionCopy_click", hooked);
             }
 
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ installClickHandlerHook: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ installClickHandlerHook: " + t);
         }
     }
 
     // ── Hook C: allowlist patch ─────────────────────────────────────────────────
-    // Same "SimplifiedMediaOverflowBottomSheet" allowlist patched for Download — add our
-    // carrier option so it isn't filtered out on newer builds.
+    // Same "SimplifiedMediaOverflowBottomSheet" allowlist patched for Download - also needs
+    // to include our carrier option so it isn't filtered out on newer builds.
 
     private static void installAllowlistPatchHook(DexKitBridge bridge, ClassLoader classLoader) {
         XC_MethodHook allowlistHook = new XC_MethodHook() {
@@ -554,13 +640,15 @@ public class CaptionCopyContextMenuHook {
                     if (!(result instanceof List<?> original)) return;
                     boolean needCopy = !original.contains(copyCaptionOptionValue);
                     boolean needTranslate = translateCaptionOptionValue != null && !original.contains(translateCaptionOptionValue);
-                    if (!needCopy && !needTranslate) return;
+                    boolean needSelect = selectTextOptionValue != null && !original.contains(selectTextOptionValue);
+                    if (!needCopy && !needTranslate && !needSelect) return;
                     List<Object> patched = new ArrayList<>(original);
                     if (needCopy) patched.add(copyCaptionOptionValue);
                     if (needTranslate) patched.add(translateCaptionOptionValue);
+                    if (needSelect) patched.add(selectTextOptionValue);
                     param.setResult(patched);
                 } catch (Throwable t) {
-                    ModuleLog.line("(IE|Caption) ❌ allowlist patch failed: " + t);
+                    ModuleLog.error("(InstaEclipse | Caption) ❌ allowlist patch failed: " + t);
                 }
             }
         };
@@ -586,40 +674,49 @@ public class CaptionCopyContextMenuHook {
                             .addUsingField(prefix + "HIDE_OPTIONS:" + typeDesc)
                             .addUsingField(prefix + "GEN_AI_INFO:" + typeDesc)));
 
-            if (results.isEmpty()) return; // menu may not be filtered on this build — fine
+            if (results.isEmpty()) return; // menu may not be filtered on this build - fine
 
             Method target = results.get(0).getMethodInstance(classLoader);
             target.setAccessible(true);
             XposedBridge.hookMethod(target, allowlistHook);
 
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ installAllowlistPatchHook: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ installAllowlistPatchHook: " + t);
         }
     }
 
     // ── Reel options-list patch ─────────────────────────────────────────────────
-    // Reels use a separate simplified overflow menu whose option list is built by another
-    // method (found in ReelDownloadHook via field-usage on PLAYBACK_CONTROLS + UNSAVE).
-    // Append the carrier so Copy Caption shows on reels too; shared row renderer, so the
-    // click-handler hook above already handles the click.
+    //
+    // Reels use a completely separate, simplified overflow menu whose option list is
+    // built by a different method entirely (found in ReelDownloadHook via field-usage
+    // matching on PLAYBACK_CONTROLS + UNSAVE). Append our carrier there too so "Copy
+    // Caption" also shows up on reels - same shared row renderer, so the click-handler
+    // hook above already covers whatever dispatches the click.
     private static void installReelOptionsListPatch(DexKitBridge bridge, ClassLoader classLoader) {
         if (copyCaptionOptionValue == null) return;
 
         XC_MethodHook hook = new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (!FeatureFlags.enableCaptionCopy) return;
+                if (!rowsWanted()) return;
                 try {
                     Object result = param.getResult();
                     if (result instanceof List<?> list) {
                         @SuppressWarnings("unchecked")
                         List<Object> mutable = (List<Object>) list;
-                        if (!mutable.contains(copyCaptionOptionValue)) mutable.add(copyCaptionOptionValue);
-                        if (translateCaptionOptionValue != null && !mutable.contains(translateCaptionOptionValue))
-                            mutable.add(translateCaptionOptionValue);
+                        if (FeatureFlags.enableCaptionCopy) {
+                            if (!mutable.contains(copyCaptionOptionValue)) mutable.add(copyCaptionOptionValue);
+                            if (translateCaptionOptionValue != null && !mutable.contains(translateCaptionOptionValue))
+                                mutable.add(translateCaptionOptionValue);
+                        }
+                        if (selectTextOptionValue != null && FeatureCatalog.on(SELECT_TEXT)
+                                && !mutable.contains(selectTextOptionValue)) {
+                            mutable.add(selectTextOptionValue);
+                            ModuleLog.line("(InstaEclipse | SelectText) reel menu row added");
+                        }
                     }
                 } catch (Throwable t) {
-                    ModuleLog.line("(IE|Caption) ❌ reel options-list patch failed: " + t);
+                    ModuleLog.error("(InstaEclipse | Caption) ❌ reel options-list patch failed: " + t);
                 }
             }
         };
@@ -640,7 +737,7 @@ public class CaptionCopyContextMenuHook {
                             .addUsingField(optionDesc + "->PLAYBACK_CONTROLS:" + optionDesc)
                             .addUsingField(optionDesc + "->UNSAVE:" + optionDesc)));
 
-            if (methods.isEmpty()) return; // reel menu may not be on this newer layout — fine
+            if (methods.isEmpty()) return; // reel menu may not be on this newer layout - fine
 
             Method target = methods.get(0).getMethodInstance(classLoader);
             target.setAccessible(true);
@@ -648,25 +745,32 @@ public class CaptionCopyContextMenuHook {
             DexKitCache.saveMethod("ReelOptionsListBuilder", target);
 
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ installReelOptionsListPatch: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ installReelOptionsListPatch: " + t);
         }
     }
 
-    // ── reel row label override ─────────────────────────────────────
-    // Reels resolve each row's label natively (no text param like the post menu), so the
-    // injected carrier row shows IG's internal/debug label instead of "Copy Caption".
-    // Earlier dead-ends: global Resources.getString(int) hook crashed layout inflation;
-    // shape-only DexKit matched the wrong method after a mid-session update; and QnK's 3-arg
-    // ctor (X.5RK.A0O) isn't on the live reel path — stack traces show X.5RK.A0P builds its
-    // row via LX/QIa;->A04(Context,OnClickListener,String,String,F,I,I,Z,Z,Z,Z)V instead.
-    // So every row-adder found is probed for both row-building shapes and all matches hooked.
-    // Call-graph anchored:
-    //   1) label resolver   — found via the unique string it references
-    //   2) row-adder methods — methods that INVOKE the resolver (call-graph, not shape)
-    //   3) row-building call — the QnK-style ctor OR the QIa.A04-style method CALLED BY #2
-    // Each hook fires only when the row's click-listener wraps our carrier enum singleton,
-    // so it's a no-op for every other row; a misidentified target just means the fix doesn't
-    // apply, not changed behavior elsewhere.
+    // ── Step 8: reel row label override ─────────────────────────────────────
+    // Reels resolve each menu row's label natively (no text parameter like the post menu
+    // has), so our injected carrier row shows Instagram's own internal/debug label instead
+    // of "Copy Caption". Three earlier attempts were reverted or dead-ended: hooking
+    // Resources.getString(int) globally crashed unrelated layout inflation; a
+    // param-shape-only DexKit query once matched the wrong method after Instagram
+    // auto-updated mid-session; and the row constructor this now also hooks (QnK's 3-arg
+    // ctor, reached from one row-adder variant, X.5RK.A0O) turned out not to be on the code
+    // path the actual on-device reel viewer uses - live stack traces showed the real path
+    // goes through a sibling variant, X.5RK.A0P, which builds its row via a different
+    // native call (LX/QIa;->A04(Context,OnClickListener,String,String,F,I,I,Z,Z,Z,Z)V)
+    // instead of constructing a QnK row object directly.
+    // Rather than bet on a single variant again, every row-adder method found (there are
+    // several - one per menu-surface variant) is probed for BOTH known row-building shapes,
+    // and any match found is hooked. Discovery is call-graph anchored, not shape-only:
+    //   1) label resolver - found via the unique string it references
+    //   2) row-adder methods - methods that INVOKE the label resolver (call-graph, not shape)
+    //   3) row-building call - the QnK-style ctor OR the QIa.A04-style method CALLED BY #2
+    // Every hook installed only fires when the row's click-listener wraps our exact carrier
+    // enum singleton (extracted by scanning its fields by type), so each is a no-op for
+    // every other menu row, native or otherwise - misidentifying a target here means the
+    // fix silently doesn't apply, not that behavior changes for anything else.
     private static void installReelLabelOverrideHook(DexKitBridge bridge, ClassLoader classLoader) {
         if (mediaOptionEnumClass == null || copyCaptionOptionValue == null) return;
 
@@ -680,25 +784,25 @@ public class CaptionCopyContextMenuHook {
                     try { m.setAccessible(true); XposedBridge.hookMethod(m, labelHook); }
                     catch (Throwable ignored) {}
                 }
-                ModuleLog.line("(IE|Caption) ✅ reel label override (cached), "
+                ModuleLog.line("(InstaEclipse | Caption) ✅ reel label override (cached), "
                         + cached.size() + " builder(s)");
                 return;
             }
         }
 
         try {
-            // 1) Label resolver (X.0AOs.A02) — anchored on its unique string.
+            // 1) Label resolver (X.0AOs.A02) - anchored on its unique string.
             List<MethodData> resolverResults = DexKitQueryCache.findMethod(bridge, FindMethod.create()
                     .matcher(MethodMatcher.create()
                             .usingEqStrings(List.of(
                                     "Unsupported text row for Clips Viewer Overflow menu."))));
             if (resolverResults.isEmpty()) {
-                ModuleLog.line("(IE|Caption) ❌ reel label resolver not found");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ reel label resolver not found");
                 return;
             }
             Method labelResolver = resolverResults.get(0).getMethodInstance(classLoader);
 
-            // 2) Row-adder methods (X.0AOr.A0P) — invoke the resolver AND take a MediaOption$Option.
+            // 2) Row-adder methods (X.0AOr.A0P) - invoke the resolver AND take a MediaOption$Option.
             List<MethodData> adderResults = DexKitQueryCache.findMethod(bridge, FindMethod.create()
                     .matcher(MethodMatcher.create()
                             .returnType("void")
@@ -716,7 +820,7 @@ public class CaptionCopyContextMenuHook {
                     if (p == mediaOptionEnumClass) { takesOption = true; break; }
                 if (!takesOption) continue;
 
-                // 3) Row builders (LX/0458.A00 / .A01) — the void methods this adder CALLS.
+                // 3) Row builders (LX/0458.A00 / .A01) - the void methods this adder CALLS.
                 List<MethodData> builderResults;
                 try {
                     builderResults = DexKitQueryCache.findMethod(bridge, FindMethod.create()
@@ -735,19 +839,19 @@ public class CaptionCopyContextMenuHook {
                         bm.setAccessible(true);
                         XposedBridge.hookMethod(bm, labelHook);
                         hooked.add(bm);
-                        ModuleLog.line("(IE|Caption) ✅ reel label override on "
+                        ModuleLog.line("(InstaEclipse | Caption) ✅ reel label override on "
                                 + bm.getDeclaringClass().getName() + "." + bm.getName());
                     } catch (Throwable ignored) {}
                 }
             }
 
             if (hooked.isEmpty()) {
-                ModuleLog.line("(IE|Caption) ❌ no reel row-builder methods found");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ no reel row-builder methods found");
             } else {
                 DexKitCache.saveMethods("ReelRowBuilders", hooked);
             }
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ installReelLabelOverrideHook discovery: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ installReelLabelOverrideHook discovery: " + t);
         }
     }
 
@@ -774,12 +878,13 @@ public class CaptionCopyContextMenuHook {
                 }
             });
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ⚠️ reel label resolver: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ⚠️ reel label resolver: " + t);
         }
     }
 
-    // Builder shape: void; Context, View.OnClickListener, >=1 String (title). Matches
-    // LX/0458.A00 and .A01 on 447; harmless elsewhere since the hook no-ops without our listener.
+    // Builder shape: void; first param Context; second param View.OnClickListener; >=1 String
+    // param (the title). Matches LX/0458.A00 (carrier's path) and .A01 on 447; harmless on any
+    // other match because the hook is a no-op unless our carrier listener is present.
     private static boolean isRowBuilderShape(Method m) {
         if (m.getReturnType() != void.class) return false;
         Class<?>[] p = m.getParameterTypes();
@@ -794,7 +899,7 @@ public class CaptionCopyContextMenuHook {
         if (listener == null) return null;
         Class<?> cls = listener.getClass();
         while (cls != null && cls != Object.class) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+            for (Field f : cls.getDeclaredFields()) {
                 // Wrapper classes (e.g. CV4) often store the option in a generically-typed
                 // Object field, so match by runtime value type, not declared field type.
                 if (!mediaOptionEnumClass.isAssignableFrom(f.getType()) && f.getType() != Object.class)
@@ -810,9 +915,9 @@ public class CaptionCopyContextMenuHook {
         return null;
     }
 
-    // Fires for every reel-menu row builder; no-op unless an arg is the click-listener wrapping
-    // our carrier enum. Then replaces the row title (first String after the last OnClickListener
-    // arg — index 3 for LX/0458.A00 and .A01 on 447) with "Copy Caption".
+    // Fires for every reel-menu row builder; no-op unless one of the args is the click-listener
+    // wrapping our exact carrier enum. Then it replaces the row title (the first String arg after
+    // the last OnClickListener arg - index 3 for both LX/0458.A00 and .A01 on 447) with "Copy Caption".
     private static XC_MethodHook makeBuilderLabelHook() {
         return new XC_MethodHook() {
             @Override
@@ -852,7 +957,7 @@ public class CaptionCopyContextMenuHook {
                     args[titleIdx] = I18n.t(ctx, extraLabel != null ? extraLabel : R.string.ig_caption_copy_menu_item);
                     ps.reso.instaeclipse.mods.ui.MenuIcons.fixSoon();
                 } catch (Throwable t) {
-                    ModuleLog.line("(IE|Caption) ❌ reel label override (builder): " + t);
+                    ModuleLog.error("(InstaEclipse | Caption) ❌ reel label override (builder): " + t);
                 }
             }
         };
@@ -872,7 +977,8 @@ public class CaptionCopyContextMenuHook {
             }
             if (clicked == null || copyCaptionOptionValue == null) return;
             boolean translate = translateCaptionOptionValue != null && clicked == translateCaptionOptionValue;
-            if (clicked != copyCaptionOptionValue && !translate) return;
+            boolean select = selectTextOptionValue != null && clicked == selectTextOptionValue;
+            if (clicked != copyCaptionOptionValue && !translate && !select) return;
 
             param.setResult(null); // consume the event
 
@@ -880,14 +986,14 @@ public class CaptionCopyContextMenuHook {
             Context ctx = findContext(thisObj);
             if (ctx == null) ctx = currentActivity;
             if (ctx == null) {
-                ModuleLog.line("(IE|Caption) ❌ Context not found in click handler");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ Context not found in click handler");
                 return;
             }
 
             Object media = findMediaViaMenuCreator(thisObj);
             if (media == null) media = findMedia(thisObj);
             if (media == null) {
-                ModuleLog.line("(IE|Caption) ❌ Media not found in click handler");
+                ModuleLog.line("(InstaEclipse | Caption) ❌ Media not found in click handler");
                 return;
             }
 
@@ -897,10 +1003,13 @@ public class CaptionCopyContextMenuHook {
                 return;
             }
 
-            if (translate) translateCaption(ctx, caption.trim());
+            if (select) {
+                ModuleLog.line("(InstaEclipse | SelectText) caption select opened, " + caption.trim().length() + " chars");
+                TextSelectDialog.show(currentActivity != null ? currentActivity : ctx, caption.trim());
+            } else if (translate) translateCaption(ctx, caption.trim());
             else showCopyPopup(ctx, caption.trim());
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ onOptionClicked: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ onOptionClicked: " + t);
         }
     }
 
@@ -927,11 +1036,11 @@ public class CaptionCopyContextMenuHook {
             try {
                 new IeDialog(host)
                         .title(I18n.t(host, R.string.ig_caption_translate_menu_item))
-                        .choices(labels, -1, which -> ps.reso.instaeclipse.utils.core.TextTranslator
+                        .choicesWithIcons(labels, new int[]{R.drawable.ic_ui_external, R.drawable.ic_ui_external}, -1, which -> ps.reso.instaeclipse.utils.core.TextTranslator
                                 .translate(ctx, which == 1 ? withoutTags : caption))
                         .show();
             } catch (Throwable t) {
-                ModuleLog.line("(IE|Caption) translate chooser: " + t);
+                ModuleLog.error("(InstaEclipse | Caption) translate chooser: " + t);
                 ps.reso.instaeclipse.utils.core.TextTranslator.translate(ctx, caption);
             }
         });
@@ -957,7 +1066,7 @@ public class CaptionCopyContextMenuHook {
             Class<?> cls = clickHandler.getClass();
             outer:
             while (cls != null && cls != Object.class) {
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+                for (Field f : cls.getDeclaredFields()) {
                     if (f.getType() != menuCreatorClass) continue;
                     f.setAccessible(true);
                     Object v = f.get(clickHandler);
@@ -969,8 +1078,8 @@ public class CaptionCopyContextMenuHook {
 
             Class<?> cCls = creator.getClass();
             while (cCls != null && cCls != Object.class) {
-                for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cCls)) {
-                    if (f.getType().getName().equals("com.instagram.feed.media.Media")) {
+                for (Field f : cCls.getDeclaredFields()) {
+                    if (IgModels.isMediaClass(f.getType().getName())) {
                         f.setAccessible(true);
                         return f.get(creator);
                     }
@@ -994,14 +1103,14 @@ public class CaptionCopyContextMenuHook {
         List<Object> nextLevel = depth < 2 ? new ArrayList<>() : null;
 
         while (cls != null && cls != Object.class) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+            for (Field f : cls.getDeclaredFields()) {
                 if (f.getType().isPrimitive()) continue;
                 f.setAccessible(true);
                 try {
                     Object v = f.get(obj);
                     if (v == null) continue;
                     String name = v.getClass().getName();
-                    if (name.equals("com.instagram.feed.media.Media")) return v;
+                    if (IgModels.isMediaClass(name)) return v;
                     if (nextLevel != null && !name.startsWith("java.") && !name.startsWith("android."))
                         nextLevel.add(v);
                 } catch (Throwable ignored) {}
@@ -1022,7 +1131,7 @@ public class CaptionCopyContextMenuHook {
         if (obj == null) return null;
         Class<?> cls = obj.getClass();
         while (cls != null && cls != Object.class) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+            for (Field f : cls.getDeclaredFields()) {
                 if (!Context.class.isAssignableFrom(f.getType())) continue;
                 f.setAccessible(true);
                 try {
@@ -1036,6 +1145,43 @@ public class CaptionCopyContextMenuHook {
     }
 
     // ── Copy popup (same look as CommentCopyHook) ───────────────────────────────
+
+    /** Copy-caption action for rows we add ourselves (457 reels-tab sheet). */
+    public static void copyCaptionFor(Context ctx, Object media) {
+        String caption = media == null ? null : extractCaptionText(media);
+        if (caption == null || caption.trim().isEmpty()) {
+            ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_caption_copy_none), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        showCopyPopup(ctx, caption.trim());
+    }
+
+    /** Translate action for rows we add ourselves (reels-tab sheet). */
+    public static void translateCaptionFor(Context ctx, Object media) {
+        String caption = media == null ? null : extractCaptionText(media);
+        if (caption == null || caption.trim().isEmpty()) {
+            ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_caption_copy_none), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        translateCaption(ctx, caption.trim());
+    }
+
+    /** True for the options this hook borrows for its own rows (copy, translate, select text). */
+    public static boolean isOwnCarrier(Object option) {
+        return option != null && (option == copyCaptionOptionValue
+                || option == translateCaptionOptionValue || option == selectTextOptionValue);
+    }
+
+    /** Select-text action for rows we add ourselves (457+ reels-tab sheet). */
+    public static void selectCaptionFor(Context ctx, Object media) {
+        String caption = media == null ? null : extractCaptionText(media);
+        if (caption == null || caption.trim().isEmpty()) {
+            ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_caption_copy_none), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ModuleLog.line("(InstaEclipse | SelectText) reel select opened, " + caption.trim().length() + " chars");
+        TextSelectDialog.show(ctx, caption.trim());
+    }
 
     private static void showCopyPopup(final Context ctx, final String text) {
         MAIN.post(() -> {
@@ -1053,29 +1199,14 @@ public class CaptionCopyContextMenuHook {
                     actions.add(() -> copyToClipboard(ctx, noTags));
                 }
                 labels.add(I18n.t(ctx, R.string.ig_comment_select_part));
-                actions.add(() -> showSelectDialog(ctx, text));
-                dlg.choices(labels.toArray(new CharSequence[0]), -1, which -> actions.get(which).run());
+                actions.add(() -> TextSelectDialog.show(ctx, text));
+                int[] icons = new int[labels.size()];
+                java.util.Arrays.fill(icons, R.drawable.ic_ui_content_copy);
+                icons[icons.length - 1] = R.drawable.ic_ui_text_aa;
+                dlg.choicesWithIcons(labels.toArray(new CharSequence[0]), icons, -1, which -> actions.get(which).run());
                 dlg.show();
             } catch (Throwable t) {
-                ModuleLog.line("(IE|Caption) ❌ Popup: " + t);
-            }
-        });
-    }
-
-    private static void showSelectDialog(final Context ctx, final String text) {
-        MAIN.post(() -> {
-            try {
-                IeDialog dlg = new IeDialog(ctx).title(I18n.t(ctx, R.string.ig_comment_select_title));
-                final EditText et = dlg.selectableText(text, 8);
-                dlg.secondary(I18n.t(ctx, R.string.ig_mention_copy_all), () -> copyToClipboard(ctx, text));
-                dlg.primary(I18n.t(ctx, R.string.ig_comment_copy_selected), () -> {
-                    int s = et.getSelectionStart(), e = et.getSelectionEnd();
-                    copyToClipboard(ctx, (s >= 0 && e > s) ? text.substring(s, e) : text);
-                });
-                dlg.show();
-                et.requestFocus();
-            } catch (Throwable t) {
-                ModuleLog.line("(IE|Caption) ❌ SelectDialog: " + t);
+                ModuleLog.error("(InstaEclipse | Caption) ❌ Popup: " + t);
             }
         });
     }
@@ -1091,7 +1222,12 @@ public class CaptionCopyContextMenuHook {
                                 Toast.LENGTH_SHORT).show());
             }
         } catch (Throwable t) {
-            ModuleLog.line("(IE|Caption) ❌ Copy: " + t);
+            ModuleLog.error("(InstaEclipse | Caption) ❌ Copy: " + t);
         }
+    }
+
+    /** Enum constant name; IG enums often override toString() with a server value. */
+    private static String enumName(Object v) {
+        return v instanceof Enum<?> ? ((Enum<?>) v).name() : String.valueOf(v);
     }
 }

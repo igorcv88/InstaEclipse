@@ -1,10 +1,7 @@
 package ps.reso.instaeclipse.utils.ipc;
 
-import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,15 +32,6 @@ public final class ModuleReplies {
 
     public interface Callback { void onReply(Bundle data); }
 
-    /** The permission applies to the broadcaster, not to the hooked host's UID. */
-    public static void registerControlReceiver(Context context, BroadcastReceiver receiver, IntentFilter filter) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, CONTROL_PERMISSION, null, Context.RECEIVER_EXPORTED);
-        } else {
-            context.registerReceiver(receiver, filter, CONTROL_PERMISSION, null);
-        }
-    }
-
     /** Sends a capability only to an explicitly selected, certificate-verified host. */
     public static Pending request(Context context, Intent request, Callback callback) {
         String target = request.getPackage();
@@ -51,6 +39,9 @@ public final class ModuleReplies {
         Pending pending = new Pending(callback);
         try {
             Intent addressed = new Intent(request);
+            // A foreground broadcast is delivered at once: Android 14+ otherwise holds broadcasts
+            // for an Instagram cached in the background for minutes, so it "did not reply".
+            addressed.addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
             pending.attachTo(addressed);
             context.sendBroadcast(addressed);
             return pending;
@@ -125,7 +116,7 @@ public final class ModuleReplies {
     /** Reflect the existing settings schema instead of maintaining a second list of feature keys. */
     private static Map<String, Class<?>> preferenceTypes() {
         Map<String, Class<?>> types = new HashMap<>();
-        for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(FeatureFlags.class)) {
+        for (Field field : FeatureFlags.class.getDeclaredFields()) {
             if (!Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) continue;
             Class<?> type = field.getType();
             if (type == boolean.class) types.put(field.getName(), Boolean.class);
@@ -133,9 +124,15 @@ public final class ModuleReplies {
             else if (type == String.class) types.put(field.getName(), String.class);
         }
         for (String flag : ps.reso.instaeclipse.utils.feature.ExtrasFeatures.flags()) types.put(flag, Boolean.class);
+        for (ps.reso.instaeclipse.utils.feature.FeatureCatalog.Entry e
+                : ps.reso.instaeclipse.utils.feature.FeatureCatalog.ALL) {
+            types.put(e.key, e.type == ps.reso.instaeclipse.utils.feature.FeatureCatalog.Type.BOOL ? Boolean.class
+                    : e.type == ps.reso.instaeclipse.utils.feature.FeatureCatalog.Type.TEXT ? String.class : Integer.class);
+        }
         // SettingsManager persists these double-valued flags as strings.
         types.put("spoofLat", String.class);
         types.put("spoofLng", String.class);
+        types.put(ps.reso.instaeclipse.utils.feature.NewSeen.KEY, String.class);
         return Collections.unmodifiableMap(types);
     }
 
@@ -148,13 +145,29 @@ public final class ModuleReplies {
         return actionType && isPreferenceValue(key, value);
     }
 
+    /** The profile picture is a whole photo as text; every other setting is short. */
+    private static int maxChars(String key) {
+        return "spoofAvatar".equals(key) ? ps.reso.instaeclipse.utils.profile.SpoofAvatar.MAX_CHARS
+                : MAX_PREFERENCE_STRING_CHARS;
+    }
+
     public static boolean isPreferenceValue(String key, Object value) {
+        if (ringSpeedDesign(key) >= 0) return value instanceof Integer && (Integer) value >= -1 && (Integer) value <= 1000;
         Class<?> type = PREFERENCE_TYPES.get(key);
-        if (type == null || !type.isInstance(value)) return false;
-        if (!(value instanceof String)) return true;
-        // The profile spoofer's picture is a small Base64 JPEG, larger than any other string
-        // setting: only that key gets the higher limit, and only for Base64 text.
-        if ("spoofAvatar".equals(key)) return ps.reso.instaeclipse.utils.profile.SpoofAvatar.isValid((String) value);
-        return ((String) value).length() <= MAX_PREFERENCE_STRING_CHARS;
+        return type != null && type.isInstance(value)
+                && (!(value instanceof String) || ((String) value).length() <= maxChars(key));
+    }
+
+    /** Prefix of the story ring speed of one design ("ringSpeed_<design>", Sync off; -1 = the shared one). */
+    public static final String RING_SPEED_PREFIX = "ringSpeed_";
+
+    /** The design number of a per-design ring speed key, else -1. Not a FeatureFlags field, so listed here. */
+    public static int ringSpeedDesign(String key) {
+        if (key == null || !key.startsWith(RING_SPEED_PREFIX)) return -1;
+        String n = key.substring(RING_SPEED_PREFIX.length());
+        if (n.isEmpty() || n.length() > 3) return -1;
+        for (int i = 0; i < n.length(); i++) if (n.charAt(i) < '0' || n.charAt(i) > '9') return -1;
+        if (n.length() > 1 && n.charAt(0) == '0') return -1;
+        return Integer.parseInt(n);
     }
 }

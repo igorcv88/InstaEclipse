@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Chọn ảnh, GIF hoặc video ngắn</string>
+    <string name="wp_picker_failed">Không mở được thư viện ảnh</string>
+    <string name="wp_too_big_image">Ảnh quá lớn (trên %1$d MB)</string>
+    <string name="wp_too_big_gif">GIF quá lớn (trên %1$d MB)</string>
+    <string name="wp_too_big_video">Video quá lớn (trên %1$d MB)</string>
+    <string name="wp_too_long_video">Video quá dài (trên %1$d giây)</string>
+    <string name="wp_not_media">Tệp đó không phải ảnh, GIF hay video</string>
+    <string name="wp_import_failed">Không thêm được tệp đó</string>
+</resources>

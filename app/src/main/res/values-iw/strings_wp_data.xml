@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">בחרו תמונה, GIF או סרטון קצר</string>
+    <string name="wp_picker_failed">לא ניתן לפתוח את הגלריה</string>
+    <string name="wp_too_big_image">התמונה גדולה מדי (מעל %1$d MB)</string>
+    <string name="wp_too_big_gif">ה-GIF גדול מדי (מעל %1$d MB)</string>
+    <string name="wp_too_big_video">הסרטון גדול מדי (מעל %1$d MB)</string>
+    <string name="wp_too_long_video">הסרטון ארוך מדי (מעל %1$d שניות)</string>
+    <string name="wp_not_media">הקובץ אינו תמונה, GIF או סרטון</string>
+    <string name="wp_import_failed">לא ניתן להוסיף את הקובץ</string>
+</resources>

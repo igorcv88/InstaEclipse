@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Salin file</string>
+    <string name="patch_check_check">Periksa file</string>
+    <string name="patch_check_patch">Patch Instagram</string>
+    <string name="patch_check_sign">Tanda tangani dengan kuncimu</string>
+    <string name="patch_check_pack">Kemas bagian-bagiannya</string>
+    <string name="patch_check_save">Simpan salinan</string>
+    <string name="patch_check_waiting">Menunggu</string>
+    <string name="patch_check_running">Berjalan</string>
+    <string name="patch_check_done">Selesai</string>
+    <string name="patch_check_failed">Gagal</string>
+    <string name="patch_check_stopped">Dihentikan</string>
+    <string name="patch_part_of">Bagian %1$d dari %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Kunci tanda tangan di ponsel ini tidak bisa dibaca, jadi tidak ada yang bisa ditandatangani dengannya. Pulihkan cadangan kuncimu, lalu patch lagi.</string>
+    <string name="patch_key_broken_title">Kunci tanda tangan tidak bisa dibaca</string>
+    <string name="patcher_err_full">Penyimpanan ponsel habis saat patching. Kosongkan sedikit ruang, lalu coba lagi.</string>
+    <string name="patcher_err_memory">Memori ponsel habis saat patching. Tutup aplikasi lain, lalu coba lagi.</string>
+    <string name="patcher_err_file_gone">File Instagram tidak bisa dibaca lagi. Mungkin sudah dipindah atau dihapus. Pilih lagi.</string>
+    <string name="install_err_memory">Memori tidak cukup untuk menyerahkan aplikasi ke Android. Tutup aplikasi lain, lalu coba lagi.</string>
+    <string name="patch_time_limit">Batas harian Android untuk kerja di latar belakang sudah habis, jadi patching berhenti. Patch lagi saat kamu siap.</string>
+    <string name="patch_ask_title">Patch versi ini?</string>
+    <string name="patch_ask_newer">Instagram %1$s lebih baru dari versi yang sudah dicoba dengan InstaEclipse. Beberapa fitur mungkin tidak berfungsi sampai ada pembaruan.</string>
+    <string name="patch_ask_older">Instagram %1$s lebih lama dari versi yang didukung InstaEclipse. Banyak fitur tidak akan berfungsi.</string>
+    <string name="patch_ask_unknown">File ini tidak menyebutkan versi Instagram-nya, jadi InstaEclipse tidak bisa tahu apakah versinya didukung.</string>
+    <string name="patch_ask_below_installed">File ini (%1$s) lebih lama dari Instagram di ponselmu (%2$s). Android hanya memasangnya setelah yang lebih baru dihapus, dan itu membuatmu keluar dari akun.</string>
+    <string name="patch_ask_go">Tetap patch</string>
+    <string name="patch_version_unknown_name">versi ini</string>
+    <string name="patch_note_channel">Patching</string>
+    <string name="patch_note_channel_desc">Kemajuan saat InstaEclipse mem-patch Instagram, dan saat siap dipasang</string>
+    <string name="patch_note_running">Mem-patch Instagram</string>
+    <string name="patch_note_waiting">Menunggu jawabanmu. Buka InstaEclipse untuk lanjut.</string>
+    <string name="patch_note_ready">Instagram yang dipatch sudah siap</string>
+    <string name="patch_note_ready_sub">Versi %1$s siap dipasang. Ketuk untuk membuka.</string>
+    <string name="patch_note_open">Buka InstaEclipse untuk lanjut.</string>
+    <string name="patch_killed_title">Patching tidak selesai</string>
+    <string name="patch_killed_body">Android menutup InstaEclipse saat patching, jadi patch berhenti. Ini bisa terjadi saat ponsel butuh memori atau menghemat baterai. Tidak ada yang dipasang. Patching ulang dimulai dari awal.</string>
+    <string name="patch_killed_again">Patch lagi</string>
+    <string name="patch_killed_over">Mulai dari awal</string>
+    <string name="patch_killed_pick">File tidak bisa dibuka lagi. Pilih lagi.</string>
+</resources>

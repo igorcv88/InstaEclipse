@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Qur</string>
+    <string name="home_get_vector">Vector-u əldə et</string>
+    <string name="home_not_set_up">Hələ qurulmayıb</string>
+    <string name="home_not_set_up_sub">InstaEclipse hələ Instagram-ınızda deyil. Bir neçə addım tələb olunur.</string>
+    <string name="home_not_active">Hələ Instagram-da aktiv deyil</string>
+    <string name="home_not_active_sub">Vector-da InstaEclipse-i açın, Instagram-ı işarələyin, sonra Instagram-ı yenidən başladın.</string>
+    <string name="home_paused">Qəzalardan sonra dayandırılıb</string>
+    <string name="home_paused_sub">Instagram açıla bilsin deyə funksiyaların çoxu söndürülüb. Onları yenidən yandırmaq üçün Instagram-da Axtarış tabını basılı saxlayın, Problemləri həll et bölməsini açın və Sıfırla və yenidən başlat düyməsinə toxunun.</string>
+    <string name="home_repatch_body_shared">Bu versiyadakı hər şeyi almaq üçün yenidən patch edin. Hesabınızdan çıxmırsınız. O vaxta qədər onda hər kəsin istifadə edə biləcəyi açar var, ona görə bu tətbiqin ayarları ona çatmır və endirmələr dayandırılıb.</string>
+    <string name="setup_root_steps">1. Vector 2.2 və ya daha yenisini quraşdırın.\n2. Vector-da InstaEclipse-i aktiv edin.\n3. Onun siyahısında Instagram-ı işarələyin.\n4. Instagram-ı yenidən başladın.</string>
+    <string name="get_which_file">Hansı faylı seçməli</string>
+    <string name="get_which_file_sub">APKMirror-da %1$s üçün olanı seçin, bu telefonun istifadə etdiyi növ budur. Telefonların çoxuna arm64-v8a lazımdır.</string>
+    <string name="get_back_to_patcher">Endirdiyiniz faylı patch edin</string>
+    <string name="get_back_to_patcher_sub">Onu APKMirror-dan endirin, sonra geri qayıdıb patch ekranında seçin. Burada quraşdırmayın.</string>
+    <string name="get_back_to_patcher_button">Patch ekranına qayıt</string>
+    <string name="get_next_patch">Növbəti: Instagram-ı patch et</string>
+    <string name="get_next_patch_sub">Root olmadan InstaEclipse yalnız bu addımdan sonra işləyir.</string>
+    <string name="patch_done_menu">Sonra menyunu açın</string>
+    <string name="patch_done_menu_sub">Instagram-da Axtarış tabına (böyüdücü şüşə) toxunub saxlayın.</string>
+    <string name="setup_framework_alt">Telefonumda root var</string>
+</resources>

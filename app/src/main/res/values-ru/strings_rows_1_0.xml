@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Очищать больше</string>
+    <string name="row_size_mb">%1$d МБ</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Копировать имя пользователя долгим нажатием</string>
+    <string name="ig_feat_hide_story_follow">Скрыть «Подписаться» в историях</string>
+    <string name="ig_feat_filter_story_tray">Фильтровать ленту историй</string>
+    <string name="ig_story_filter_types">Скрывать в ленте</string>
+    <string name="ig_story_filter_users">Аккаунты</string>
+    <string name="ig_story_filter_none">Ничего</string>
+    <string name="ig_story_filter_ads">Реклама</string>
+    <string name="ig_story_filter_suggested">Рекомендации</string>
+    <string name="ig_story_filter_live">Прямые эфиры</string>
+    <string name="ig_story_filter_everyone">Все</string>
+    <string name="ig_story_filter_hide_verified">Скрыть подтверждённые</string>
+    <string name="ig_story_filter_hide_unverified">Скрыть неподтверждённые</string>
+    <string name="ig_feat_story_ring_size">Свой размер кольца историй</string>
+    <string name="ig_story_ring_size">Размер кольца</string>
+    <string name="ig_feat_hide_reels_follow">Скрыть «Подписаться» в Reels</string>
+    <string name="ig_feat_resume_reels">Продолжать Reels с места остановки</string>
+    <string name="ig_feat_disappearing_swipe">Свайп вверх не включает исчезающий режим</string>
+    <string name="ig_feat_hide_hidden_requests">Скрыть скрытые запросы</string>
+</resources>

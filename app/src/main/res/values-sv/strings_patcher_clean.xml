@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Efter installation</string>
+    <string name="patch_clean">Rensa rester</string>
+    <string name="patch_clean_sub">Tar bort arbetsfilerna när Instagram är installerat. Sparas om det misslyckas, så att du kan försöka igen.</string>
+    <string name="patch_delete_original">Ta bort den ursprungliga Instagram-filen</string>
+    <string name="patch_delete_original_sub">Filen du valde, när Instagram är installerat</string>
+    <string name="patch_keep_copy">Behåll en kopia av den patchade filen</string>
+    <string name="patch_clear_files">Rensa patcherfiler</string>
+    <string name="patch_clear_size">%1$s används</string>
+    <string name="patch_clear_none">Inget att rensa</string>
+    <string name="patch_clear">Rensa</string>
+    <string name="patch_cleared">%1$s frigjordes</string>
+    <string name="patch_original_kept">Originalfilen kunde inte tas bort. Du kan ta bort den själv.</string>
+    <string name="patch_started">Patchningen startade</string>
+    <string name="patch_pill_wait">Patchar…</string>
+    <string name="patch_pill_installing">Installerar %1$d%%</string>
+    <string name="patch_pill_installing_wait">Installerar…</string>
+</resources>

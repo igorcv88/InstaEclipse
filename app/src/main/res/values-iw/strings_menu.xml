@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d פעילות</string>
-    <string name="menu_inactive_all_good">כל התכונות שהופעלו עובדות בגרסה הזו של Instagram.</string>
-    <string name="menu_inactive_hint">התכונות האלה מופעלות, אבל לא הצליחו להיטען בגרסה הזו של Instagram:</string>
+    <string name="feat_group_browsing">גלישה</string>
+    <string name="feat_group_messages">הודעות</string>
+    <string name="menu_lock_hidden">נעילה וצ\'אטים מוסתרים</string>
+    <string name="menu_hidden_chats">צ\'אטים מוסתרים</string>
+    <string name="menu_explore_search">גילוי וחיפוש</string>
+    <string name="ig_dialog_unsent_clear_all">מחיקת כל ההודעות שבוטלו</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">למחוק את ההודעות שבוטלו השמורות מכל הצ\'אטים? אי אפשר לבטל.</string>
+    <string name="ig_menu_open_full_settings">פתיחת כל ההגדרות</string>
+    <string name="menu_health_title">תקינות התכונות</string>
 </resources>

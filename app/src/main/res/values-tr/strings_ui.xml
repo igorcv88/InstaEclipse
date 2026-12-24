@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Adresleri tek dokunuşla sizin için açar</string>
+    <string name="links_shizuku_missing">Bunun için Shizuku gerekli. Shizuku\'yu indirin, başlatın, sonra geri dönüp Aç\'a dokunun. Ya da adresleri Android ayarlarından kendiniz açın.</string>
+    <string name="setup_patch_sub">InstaEclipse burada bir Xposed çerçevesinde çalışmıyor. Instagram\'ın içine yerleşik ve bir kez daha giriş yaparsınız.</string>
+</resources>

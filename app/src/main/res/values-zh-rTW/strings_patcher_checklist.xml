@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">複製檔案</string>
+    <string name="patch_check_check">檢查檔案</string>
+    <string name="patch_check_patch">修補 Instagram</string>
+    <string name="patch_check_sign">用你的金鑰簽署</string>
+    <string name="patch_check_pack">打包各部分</string>
+    <string name="patch_check_save">儲存副本</string>
+    <string name="patch_check_waiting">等待中</string>
+    <string name="patch_check_running">進行中</string>
+    <string name="patch_check_done">完成</string>
+    <string name="patch_check_failed">失敗</string>
+    <string name="patch_check_stopped">已停止</string>
+    <string name="patch_part_of">第 %1$d 部分，共 %2$d 部分：%3$s</string>
+    <string name="patch_step_detail">%1$s：%2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">無法讀取這支手機上的簽署金鑰，因此無法用它簽署任何東西。請還原你的金鑰備份，然後重新修補。</string>
+    <string name="patch_key_broken_title">無法讀取簽署金鑰</string>
+    <string name="patcher_err_full">修補時手機儲存空間已滿。請釋出一些空間，然後再試一次。</string>
+    <string name="patcher_err_memory">修補時手機記憶體不足。請關閉其他應用程式，然後再試一次。</string>
+    <string name="patcher_err_file_gone">無法再讀取 Instagram 檔案。它可能已被移動或刪除。請重新選擇。</string>
+    <string name="install_err_memory">記憶體不足，無法將應用程式交給 Android。請關閉其他應用程式，然後再試一次。</string>
+    <string name="patch_time_limit">Android 每日背景工作額度已用完，因此修補已停止。準備好後再重新修補。</string>
+    <string name="patch_ask_title">要修補這個版本嗎？</string>
+    <string name="patch_ask_newer">Instagram %1$s 比 InstaEclipse 測試過的版本更新。部分功能可能要等更新後才能使用。</string>
+    <string name="patch_ask_older">Instagram %1$s 比 InstaEclipse 支援的版本更舊。許多功能將無法使用。</string>
+    <string name="patch_ask_unknown">檔案沒有說明它是哪個 Instagram 版本，因此 InstaEclipse 無法判斷是否支援。</string>
+    <string name="patch_ask_below_installed">這個檔案（%1$s）比你手機上的 Instagram（%2$s）更舊。Android 只有在移除較新的版本後才會安裝它，這會讓你登出。</string>
+    <string name="patch_ask_go">仍要修補</string>
+    <string name="patch_version_unknown_name">這個版本</string>
+    <string name="patch_note_channel">修補</string>
+    <string name="patch_note_channel_desc">InstaEclipse 修補 Instagram 時的進度，以及可以安裝時的通知</string>
+    <string name="patch_note_running">正在修補 Instagram</string>
+    <string name="patch_note_waiting">正在等你回覆。開啟 InstaEclipse 以繼續。</string>
+    <string name="patch_note_ready">已修補的 Instagram 已準備好</string>
+    <string name="patch_note_ready_sub">版本 %1$s 已可安裝。輕觸即可開啟。</string>
+    <string name="patch_note_open">開啟 InstaEclipse 以繼續。</string>
+    <string name="patch_killed_title">修補未完成</string>
+    <string name="patch_killed_body">Android 在修補過程中關閉了 InstaEclipse，因此修補已停止。手機需要記憶體或正在省電時可能會這樣。沒有安裝任何東西。重新修補會從頭開始。</string>
+    <string name="patch_killed_again">重新修補</string>
+    <string name="patch_killed_over">從頭開始</string>
+    <string name="patch_killed_pick">無法再開啟該檔案。請重新選擇。</string>
+</resources>

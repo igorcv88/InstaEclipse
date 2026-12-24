@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Sao chép tệp</string>
+    <string name="patch_check_check">Kiểm tra tệp</string>
+    <string name="patch_check_patch">Vá Instagram</string>
+    <string name="patch_check_sign">Ký bằng khóa của bạn</string>
+    <string name="patch_check_pack">Đóng gói các phần</string>
+    <string name="patch_check_save">Lưu một bản sao</string>
+    <string name="patch_check_waiting">Đang chờ</string>
+    <string name="patch_check_running">Đang chạy</string>
+    <string name="patch_check_done">Xong</string>
+    <string name="patch_check_failed">Thất bại</string>
+    <string name="patch_check_stopped">Đã dừng</string>
+    <string name="patch_part_of">Phần %1$d/%2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Không đọc được khóa ký trên điện thoại này, nên không thể ký gì bằng nó. Hãy khôi phục bản sao lưu khóa, rồi vá lại.</string>
+    <string name="patch_key_broken_title">Không đọc được khóa ký</string>
+    <string name="patcher_err_full">Điện thoại hết dung lượng lưu trữ khi đang vá. Hãy giải phóng bớt dung lượng, rồi thử lại.</string>
+    <string name="patcher_err_memory">Điện thoại hết bộ nhớ khi đang vá. Hãy đóng các ứng dụng khác, rồi thử lại.</string>
+    <string name="patcher_err_file_gone">Không đọc được tệp Instagram nữa. Có thể tệp đã bị di chuyển hoặc xóa. Hãy chọn lại.</string>
+    <string name="install_err_memory">Không đủ bộ nhớ để chuyển ứng dụng cho Android. Hãy đóng các ứng dụng khác, rồi thử lại.</string>
+    <string name="patch_time_limit">Đã hết giới hạn hằng ngày của Android cho việc chạy nền, nên quá trình vá đã dừng. Hãy vá lại khi bạn sẵn sàng.</string>
+    <string name="patch_ask_title">Vá phiên bản này?</string>
+    <string name="patch_ask_newer">Instagram %1$s mới hơn các phiên bản InstaEclipse đã được kiểm tra. Một số tính năng có thể không hoạt động cho tới khi có bản cập nhật.</string>
+    <string name="patch_ask_older">Instagram %1$s cũ hơn các phiên bản InstaEclipse hỗ trợ. Nhiều tính năng sẽ không hoạt động.</string>
+    <string name="patch_ask_unknown">Tệp không cho biết đây là phiên bản Instagram nào, nên InstaEclipse không biết nó có được hỗ trợ không.</string>
+    <string name="patch_ask_below_installed">Tệp này (%1$s) cũ hơn Instagram trên điện thoại của bạn (%2$s). Android chỉ cài nó sau khi gỡ bản mới hơn, và việc đó sẽ đăng xuất bạn.</string>
+    <string name="patch_ask_go">Vẫn vá</string>
+    <string name="patch_version_unknown_name">phiên bản này</string>
+    <string name="patch_note_channel">Đang vá</string>
+    <string name="patch_note_channel_desc">Tiến trình khi InstaEclipse vá Instagram, và khi sẵn sàng để cài</string>
+    <string name="patch_note_running">Đang vá Instagram</string>
+    <string name="patch_note_waiting">Đang chờ bạn trả lời. Mở InstaEclipse để tiếp tục.</string>
+    <string name="patch_note_ready">Instagram đã vá đã sẵn sàng</string>
+    <string name="patch_note_ready_sub">Phiên bản %1$s đã sẵn sàng để cài. Nhấn để mở.</string>
+    <string name="patch_note_open">Mở InstaEclipse để tiếp tục.</string>
+    <string name="patch_killed_title">Chưa vá xong</string>
+    <string name="patch_killed_body">Android đã đóng InstaEclipse khi đang vá, nên quá trình vá đã dừng. Điều này có thể xảy ra khi điện thoại cần bộ nhớ hoặc tiết kiệm pin. Chưa có gì được cài. Vá lại sẽ bắt đầu từ đầu.</string>
+    <string name="patch_killed_again">Vá lại</string>
+    <string name="patch_killed_over">Làm lại từ đầu</string>
+    <string name="patch_killed_pick">Không mở được tệp nữa. Hãy chọn lại.</string>
+</resources>

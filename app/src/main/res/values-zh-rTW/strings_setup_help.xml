@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">設定</string>
+    <string name="home_get_vector">取得 Vector</string>
+    <string name="home_not_set_up">尚未設定</string>
+    <string name="home_not_set_up_sub">InstaEclipse 還不在你的 Instagram 中。只需幾個步驟。</string>
+    <string name="home_not_active">尚未在 Instagram 中啟用</string>
+    <string name="home_not_active_sub">在 Vector 中開啟 InstaEclipse，勾選 Instagram，然後重新啟動 Instagram。</string>
+    <string name="home_paused">因當機已暫停</string>
+    <string name="home_paused_sub">大多數功能已關閉，讓 Instagram 能夠開啟。若要重新開啟，請在 Instagram 中長按「搜尋」分頁，開啟「解決問題」，然後輕觸「重設並重新啟動」。</string>
+    <string name="home_repatch_body_shared">重新修補即可取得此版本的全部內容。你不需要重新登入。在此之前，它使用的是任何人都能用的金鑰，因此此應用程式的設定無法傳到它那裡，下載也已暫停。</string>
+    <string name="setup_root_steps">1. 安裝 Vector 2.2 或更新版本。\n2. 在 Vector 中開啟 InstaEclipse。\n3. 在其清單中勾選 Instagram。\n4. 重新啟動 Instagram。</string>
+    <string name="get_which_file">該選哪個檔案</string>
+    <string name="get_which_file_sub">在 APKMirror 上，選擇適用於 %1$s 的檔案，這是這支手機使用的類型。大多數手機需要 arm64-v8a。</string>
+    <string name="get_back_to_patcher">修補你下載的檔案</string>
+    <string name="get_back_to_patcher_sub">在 APKMirror 上下載後，返回並在修補器中選擇它。不要在這裡安裝。</string>
+    <string name="get_back_to_patcher_button">返回修補器</string>
+    <string name="get_next_patch">下一步：修補 Instagram</string>
+    <string name="get_next_patch_sub">沒有 Root 時，InstaEclipse 只有在完成這一步後才能使用。</string>
+    <string name="patch_done_menu">然後開啟選單</string>
+    <string name="patch_done_menu_sub">在 Instagram 中長按「搜尋」分頁（放大鏡）。</string>
+    <string name="setup_framework_alt">我的手機已 Root</string>
+</resources>

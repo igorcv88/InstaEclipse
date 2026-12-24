@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Midnattsförmörkelse</item>
+        <item>Ren OLED</item>
+        <item>Arktisk frost</item>
+        <item>Roséguld</item>
+        <item>Djuphav</item>
+        <item>Skogens tak</item>
+        <item>Solnedgångsbärnsten</item>
+        <item>Lavendeldröm</item>
+        <item>Körsbärsblom</item>
+        <item>Cyberneon</item>
+        <item>Kaffemocka</item>
+        <item>Kunglig lila</item>
+        <item>Frisk mint</item>
+        <item>Skiffer Pro</item>
+        <item>Korallrev</item>
+        <item>Nordisk is</item>
+        <item>Gyllene timmen</item>
+        <item>Matrixgrön</item>
+        <item>Ametistnatt</item>
+        <item>Mjuk persika</item>
+        <item>Stålgrå</item>
+        <item>Tropisk turkos</item>
+        <item>Vinröd</item>
+        <item>Himmelsblå</item>
+        <item>Sanddyn</item>
+        <item>Violett storm</item>
+        <item>Smaragdstaden</item>
+        <item>Rosa rodnad</item>
+        <item>Kolfiber</item>
+        <item>Norrsken</item>
+    </string-array>
+</resources>

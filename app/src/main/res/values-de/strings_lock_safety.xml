@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">%1$s ausschalten?</string>
+    <string name="lock_safety_ask_message">Die InstaEclipse-App möchte diese Sperre ausschalten. Gib deinen Code ein, um es zu erlauben.</string>
+    <string name="lock_safety_turn_off">Ausschalten</string>
+    <string name="lock_safety_turned_off">%1$s ist aus</string>
+    <string name="lock_safety_kept_on">%1$s bleibt an</string>
+    <string name="lock_safety_set_first">Lege zuerst einen Code fest. Die Sperre wirkt erst, wenn einer festgelegt ist.</string>
+    <string name="lock_safety_not_active">Nicht aktiv: Lege zuerst in Instagram einen Code fest</string>
+    <string name="lock_safety_confirm_in_ig">Gib deinen Code in Instagram ein, um das auszuschalten</string>
+    <string name="lock_safety_open_ig">Öffne Instagram, um das auszuschalten. Dort wird nach deinem Code gefragt.</string>
+    <string name="lock_safety_restore_kept">Eingeschaltete Sperren bleiben an. Zum Ausschalten nutze Instagram, das nach deinem Code fragt.</string>
+    <string name="lock_safety_restore_not_active">Eine Sicherung enthält nie den Code. Wiederhergestellte Sperren wirken erst, wenn du in Instagram einen Code festlegst.</string>
+</resources>

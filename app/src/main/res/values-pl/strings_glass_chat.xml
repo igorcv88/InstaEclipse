@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Szklane wiadomości</string>
+    <string name="ig_glass_chat_bubbles_sub">Dymki, odpowiedzi i reakcje stają się szklane. Włącza też szklany nagłówek czatu i pasek wiadomości.</string>
+    <string name="ig_glass_chat_look">Wygląd szklanych wiadomości</string>
+    <string name="ig_glass_chat_blur">Siła rozmycia</string>
+    <string name="ig_glass_chat_tint">Odcień</string>
+    <string name="ig_glass_chat_tint_theme">Jak motyw</string>
+    <string name="ig_glass_chat_tint_custom">Własny kolor</string>
+    <string name="ig_glass_chat_readable">Tekst pozostaje czytelny (WCAG AA) na każdej tapecie.</string>
+    <string name="ig_glass_chat_preview_in">Przyjdziesz dziś wieczorem?</string>
+    <string name="ig_glass_chat_preview_out">Już jadę!</string>
+    <string name="ig_glass_chat_preview_reply">Odpowiedział(a) ci</string>
+    <string name="ig_glass_chat_preview_title">Podgląd</string>
+</resources>

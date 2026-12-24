@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram si sta riavviando</string>
+    <string name="igtool_restart_opened">Instagram non ha risposto, quindi è stato aperto. Se era già aperto, chiudilo dalle app recenti e riaprilo.</string>
+    <string name="igtool_dexkit_sub">Instagram cerca di nuovo i suoi hook al prossimo avvio (avvio più lento)</string>
+    <string name="igtool_dexkit_not_running">Instagram non ha risposto. Apri Instagram e riprova: solo un Instagram in esecuzione può svuotare la propria cache.</string>
+    <string name="igtool_crashes">Salva i rapporti sui crash in attesa</string>
+    <string name="igtool_crashes_sub">Salva i rapporti che Instagram non ha ancora potuto consegnare</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d rapporto sul crash salvato</item>
+        <item quantity="many">%d rapporti sui crash salvati</item>
+        <item quantity="other">%d rapporti sui crash salvati</item>
+    </plurals>
+    <string name="igtool_crashes_none">Nessun rapporto sui crash in attesa</string>
+    <string name="igtool_crashes_not_running">Instagram non ha risposto. Salverà da solo i rapporti in attesa al prossimo avvio.</string>
+    <string name="igtool_crashes_off">I rapporti sui crash sono disattivati (Funzionalità → App e account → Rapporti sui crash)</string>
+    <string name="igtool_no_instagram">Nessuna app Instagram supportata è installata</string>
+    <string name="links_android">Impostazioni di Android</string>
+    <string name="links_android_sub">Senza Shizuku, attiva tu gli indirizzi in \"Apri per impostazione predefinita\". Android potrebbe in seguito riportare un Instagram patchato al browser.</string>
+</resources>

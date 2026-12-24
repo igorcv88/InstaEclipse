@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Kopiowanie pliku</string>
+    <string name="patch_check_check">Sprawdzanie pliku</string>
+    <string name="patch_check_patch">Łatanie Instagrama</string>
+    <string name="patch_check_sign">Podpisywanie twoim kluczem</string>
+    <string name="patch_check_pack">Pakowanie części</string>
+    <string name="patch_check_save">Zapisywanie kopii</string>
+    <string name="patch_check_waiting">Czeka</string>
+    <string name="patch_check_running">Trwa</string>
+    <string name="patch_check_done">Gotowe</string>
+    <string name="patch_check_failed">Nie udało się</string>
+    <string name="patch_check_stopped">Przerwano</string>
+    <string name="patch_part_of">Część %1$d z %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Nie można odczytać klucza podpisu na tym telefonie, więc nie da się nim nic podpisać. Przywróć kopię zapasową klucza, a potem załataj ponownie.</string>
+    <string name="patch_key_broken_title">Nie można odczytać klucza podpisu</string>
+    <string name="patcher_err_full">Podczas łatania na telefonie skończyło się miejsce. Zwolnij trochę miejsca i spróbuj ponownie.</string>
+    <string name="patcher_err_memory">Podczas łatania na telefonie skończyła się pamięć. Zamknij inne aplikacje i spróbuj ponownie.</string>
+    <string name="patcher_err_file_gone">Nie można już odczytać pliku Instagrama. Mógł zostać przeniesiony lub usunięty. Wybierz go ponownie.</string>
+    <string name="install_err_memory">Zabrakło pamięci, by przekazać aplikację do Androida. Zamknij inne aplikacje i spróbuj ponownie.</string>
+    <string name="patch_time_limit">Dzienny limit Androida na pracę w tle się wyczerpał, więc łatanie zostało zatrzymane. Załataj ponownie, gdy będziesz gotowy.</string>
+    <string name="patch_ask_title">Załatać tę wersję?</string>
+    <string name="patch_ask_newer">Instagram %1$s jest nowszy niż wersje, na których testowano InstaEclipse. Niektóre funkcje mogą nie działać do aktualizacji.</string>
+    <string name="patch_ask_older">Instagram %1$s jest starszy niż wersje obsługiwane przez InstaEclipse. Wiele funkcji nie zadziała.</string>
+    <string name="patch_ask_unknown">Plik nie podaje, którą wersją Instagrama jest, więc InstaEclipse nie wie, czy jest obsługiwana.</string>
+    <string name="patch_ask_below_installed">Ten plik (%1$s) jest starszy niż Instagram na twoim telefonie (%2$s). Android zainstaluje go dopiero po usunięciu nowszego, a to cię wyloguje.</string>
+    <string name="patch_ask_go">Załataj mimo to</string>
+    <string name="patch_version_unknown_name">ta wersja</string>
+    <string name="patch_note_channel">Łatanie</string>
+    <string name="patch_note_channel_desc">Postęp, gdy InstaEclipse łata Instagrama, i informacja, gdy jest gotowy do instalacji</string>
+    <string name="patch_note_running">Łatanie Instagrama</string>
+    <string name="patch_note_waiting">Czeka na twoją odpowiedź. Otwórz InstaEclipse, by kontynuować.</string>
+    <string name="patch_note_ready">Załatany Instagram jest gotowy</string>
+    <string name="patch_note_ready_sub">Wersja %1$s jest gotowa do instalacji. Dotknij, by otworzyć.</string>
+    <string name="patch_note_open">Otwórz InstaEclipse, by kontynuować.</string>
+    <string name="patch_killed_title">Łatanie nie zostało ukończone</string>
+    <string name="patch_killed_body">Android zamknął InstaEclipse podczas łatania, więc łatanie zostało przerwane. Może się tak zdarzyć, gdy telefon potrzebuje pamięci lub oszczędza baterię. Nic nie zostało zainstalowane. Ponowne łatanie zacznie się od początku.</string>
+    <string name="patch_killed_again">Załataj ponownie</string>
+    <string name="patch_killed_over">Zacznij od nowa</string>
+    <string name="patch_killed_pick">Nie można już otworzyć pliku. Wybierz go ponownie.</string>
+</resources>

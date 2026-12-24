@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dl_split_type">Separar contenido por tipo</string>
+    <string name="dl_split_type_sub">Publicaciones, Reels, historias, mensajes e Instants van cada uno a su propia carpeta</string>
+    <string name="dl_post_date">Mantener la fecha original de publicación</string>
+    <string name="dl_post_date_sub">Los archivos guardados llevan la fecha en que se compartió la publicación, así la galería los ordena por esa fecha</string>
+    <string name="dl_quick_carousel">Descarga rápida de carrusel</string>
+    <string name="dl_quick_carousel_sub">Guardar al instante el elemento en pantalla, sin preguntar actual o todos</string>
+    <string name="dl_data_saver">Ahorro de datos con datos móviles</string>
+    <string name="dl_data_saver_sub">Con datos móviles y otras redes de uso medido, los videos se reproducen en la calidad más baja. Con Wi-Fi se mantiene tu elección</string>
+    <string name="dl_hold_reels">Mantener Reels para la calidad</string>
+    <string name="dl_hold_reels_sub">Mantén pulsada la pestaña Reels para elegir la calidad del video</string>
+    <string name="dl_hdr">Brillo normal para HDR</string>
+    <string name="dl_hdr_sub">Mostrar fotos y videos HDR con brillo normal en vez de que la pantalla se ilumine más</string>
+    <string name="dl_hold_reels_next">Se aplica al siguiente video que empiece</string>
+    <string name="dl_buttons">Botón de descarga en historias</string>
+    <string name="dl_buttons_sub">Un botón de descarga directamente en las historias, junto al me gusta</string>
+    <string name="dl_select_posts">Seleccionar publicaciones</string>
+    <string name="dl_select_count">%1$d seleccionadas</string>
+    <string name="dl_select_all">Seleccionar todo</string>
+    <string name="dl_select_max">Puedes elegir hasta %1$d publicaciones</string>
+    <string name="dl_select_none">Toca publicaciones para seleccionarlas</string>
+    <string name="dl_profile_select">Seleccionar publicaciones en perfiles</string>
+    <string name="dl_profile_select_sub">Desde el menú del perfil, elige varias publicaciones y descárgalas juntas</string>
+    <string name="dl_button_posts">Botón de descarga en publicaciones</string>
+    <string name="dl_button_posts_sub">Un botón de descarga en la barra de cada publicación, a la izquierda de Guardar</string>
+    <string name="dl_button_reels">Botón de descarga en Reels</string>
+    <string name="dl_button_reels_sub">Un botón de descarga encima del me gusta en cada Reel</string>
+    <string name="dl_collections">Colecciones</string>
+    <string name="dl_collections_sub">Guardar en colección desde el diálogo de descarga: los archivos van a su propia carpeta y a la misma colección del Media Center</string>
+    <string name="dl_coll_pick">Guardar en colección</string>
+    <string name="dl_coll_title">Descargar en %1$s</string>
+    <string name="dl_coll_new">Nueva colección</string>
+    <string name="dl_coll_name">Nombre de la colección</string>
+    <string name="dl_coll_bad_name">Escribe un nombre sin / ni \\</string>
+    <string name="dl_button_view_once">Botón de descarga en Ver una vez</string>
+    <string name="dl_button_view_once_sub">Un botón de descarga en la parte superior del visor de fotos y vídeos de una sola visualización</string>
+</resources>

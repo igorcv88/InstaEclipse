@@ -82,6 +82,23 @@ public class UnsentLogStoreTest {
         assertFalse("the entry is gone", UnsentLog.attach("9", "9.jpg"));
     }
 
+    @Test public void aFileTwoAccountsShareStaysUntilBothEntriesAreGone() throws Exception {
+        String second = "333";
+        UnsentLog.record(message("1", OTHER, "photo"), 10);
+        UnsentLog.record(MirrorMessage.parseVerifiedScope(second, THREAD, new JSONObject().put("item_id", "1")
+                .put("user_id", OTHER).put("item_type", "text").put("text", "photo")
+                .put("timestamp", 1_700_000_000_000_000L).toString()), 10);
+        java.io.File file = new java.io.File(app.getFilesDir(), "ie_unsent_media/1.jpg");
+        assertTrue(file.getParentFile().isDirectory() || file.getParentFile().mkdirs());
+        java.nio.file.Files.write(file.toPath(), new byte[]{1});
+        assertTrue(UnsentLog.attach("1", "1.jpg"));
+        assertTrue(UnsentLog.delete(ME, null));
+        assertTrue("the other account still has it", file.isFile());
+        UnsentLog.Entry left = UnsentLog.page(second, THREAD, Long.MAX_VALUE, 10).get(0);
+        assertEquals(UnsentLog.RemovalResult.REMOVED, UnsentLog.removeEntry(left, second));
+        assertFalse(file.exists());
+    }
+
     @Test public void theForksHistoryIsKeptWhenTheTableGrows() throws Exception {
         SQLiteDatabase old = app.openOrCreateDatabase("ie_unsent.db", Context.MODE_PRIVATE, null);
         old.execSQL("CREATE TABLE history (n INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT NOT NULL,"

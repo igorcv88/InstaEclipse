@@ -105,6 +105,17 @@ public class AnalyzerStoreTest {
         assertTrue(store.state(ME, "following").people.get("5").present);
     }
 
+    @Test public void followingAgainWithinAMinuteCounts() {
+        AnalyzerLogic.Person five = new AnalyzerLogic.Person("5", "five", null, null);
+        long now = System.currentTimeMillis();
+        store.action(ME, true, five, now);
+        store.action(ME, false, five, now + 5_000);
+        store.action(ME, true, five, now + 10_000);
+        assertNull("the same tap through a second path", store.action(ME, true, five, now + 10_100));
+        assertEquals(2, count(AnalyzerLogic.YOU_FOLLOWED));
+        assertTrue(store.state(ME, "following").people.get("5").present);
+    }
+
     @Test public void countsAndAccount() {
         Bundle b = new Bundle();
         b.putString("account", ME);

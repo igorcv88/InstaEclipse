@@ -159,7 +159,7 @@ public class UnsentLog {
                     new String[]{Long.toString(selected.rowId), selected.account}) != 1)
                 return RemovalResult.STALE;
         } catch (RuntimeException failure) { return RemovalResult.FAILED; }
-        UnsentMedia.delete(selected.media);
+        dropMedia(selected.media);
         changed();
         index.remove(new Identity(selected.account, selected.thread, selected.id, selected.senderId));
         ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
@@ -295,6 +295,15 @@ public class UnsentLog {
         } catch (RuntimeException failure) { ModuleLog.error("(InstaEclipse | UnsentLog) attach_failed"); return false; }
     }
 
+    /** Deletes a saved file once no entry names it: two accounts in one chat share the file of a message. */
+    private static void dropMedia(String media) {
+        if (media == null || media.isEmpty()) return;
+        try (var c = database().rawQuery("SELECT 1 FROM history WHERE media=? LIMIT 1", new String[]{media})) {
+            if (c.moveToFirst()) return;
+        }
+        UnsentMedia.delete(media);
+    }
+
     // ── "Messages to keep" and "Delete after" ───────────────────────────────────
     private static final long DAY_MS = 24L * 60 * 60 * 1000;
     private static int limit() { return FeatureCatalog.num("unsent_limit"); }
@@ -328,7 +337,7 @@ public class UnsentLog {
             for (Entry e : old) local.delete("history", "n=?", new String[]{Long.toString(e.rowId)});
             local.setTransactionSuccessful();
         } finally { local.endTransaction(); }
-        for (Entry e : old) UnsentMedia.delete(e.media);
+        for (Entry e : old) dropMedia(e.media);
         index.clear();
         return true;
     }
@@ -522,7 +531,7 @@ public class UnsentLog {
             }
             if (database().delete("history", thread == null ? "account=?" : "account=? AND thread=?",
                     thread == null ? new String[]{account} : new String[]{account, thread}) == 0) return false;
-            for (String file : files) UnsentMedia.delete(file);
+            for (String file : files) dropMedia(file);
             index.clear();
             changed();
             ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(account, thread, null);

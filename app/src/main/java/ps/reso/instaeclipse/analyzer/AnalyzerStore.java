@@ -161,9 +161,11 @@ public final class AnalyzerStore extends SQLiteOpenHelper {
     public synchronized AnalyzerLogic.Event action(String account, boolean follow, AnalyzerLogic.Person who, long ts) {
         // the same tap can pass two of Instagram's follow paths: one event per minute and person
         String type = follow ? AnalyzerLogic.YOU_FOLLOWED : AnalyzerLogic.YOU_UNFOLLOWED;
-        Cursor dup = getReadableDatabase().query("events", new String[]{"id"}, "account=? AND uid=? AND type=? AND exact=1 AND ts>?",
-                new String[]{account, who.id, type, String.valueOf(ts - 60_000L)}, null, null, null, "1");
-        try { if (dup.moveToFirst()) return null; } finally { dup.close(); }
+        // (compared with the latest one, so follow, unfollow and follow again are three)
+        Cursor last = getReadableDatabase().query("events", new String[]{"type"}, "account=? AND uid=? AND type IN (?,?) AND exact=1 AND ts>?",
+                new String[]{account, who.id, AnalyzerLogic.YOU_FOLLOWED, AnalyzerLogic.YOU_UNFOLLOWED, String.valueOf(ts - 60_000L)},
+                null, null, "ts DESC, id DESC", "1");
+        try { if (last.moveToFirst() && type.equals(last.getString(0))) return null; } finally { last.close(); }
         AnalyzerLogic.ListState following = state(account, AnalyzerLogic.FOLLOWING);
         AnalyzerLogic.Event e = AnalyzerLogic.action(following, follow, who, ts);
         save(account, AnalyzerLogic.FOLLOWING, following);

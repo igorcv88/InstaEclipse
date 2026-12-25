@@ -167,6 +167,7 @@ public final class DirectNativeHistory {
         DirectTrace.summary("native_history", outcome);
     }
 
+    @android.annotation.SuppressLint("MissingPermission") // runs inside Instagram, which holds ACCESS_NETWORK_STATE
     private static boolean offline() {
         ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
         if (cm == null) return false;

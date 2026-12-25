@@ -666,7 +666,7 @@ public final class GlassTabBarHook {
             WindowInsets in = bar.getRootWindowInsets();
             if (in != null) {
                 tappable = Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.tappableElement()).bottom
-                        : in.getTappableElementInsets().bottom;
+                        : Build.VERSION.SDK_INT == 29 ? in.getTappableElementInsets().bottom : in.getSystemWindowInsetBottom();
             }
             parent.getLocationInWindow(loc);                 // the bar's own place moves with the gap
             return navGap(bar.getRootView().getHeight(), tappable, loc[1] + bar.getTop() + pill, Math.round(NAV_GAP_DP * density));

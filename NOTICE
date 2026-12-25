@@ -24,6 +24,17 @@ Third-party code
     Hushfacebook (https://github.com/SysAdminDoc/Hushfacebook), including work by Andrew Liang
     (morphe-patches). GPL-3.0. See third-party/HushGram/LICENSE and third-party/HushGram/NOTICE.md.
 
+  * WaEnhancerX (com.waenhancer.theme.KyantLens and NativeBubbleGlass), GPL-3.0. Ported: the glass
+    material in GlassLens.java and the way GlassClassicBubbles.java keeps the chat background in
+    place behind moving bubbles. Its lens and light come from two Apache-2.0 projects
+    (text in LICENSES/Apache-2.0.txt), rewritten in Java for Android Views:
+      - Kyant0/AndroidLiquidGlass, copyright Kyant0,
+        https://github.com/Kyant0/AndroidLiquidGlass, revision
+        65ab177e90e5c1d8c62e70cf7755841982da65f6: the rounded rectangle refraction lens.
+      - compose-miuix-ui/miuix, copyright 2026 compose-miuix-ui contributors,
+        https://github.com/compose-miuix-ui/miuix, revision
+        6ef604ae6d53e4b241cdb89ccbf2caf86a7a33d0: the rim light directions and the material recipe.
+
 Libraries used at build and run time (each under its own license):
   * DexKit - https://github.com/LuckyPray/DexKit (LGPL-3.0)
   * LSPosed / Xposed API - https://github.com/JingMatrix/LSPosed (Apache-2.0 for the API)

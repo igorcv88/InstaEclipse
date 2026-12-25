@@ -67,7 +67,7 @@ public final class GlassBubbleHook {
     private static final String TAG = "(InstaEclipse | GlassBubbles) ";
 
     /** Backdrop recorded at this scale: the blur hides it and the GPU blurs 9x fewer pixels. */
-    private static final float SCALE = 1f / 3f;
+    static final float SCALE = 1f / 3f;
     /** Maximum blur radius (dp) at strength 100. */
     private static final float MAX_BLUR_DP = 36f;
     /** Backdrop luminance band under a fill (dark mode: 0..DARK_HI, light mode: LIGHT_LO..LIGHT_HI). */
@@ -371,6 +371,8 @@ public final class GlassBubbleHook {
         int lastX = Integer.MIN_VALUE, lastY, lastW, lastH, lastBlur = -1, behindFrom;
         boolean lastDark;
         String lastTint;
+        /** Page colour under the backdrop, for a list whose bubbles draw the backdrop themselves; 0 otherwise. */
+        int pageColor;
         final ViewTreeObserver.OnPreDrawListener pre = this::preDraw;
 
         Host(ViewGroup host) {
@@ -425,12 +427,7 @@ public final class GlassBubbleHook {
                 }
                 ViewGroup h = hostRef.get();
                 if (h == null || !h.isShown() || h.getWidth() <= 0) return true;
-                h.getLocationInWindow(at);
-                boolean nowDark = IgThemeEngine.isNightNow();
-                boolean moved = at[0] != lastX || at[1] != lastY || h.getWidth() != lastW || h.getHeight() != lastH;
-                boolean styled = FeatureFlags.glassChatBlur != lastBlur || nowDark != lastDark;
-                boolean restyle = styled && recorded;
-                if (moved || styled || !recorded || behindDirty(h)) record(h, nowDark, moved || styled);
+                boolean restyle = refresh(h);
                 String tintKey = FeatureFlags.glassChatTint + FeatureFlags.glassChatTintColor;
                 boolean tintChanged = lastTint != null && !tintKey.equals(lastTint);
                 lastTint = tintKey;
@@ -439,6 +436,52 @@ public final class GlassBubbleHook {
                 ModuleLog.errorOnce(TAG + "backdrop: " + t);
             }
             return true;
+        }
+
+        /** Records the backdrop again when something it depends on changed; true when its style did. */
+        boolean refresh(ViewGroup h) {
+            h.getLocationInWindow(at);
+            boolean nowDark = IgThemeEngine.isNightNow();
+            boolean moved = at[0] != lastX || at[1] != lastY || h.getWidth() != lastW || h.getHeight() != lastH;
+            boolean styled = FeatureFlags.glassChatBlur != lastBlur || nowDark != lastDark;
+            boolean restyle = styled && recorded;
+            // Android drops the recording once nothing on screen shows it
+            boolean dropped = recorded && !blur.hasDisplayList();
+            if (moved || styled || !recorded || dropped || behindDirty(h)) record(h, nowDark, moved || styled);
+            return restyle;
+        }
+
+        /** Page colour as the backdrop shows it, for the place where nothing is behind the list. */
+        int base() {
+            int c = pageColor == 0 ? (dark ? Color.BLACK : Color.WHITE) : pageColor;
+            float lo = dark ? 0f : Color.red(greyOf(LIGHT_LO)) / 255f;
+            float k = Color.red(greyOf(dark ? DARK_HI : LIGHT_HI)) / 255f - lo;
+            return Color.rgb(Math.round(255 * lo + Color.red(c) * k), Math.round(255 * lo + Color.green(c) * k),
+                    Math.round(255 * lo + Color.blue(c) * k));
+        }
+
+        /**
+         * Everything under the list in the order Android draws it: each container's background, then
+         * the siblings below the list's branch. A chat theme can be such a background, and an opaque
+         * one hides what lies under the chat (the inbox).
+         */
+        private void drawLevels(RecordingCanvas rc, View list) {
+            List<View> path = new ArrayList<>();
+            for (View v = list; v != null && v.getId() != android.R.id.content; ) {
+                path.add(0, v);
+                v = v.getParent() instanceof View p ? p : null;
+            }
+            for (View v : path) {
+                Drawable bg = v.getBackground();
+                if (bg != null && !bg.isProjected()) {
+                    v.getLocationInWindow(scratch);
+                    int save = rc.save();
+                    rc.translate(scratch[0] - at[0], scratch[1] - at[1]);
+                    bg.draw(rc);
+                    rc.restoreToCount(save);
+                }
+                for (Behind b : behind) if (b.parent.get() == v) drawBehind(rc, b);
+            }
         }
 
         /**
@@ -503,7 +546,12 @@ public final class GlassBubbleHook {
             try {
                 rc.scale(SCALE, SCALE);
                 rc.clipRect(0, 0, w, hh);
-                for (Behind b : behind) drawBehind(rc, b);
+                if (pageColor != 0) {
+                    rc.drawColor(pageColor);
+                    drawLevels(rc, h);
+                } else {
+                    for (Behind b : behind) drawBehind(rc, b);
+                }
             } finally {
                 blur.endRecording();
             }
@@ -896,7 +944,7 @@ public final class GlassBubbleHook {
             }
         }
 
-        private static int customTint(int base) {
+        static int customTint(int base) {
             int custom = FeatureFlags.glassChatTintColor | 0xFF000000;
             // received bubbles (light or dark greys) keep a hint of their own colour
             float[] hsv = new float[3];

@@ -1103,7 +1103,7 @@ public final class GlassTopBarHook {
                     float a = p.tintAlpha(dark, !solidStyle);
                     if (!solidStyle && p.style != GlassConfig.Style.CLEAR) {
                         // Gently keep icons readable when top bar sits directly over bright photos.
-                        a = Math.min(0.92f, (a + 0.14f) * veilScale);
+                        a = Math.min(0.92f, (a + 0.08f) * veilScale);
                     } else if (!solidStyle) {
                         a = Math.min(0.92f, a * veilScale);
                     }
@@ -1158,7 +1158,7 @@ public final class GlassTopBarHook {
             if (!backdropArea.isEmpty() && backdropArea.contains(g)) g = backdropArea;
             int w = g.width(), h = g.height();
             float blurDp = heavy ? Math.max(24f, p.blurDp() + 12f)
-                    : (p.blur > 0 ? Math.max(p.blurDp(), p.style == GlassConfig.Style.LIQUID ? 8f : p.blurDp()) : 0f);
+                    : (p.blur > 0 ? p.blurDp() + (p.style == GlassConfig.Style.CLEAR ? 2f : 8f) : 0f);
             int m = Math.max(Math.round(GlassLook.MARGIN_DP * density),
                     Math.min(Math.round(64f * density), Math.round(blurDp * 2f * density)));
             // Edge-to-edge top bars/status strips use continuous blur + vibrancy without the

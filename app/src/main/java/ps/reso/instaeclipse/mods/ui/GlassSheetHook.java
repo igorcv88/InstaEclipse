@@ -976,10 +976,8 @@ public final class GlassSheetHook {
             }
 
             // Text sits on sheets: keep gentle readability lift for Liquid/Frosted while honoring 0..100%.
-            float a = p.tintAlpha(dark, !solidStyle);
-            if (!solidStyle && p.style != GlassConfig.Style.CLEAR && p.tint > 5) {
-                a = Math.min(0.95f, a + 0.14f);
-            }
+            if (!solidStyle && GlassLook.usesLens(p)) return;   // the lens pass drew it all
+            float a = Math.min(solidStyle ? 1f : 0.95f, p.tintAlpha(dark, !solidStyle) + GlassLook.textLift(p));
             fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
             int save = c.save();
             c.clipRect(b);
@@ -1010,7 +1008,8 @@ public final class GlassSheetHook {
             if (lens) {
                 try {
                     if (lensShader == null) lensShader = GlassLook.newLens();
-                    moved = GlassLook.setUniforms(lensShader, m, w, h + under, Math.max(radius, 1f), density, p);
+                    moved = GlassLook.setUniforms(lensShader, m, w, h + under, Math.max(radius, 1f), density, p,
+                            GlassLook.wash(opaque, GlassLook.luminance(opaque) < 0.5f, p, 0, GlassLook.textLift(p)), false);
                 } catch (Throwable t) {
                     GlassLook.broken = true;
                     ModuleLog.error(TAG + "⚠️ lens: " + t);

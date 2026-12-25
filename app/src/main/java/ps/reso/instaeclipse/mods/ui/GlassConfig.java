@@ -210,8 +210,9 @@ public final class GlassConfig {
         /** Maps blur slider 0..100 to blur radius in dp (0dp .. 34dp, fine control at low end). */
         public float blurDp() {
             if (style == Style.SOLID || blur <= 0) return 0f;
-            float t = blur / 100f;
-            return 10f * t + 24f * t * t;
+            // The Liquid preset (20) is a 7.6dp blur: enough to take the detail out of text behind
+            // the glass, little enough that shapes and colours survive for the lens to bend.
+            return (float) (34 * Math.pow(blur / 100.0, 0.93));
         }
 
         /** True when this configuration uses the AGSL refraction lens shader on Android 13+. */
@@ -219,16 +220,9 @@ public final class GlassConfig {
             return style != Style.SOLID && refraction > 0;
         }
 
-        /** Lens edge band width in dp (6dp .. 36dp). */
+        /** Lens edge band width in dp (0 .. {@link GlassLens#MAX_BAND_DP}, about 24dp for Liquid). */
         public float lensBandDp() {
-            if (!usesLens()) return 0f;
-            return 6f + (refraction / 100f) * 30f;
-        }
-
-        /** Refraction displacement multiplier relative to band width (0 .. 1.25). */
-        public float lensAmountScale() {
-            if (!usesLens()) return 0f;
-            return (refraction / 100f) * 1.25f;
+            return usesLens() ? refraction / 100f * GlassLens.MAX_BAND_DP : 0f;
         }
 
         /** Optical thickness/dome factor (0 .. 1.8). */
@@ -236,14 +230,14 @@ public final class GlassConfig {
             return (depth / 100f) * 1.8f;
         }
 
-        /** Corner spectral dispersion strength (0 .. 1.25). */
+        /** Corner spectral dispersion strength (0 .. 1, about 0.5 for Liquid). */
         public float lensChroma() {
-            return (chromaticAberration / 100f) * 1.25f;
+            return chromaticAberration / 100f;
         }
 
-        /** Saturation multiplier (1.0 .. 2.2). */
+        /** Saturation multiplier (1.0 .. 1.4): glass keeps the colours behind it close to real. */
         public float vibrancyScale() {
-            return 1.0f + (vibrancy / 100f) * 1.2f;
+            return 1.0f + (vibrancy / 100f) * 0.4f;
         }
 
         /** Surface veil alpha in 0..1 for the given theme polarity and blur availability. */
@@ -257,9 +251,10 @@ public final class GlassConfig {
                 float floor = style == Style.CLEAR ? 0.42f : 0.56f;
                 return Math.min(0.95f, floor + t * (0.95f - floor));
             }
-            // Slight light-mode lift so dark icons stay crisp over bright photos without dulling 0%.
-            float lightLift = (!dark && t > 0.04f) ? 0.06f * Math.min(1f, t * 2.5f) : 0f;
-            return Math.min(0.96f, t * 0.92f + lightLift);
+            // Clear glass: 8% for Clear, 18% for Liquid, about 33% for Frosted. The upper part of the
+            // slider climbs faster, up to 85%.
+            float over = Math.max(0f, (t - 0.4f) / 0.6f);
+            return Math.min(0.85f, 0.47f * t + 0.38f * (float) Math.pow(over, 1.5));
         }
 
         /** Specular rim alpha factor (0 .. 1). */

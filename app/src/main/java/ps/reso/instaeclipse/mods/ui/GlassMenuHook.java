@@ -407,8 +407,7 @@ public final class GlassMenuHook {
                     blurred = true;
                 }
                 rect.set(b);
-                float a = p.tintAlpha(dark, blurred || solid);
-                if (!solid && p.style != GlassConfig.Style.CLEAR && p.tint > 5) a = Math.min(0.95f, a + 0.14f);
+                float a = Math.min(solid ? 1f : 0.95f, p.tintAlpha(dark, blurred || solid) + GlassLook.textLift(p));
                 fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
                 c.drawRoundRect(rect, radius, radius, fill);
                 if (p.glassGlow > 0 && !solid) GlassLook.glow(c, rect, Math.max(radius, 1f), density, dark, p);

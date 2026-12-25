@@ -224,8 +224,12 @@ public final class GlassLook {
         return Build.VERSION.SDK_INT >= 33 && !broken;
     }
 
+    /**
+     * The {@link GlassLens} pass draws this glass whole (lens, wash and edge light), so the caller
+     * draws nothing more over its backdrop. Frosted runs it too, without the refraction.
+     */
     public static boolean usesLens(GlassConfig.Params p) {
-        return p != null && p.usesLens() && lensAvailable();
+        return p != null && p.style != GlassConfig.Style.SOLID && lensAvailable();
     }
 
     public static boolean needsBackdrop(GlassConfig.Params p) {
@@ -259,7 +263,13 @@ public final class GlassLook {
      */
     public static int resolveTintColor(int baseColor, boolean dark, GlassConfig.Params p, int accentOverride) {
         int base = baseColor | 0xFF000000;
-        if (p == null || p.tintMode == GlassConfig.TintMode.AUTO) return base;
+        if (p == null) return base;
+        if (p.tintMode == GlassConfig.TintMode.AUTO) {
+            // Clear glass has no pigment of its own: the backdrop supplies the colour, and a
+            // neutral wash only keeps what is on top readable. The page colour over it is what made
+            // the glass look like a grey veil.
+            return p.style == GlassConfig.Style.SOLID ? base : (dark ? Color.BLACK : Color.WHITE);
+        }
         switch (p.tintMode) {
             case NEUTRAL:
                 return dark ? 0xFF14161A : 0xFFF5F7FB;
@@ -291,69 +301,6 @@ public final class GlassLook {
         return (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f;
     }
 
-    /**
-     * Optical refraction lens AGSL shader (Android 13+):
-     * quarter-circle SDF refraction band along the rounded contour, depth sets how far in the
-     * curve bends light (and mixes in a radial normal),
-     * 7-sample spectral chromatic dispersion near corners, and saturation vibrancy boost.
-     */
-    private static final String LENS =
-            "uniform shader content;\n"
-            + "uniform float2 origin;\n"
-            + "uniform float2 size;\n"
-            + "uniform float radius;\n"
-            + "uniform float band;\n"
-            + "uniform float amount;\n"
-            + "uniform float depth;\n"
-            + "uniform float chroma;\n"
-            + "uniform float vivid;\n"
-            + "uniform float tone;\n"
-            + "float box(float2 p, float2 hs, float r) {\n"
-            + "  float2 q = abs(p) - (hs - float2(r));\n"
-            + "  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;\n"
-            + "}\n"
-            + "float2 boxGrad(float2 p, float2 hs, float r) {\n"
-            + "  float2 q = abs(p) - (hs - float2(r));\n"
-            + "  if (q.x >= 0.0 || q.y >= 0.0) return sign(p) * normalize(max(q, 0.0) + 0.0001);\n"
-            + "  float gx = step(q.y, q.x);\n"
-            + "  return sign(p) * float2(gx, 1.0 - gx);\n"
-            + "}\n"
-            + "half3 look(half3 c) {\n"
-            + "  half l = dot(c, half3(0.2126, 0.7152, 0.0722));\n"
-            + "  return clamp(mix(half3(l), c, half(vivid)) * half(tone), 0.0, 1.0);\n"
-            + "}\n"
-            + "half4 main(float2 xy) {\n"
-            + "  float2 hs = size * 0.5;\n"
-            + "  float2 c = xy - origin - hs;\n"
-            + "  float r = min(radius, min(hs.x, hs.y));\n"
-            + "  float sd = box(c, hs, r);\n"
-            + "  float h = min(band, min(hs.x, hs.y));\n"
-            + "  if (h <= 0.5 || sd > 0.0 || -sd >= h) { half4 c0 = content.eval(xy); return half4(look(c0.rgb), c0.a); }\n"
-            + "  float x = 1.0 + sd / h;\n"
-            // Depth shapes the curve: thin glass bends only at the rim, thick glass bends light
-            // further in. exp2(1.2 * (1.008 - depth)) is 1 at the Liquid default (56), so the
-            // default look is unchanged.
-            + "  float d = pow(max(1.0 - sqrt(max(1.0 - x * x, 0.0)), 0.000001), exp2(1.2 * (1.008 - depth))) * amount;\n"
-            + "  float gr = min(r * 1.5, min(hs.x, hs.y));\n"
-            + "  float2 n = normalize(boxGrad(c, hs, gr) + depth * c / max(length(c), 0.001));\n"
-            + "  float2 q = xy - d * n;\n"
-            + "  float k = chroma * (c.x * c.y) / max(hs.x * hs.y, 1.0);\n"
-            + "  if (abs(k) < 0.001) { half4 g0 = content.eval(q); return half4(look(g0.rgb), g0.a); }\n"
-            + "  float2 disp = -d * n * k;\n"
-            + "  half4 s0 = content.eval(q + disp);\n"
-            + "  half4 s1 = content.eval(q + disp * 0.6667);\n"
-            + "  half4 s2 = content.eval(q + disp * 0.3333);\n"
-            + "  half4 s3 = content.eval(q);\n"
-            + "  half4 s4 = content.eval(q - disp * 0.3333);\n"
-            + "  half4 s5 = content.eval(q - disp * 0.6667);\n"
-            + "  half4 s6 = content.eval(q - disp);\n"
-            + "  half rr = (s0.r + s1.r + s2.r) / 3.5 + s6.r / 7.0;\n"
-            + "  half gg = s1.g / 7.0 + (s2.g + s3.g + s4.g) / 3.5;\n"
-            + "  half bb = (s4.b + s5.b + s6.b) / 3.0;\n"
-            + "  half aa = (s0.a + s1.a + s2.a + s3.a + s4.a + s5.a + s6.a) / 7.0;\n"
-            + "  return half4(look(half3(rr, gg, bb)), aa);\n"
-            + "}\n";
-
     /** Directional 45° specular rim light AGSL shader (Android 13+). */
     private static final String RIM =
             "uniform float2 origin;\n"
@@ -377,7 +324,7 @@ public final class GlassLook {
 
     @android.annotation.TargetApi(33)
     public static Object newLens() {
-        return new android.graphics.RuntimeShader(LENS);
+        return GlassLens.create();
     }
 
     /** Builds the chained RenderEffect (blur + optical lens OR blur + vibrancy) for {@code p}. */
@@ -418,48 +365,31 @@ public final class GlassLook {
         return blur != null ? RenderEffect.createChainEffect(shader, blur) : shader;
     }
 
-    private static final java.util.Map<Object, float[]> placed = new java.util.WeakHashMap<>();
-
     /**
-     * Updates lens shader uniforms from {@code p}. Returns true when any value changed so the
-     * caller rebuilds its RenderEffect (Android snapshots shader uniforms on effect creation).
+     * Updates the lens for a {@code w}x{@code h} piece recorded with {@code margin} around it.
+     * {@code wash}: the tint over the backdrop, see {@link #wash}. {@code bar}: the floating tab
+     * bar. Returns true when the RenderEffect has to be rebuilt.
      */
     @android.annotation.TargetApi(33)
-    public static boolean setUniforms(Object o, int margin, int w, int h, float radius, float density,
-                                      GlassConfig.Params p) {
-        float maxBand = Math.min(w, h) / 2f;
-        float band = Math.min(p.lensBandDp() * density, maxBand);
-        float amount = Math.min(band * p.lensAmountScale(), maxBand * 1.4f);
-        float tone = p.style == GlassConfig.Style.CLEAR ? 1.03f : 1.0f;
-        return place(o, margin, margin, w, h, radius, band, amount,
-                p.lensDepth(), p.lensChroma(), p.vibrancyScale(), tone);
+    public static boolean setUniforms(Object lens, int margin, int w, int h, float radius, float density,
+                                      GlassConfig.Params p, int wash, boolean bar) {
+        float r = Math.min(radius, Math.min(w, h) / 2f);
+        return GlassLens.set(lens, margin, margin, w, h, new float[]{r, r, r, r},
+                GlassLens.look(p, w, h, r, density, wash, bar));
     }
 
-    /** Legacy uniforms overload. */
-    @android.annotation.TargetApi(33)
-    public static boolean setUniforms(Object o, int margin, int w, int h, float radius, float density) {
-        return setUniforms(o, margin, w, h, radius, density, GlassConfig.Params.preset(GlassConfig.Style.LIQUID));
+    /**
+     * The wash of a glass over its blurred backdrop: neutral, or the accent / custom colour.
+     * {@code extra} is added to its opacity where text sits on the glass.
+     */
+    public static int wash(int baseColor, boolean dark, GlassConfig.Params p, int accentOverride, float extra) {
+        float a = Math.min(0.95f, p.tintAlpha(dark, true) + extra);
+        return (Math.round(255 * a) << 24) | (resolveTintColor(baseColor, dark, p, accentOverride) & 0x00FFFFFF);
     }
 
-    @android.annotation.TargetApi(33)
-    public static boolean place(Object o, float x, float y, float w, float h, float radius,
-                                float band, float amount, float depth, float chroma,
-                                float vivid, float tone) {
-        float[] now = {x, y, w, h, radius, band, amount, depth, chroma, vivid, tone};
-        float[] was = placed.get(o);
-        if (was != null && java.util.Arrays.equals(was, now)) return false;
-        placed.put(o, now);
-        android.graphics.RuntimeShader lens = (android.graphics.RuntimeShader) o;
-        lens.setFloatUniform("origin", x, y);
-        lens.setFloatUniform("size", w, h);
-        lens.setFloatUniform("radius", radius);
-        lens.setFloatUniform("band", band);
-        lens.setFloatUniform("amount", amount);
-        lens.setFloatUniform("depth", depth);
-        lens.setFloatUniform("chroma", chroma);
-        lens.setFloatUniform("vivid", vivid);
-        lens.setFloatUniform("tone", tone);
-        return true;
+    /** Opacity a sheet or menu adds to its wash: it is full of text. */
+    public static float textLift(GlassConfig.Params p) {
+        return p.style == GlassConfig.Style.SOLID || p.style == GlassConfig.Style.CLEAR || p.tint <= 5 ? 0f : 0.14f;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -544,16 +474,18 @@ public final class GlassLook {
     private static final GradCache rimCache = new GradCache();
     private static final GradCache lensSheenCache = new GradCache();
     private static final GradCache lensRimCache = new GradCache();
-    private static final GradCache dropSheenCache = new GradCache();
     private static final GradCache dropRimCache = new GradCache();
 
     /**
-     * Volumetric internal glass glow: a soft luminous top-edge sheen + subtle lower bounce light,
-     * plus an interactive touch glow when {@code press > 0}. Main thread only.
+     * Light inside the glass: a touch glow while {@code press > 0}. Solid surfaces also get a soft
+     * top sheen; on see-through glass that sheen was a white veil, and the edge light of
+     * {@link GlassLens} does its job. Main thread only.
      */
     public static void glow(Canvas c, RectF r, float radius, float density, boolean dark,
                             GlassConfig.Params p, float touchX, float touchY, float press) {
         if (p == null || p.glassGlow <= 0 || r.isEmpty()) return;
+        boolean solid = p.style == GlassConfig.Style.SOLID;
+        if (!solid && press <= 0.01f) return;
         float f = p.glowFactor();
         float rad = Math.min(radius, Math.min(r.width(), r.height()) / 2f);
         int save = c.save();
@@ -568,6 +500,7 @@ public final class GlassLook {
         int hiCol = (p.tintMode == GlassConfig.TintMode.CUSTOM || p.tintMode == GlassConfig.TintMode.ACCENT)
                 ? blendRgb(0xFFFFFFFF, resolveTintColor(Color.WHITE, dark, p), 0.25f) & 0x00FFFFFF
                 : 0x00FFFFFF;
+        if (solid) {
         glowPaint.setStyle(Paint.Style.FILL);
         long gk = mix(mix(mix(mix(mix(mix(mix(1125899906842597L, r.top), r.bottom),
                 topAlpha), midAlpha), botAlpha), hiCol), dark ? 1 : 0);
@@ -580,6 +513,7 @@ public final class GlassLook {
         }
         glowPaint.setShader(gg);
         c.drawRoundRect(r, rad, rad, glowPaint);
+        }
 
         // Interactive press bloom radiating under the touched tab/control.
         if (press > 0.01f) {
@@ -742,13 +676,9 @@ public final class GlassLook {
         float fillScale = p.style == GlassConfig.Style.CLEAR ? 0.72f : 1.0f;
 
         bubbleFill.setStyle(Paint.Style.FILL);
-        int fillA = Math.round(255 * (dark ? 0.20f : 0.24f) * fillScale);
-        bubbleFill.setColor((fillA << 24) | 0x00FFFFFF);
+        int fillA = Math.round(255 * 0.10f * fillScale);
+        bubbleFill.setColor((fillA << 24) | (dark ? 0x00FFFFFF : 0x00000000));
         c.drawRoundRect(r, radius, radius, bubbleFill);
-        if (!dark) {
-            bubbleFill.setColor(0x0E000000);
-            c.drawRoundRect(r, radius, radius, bubbleFill);
-        }
         if (press > 0.01f) {
             int pa = Math.round(255 * (dark ? 0.18f : 0.30f) * glowF * Math.min(1f, press));
             bubbleFill.setColor((pa << 24) | 0x00FFFFFF);
@@ -757,7 +687,7 @@ public final class GlassLook {
 
         // Velocity-tilted internal specular sheen gives the drop real fluid depth while gliding.
         float tiltX = velocityNorm * r.width() * 0.22f;
-        int topSheen = (Math.round(255 * (dark ? 0.24f : 0.42f) * glowF) << 24) | 0x00FFFFFF;
+        int topSheen = (Math.round(255 * (dark ? 0.10f : 0.24f) * glowF) << 24) | 0x00FFFFFF;
         int botShade = (Math.round(255 * (dark ? 0.14f : 0.08f) * glowF) << 24);
         bubbleSheen.setStyle(Paint.Style.FILL);
         long sk = mix(mix(mix(mix(mix(mix(1125899906842597L, r.centerX()), tiltX),
@@ -804,12 +734,11 @@ public final class GlassLook {
     }
 
     private static final Paint dropFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Paint dropSheen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint dropRim = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /**
-     * A liquid glass drop or capsule pill on a chat header (back, call, video, title pill),
-     * controlled by the active {@link GlassConfig.Params}. Main thread only.
+     * A glass drop or capsule where nothing behind can be sampled (inside Compose, over a video):
+     * the wash and edge of the active {@link GlassConfig.Params}. Main thread only.
      */
     public static void chatDrop(Canvas c, RectF r, float radius, float density, boolean dark,
                                 int baseColor, GlassConfig.Params p) {
@@ -835,48 +764,15 @@ public final class GlassLook {
             return;
         }
 
-        float t = p.tint / 100f;
-        float fillAlpha = p.style == GlassConfig.Style.CLEAR
-                ? (dark ? 0.08f + 0.18f * t : 0.22f + 0.25f * t)
-                : p.style == GlassConfig.Style.FROSTED
-                ? (dark ? 0.24f + 0.34f * t : 0.42f + 0.34f * t)
-                : (dark ? 0.10f + 0.24f * t : 0.28f + 0.32f * t);
-        if (p.tintMode == GlassConfig.TintMode.ACCENT || p.tintMode == GlassConfig.TintMode.CUSTOM) {
-            dropFill.setColor((Math.round(255 * fillAlpha) << 24) | tintRgb);
-        } else if (p.tintMode == GlassConfig.TintMode.NEUTRAL) {
-            int neutralRgb = dark ? 0x001E222A : 0x00F5F7FB;
-            dropFill.setColor((Math.round(255 * fillAlpha) << 24) | neutralRgb);
-        } else {
-            dropFill.setColor((Math.round(255 * fillAlpha) << 24) | 0x00FFFFFF);
-        }
+        dropFill.setColor(wash(baseColor, dark, p, accentOverride, 0f));
         c.drawRoundRect(r, rad, rad, dropFill);
-        if (!dark) {
-            dropFill.setColor((Math.round(255 * (0.04f + 0.05f * t)) << 24));
-            c.drawRoundRect(r, rad, rad, dropFill);
-        }
-
-        if (p.glassGlow > 0) {
-            float gf = p.glowFactor();
-            dropSheen.setStyle(Paint.Style.FILL);
-            int topA = Math.round(255 * (dark ? 0.16f : 0.36f) * gf);
-            int botA = Math.round(255 * (dark ? 0.10f : 0.06f) * gf);
-            long dsk = mix(mix(mix(1125899906842597L, r.top), r.bottom), (topA << 8) | botA);
-            LinearGradient dsg = dropSheenCache.get(dsk);
-            if (dsg == null) {
-                dsg = dropSheenCache.put(dsk, new LinearGradient(0, r.top, 0, r.bottom,
-                        new int[]{(topA << 24) | 0x00FFFFFF, 0x00FFFFFF, 0x00000000, (botA << 24)},
-                        new float[]{0f, 0.45f, 0.72f, 1f}, Shader.TileMode.CLAMP));
-            }
-            dropSheen.setShader(dsg);
-            c.drawRoundRect(r, rad, rad, dropSheen);
-        }
 
         if (p.edgeHighlight > 0) {
             float ef = p.edgeFactor();
             float sw = Math.max(1f, density * 1.0f);
             dropRim.setStyle(Paint.Style.STROKE);
             dropRim.setStrokeWidth(sw);
-            int c0 = (Math.round(255 * (dark ? 0.72f : 1.0f) * ef) << 24) | 0x00FFFFFF;
+            int c0 = (Math.round(255 * (dark ? 0.46f : 0.9f) * ef) << 24) | 0x00FFFFFF;
             int c1 = (Math.round(255 * (dark ? 0.16f : 0.24f) * ef) << 24) | 0x00FFFFFF;
             int c2 = (Math.round(255 * (dark ? 0.12f : 0.10f) * ef) << 24) | (dark ? 0x00FFFFFF : 0x00000000);
             int c3 = (Math.round(255 * (dark ? 0.50f : 0.26f) * ef) << 24) | (dark ? 0x00FFFFFF : 0x00000000);
@@ -908,19 +804,20 @@ public final class GlassLook {
     /** Base colour of the dark material glass shows over a video (like iOS over video). */
     static final int VIDEO_MATERIAL = 0xFF1C1C1E;
 
+    private static int videoTint(GlassConfig.Params p) {
+        return (p.tintMode == GlassConfig.TintMode.AUTO ? VIDEO_MATERIAL : resolveTintColor(VIDEO_MATERIAL, true, p)) & 0x00FFFFFF;
+    }
+
     private static final Paint frostFill = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private static final Paint frostVeil = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Paint frostBand = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static final Path frostClip = new Path();
-    private static final GradCache frostVeilCache = new GradCache();
     private static BlurMaskFilter frostBandFilter;
     private static int frostBandBucket = -1;
 
     /**
      * Glass over a video that can't be sampled: a reel's SurfaceView can't go into a blur (the
      * reel freezes on its cover). Draws the chosen style instead: a dark translucent frost that
-     * gets thicker with the blur and tint sliders, a milky top veil (more with blur and
-     * vibrancy), and for Liquid a soft bright band along the edge where the lens would bend the
+     * gets thicker with the blur and tint sliders, and for Liquid a soft bright band along the edge where the lens would bend the
      * light. Clear and Solid draw nothing here and return false, the caller keeps its own fill.
      * Main thread only, no allocations once the gradient is cached.
      */
@@ -928,30 +825,15 @@ public final class GlassLook {
         if (p == null || r.isEmpty()) return false;
         if (p.style != GlassConfig.Style.LIQUID && p.style != GlassConfig.Style.FROSTED) return false;
         float rad = Math.max(0f, Math.min(radius, Math.min(r.width(), r.height()) / 2f));
-        float b = p.blur / 100f, t = p.tint / 100f, v = p.vibrancy / 100f;
+        float b = p.blur / 100f, t = p.tint / 100f;
         boolean frosted = p.style == GlassConfig.Style.FROSTED;
         float alpha = frosted ? 0.32f + 0.24f * b + 0.10f * t : 0.28f + 0.20f * b + 0.10f * t;
         alpha = Math.max(0.22f, Math.min(0.74f, alpha));
-        int rgb = resolveTintColor(VIDEO_MATERIAL, true, p) & 0x00FFFFFF;
+        int rgb = videoTint(p);
         frostFill.setStyle(Paint.Style.FILL);
         frostFill.setShader(null);
         frostFill.setColor((Math.round(255 * alpha) << 24) | rgb);
         c.drawRoundRect(r, rad, rad, frostFill);
-
-        // A blurred backdrop is brighter and flatter than the raw video: a milky top veil.
-        int veilA = Math.round(255 * Math.min(0.20f, 0.04f + 0.06f * b + 0.06f * v));
-        if (veilA > 0) {
-            long k = mix(mix(mix(7046029254386353L, r.top), r.bottom), veilA);
-            LinearGradient g = frostVeilCache.get(k);
-            if (g == null) {
-                g = frostVeilCache.put(k, new LinearGradient(0, r.top, 0, r.bottom,
-                        new int[]{(veilA << 24) | 0x00FFFFFF, ((veilA / 3) << 24) | 0x00FFFFFF, 0x00FFFFFF},
-                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            }
-            frostVeil.setStyle(Paint.Style.FILL);
-            frostVeil.setShader(g);
-            c.drawRoundRect(r, rad, rad, frostVeil);
-        }
 
         // Liquid: a soft inner bright band stands in for the lens bending light at the edge.
         if (!frosted && p.refraction > 0) {
@@ -990,7 +872,7 @@ public final class GlassLook {
         if (p == null) p = GlassConfig.Params.preset(GlassConfig.Style.LIQUID);
         float rad = Math.min(r.width(), r.height()) / 2f;
         if (p.shadow > 0) shadow(c, r, rad, density, true, p);
-        int rgb = resolveTintColor(VIDEO_MATERIAL, true, p) & 0x00FFFFFF;
+        int rgb = videoTint(p);
         if (p.style == GlassConfig.Style.SOLID) {
             frostFill.setStyle(Paint.Style.FILL);
             frostFill.setShader(null);

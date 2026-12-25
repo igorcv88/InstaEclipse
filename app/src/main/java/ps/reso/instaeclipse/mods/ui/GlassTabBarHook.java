@@ -1712,7 +1712,7 @@ public final class GlassTabBarHook {
                     loggedVideoFrost = true;
                     ModuleLog.line(TAG + "reel video behind the bar: " + p.style.id + " frost, no sampling");
                 }
-            } else {
+            } else if (!blurred || !GlassLook.usesLens(p)) {
                 float alpha = p.tintAlpha(dark, !solidStyle && (blurred || videoBehind || !GlassLook.needsBackdrop(p)));
                 int a = Math.round(Color.alpha(color) * alpha);
                 fill.setColor((tintRgb & 0x00FFFFFF) | (a << 24));
@@ -1722,7 +1722,7 @@ public final class GlassTabBarHook {
             if (p.glassGlow > 0 && !solidStyle) {
                 drawGlow(c, bar, rect, radius, density, dark, p);
             }
-            if (p.edgeHighlight > 0) {
+            if (p.edgeHighlight > 0 && !(blurred && GlassLook.usesLens(p))) {
                 GlassLook.rim(c, rect, Math.max(radius, 1f), density, dark, p);
             }
             bubbleMoving = drawBubble(c, bar, density, dark, p);
@@ -1751,7 +1751,8 @@ public final class GlassTabBarHook {
             if (lens) {
                 try {
                     if (lensShader == null) lensShader = GlassLook.newLens();
-                    moved = GlassLook.setUniforms(lensShader, m, w, h, radius, density, p);
+                    moved = GlassLook.setUniforms(lensShader, m, w, h, radius, density, p,
+                            GlassLook.wash(opaque, GlassLook.luminance(opaque) < 0.5f, p, 0, 0f), radius > 0f);
                 } catch (Throwable t) {
                     GlassLook.broken = true;
                     ModuleLog.error(TAG + "⚠️ lens: " + t);

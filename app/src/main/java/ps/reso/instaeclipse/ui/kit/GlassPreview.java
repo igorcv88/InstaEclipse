@@ -699,11 +699,12 @@ public final class GlassPreview extends View {
 
         boolean blurred = false;
         if (!solid && GlassLook.needsBackdrop(p) && canUseHardwareBackdrop(canvas)) {
-            blurred = drawBackdrop(canvas, w, h, dark, pill, pr, p, false, true, true);
+            blurred = drawBackdrop(canvas, w, h, dark, pill, pr, p, false, true, true, 0f, 0f, !classic);
         }
+        boolean whole = blurred && GlassLook.usesLens(p);   // the lens pass drew wash and edge
         float alpha = p.tintAlpha(dark, !solid && (blurred || !GlassLook.needsBackdrop(p)));
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * alpha) << 24));
-        canvas.drawRoundRect(pill, pr, pr, fill);
+        if (!whole) canvas.drawRoundRect(pill, pr, pr, fill);
 
         if (p.glassGlow > 0 && !solid) {
             GlassLook.glow(canvas, pill, pr, density, dark, p,
@@ -711,7 +712,7 @@ public final class GlassPreview extends View {
                     tabPressed ? touchY : pill.centerY(),
                     motion.pressAmount());
         }
-        if (p.edgeHighlight > 0) GlassLook.rim(canvas, pill, Math.max(pr, 1f), density, dark, p);
+        if (p.edgeHighlight > 0 && !whole) GlassLook.rim(canvas, pill, Math.max(pr, 1f), density, dark, p);
         noteBody(pill, pr);
         drawNavIcons(canvas, dark, p);
     }
@@ -730,10 +731,11 @@ public final class GlassPreview extends View {
         int layer = canvas.saveLayer(0, 0, w, barH, null);
         boolean blurred = false;
         if (!solid && GlassLook.needsBackdrop(p) && canUseHardwareBackdrop(canvas)) {
-            blurred = drawBackdrop(canvas, w, h, dark, pill, 0f, p, false, true, false);
+            blurred = drawBackdrop(canvas, w, h, dark, pill, 0f, p, false, true, false,
+                    p.style == GlassConfig.Style.CLEAR ? 2f : 8f, 0f, false);
         }
         float a = p.tintAlpha(dark, !solid && (blurred || !GlassLook.needsBackdrop(p)));
-        if (!solid && p.style != GlassConfig.Style.CLEAR) a = Math.min(0.92f, a + 0.14f);
+        if (!solid && p.style != GlassConfig.Style.CLEAR) a = Math.min(0.92f, a + 0.08f);
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
         canvas.drawRect(pill, fill);
         if (!solid) {
@@ -792,14 +794,16 @@ public final class GlassPreview extends View {
 
         boolean blurred = false;
         if (!solid && GlassLook.needsBackdrop(p) && canUseHardwareBackdrop(canvas)) {
-            blurred = drawBackdrop(canvas, w, h, dark, pill, sr, p, false, true, true);
+            blurred = drawBackdrop(canvas, w, h, dark, pill, sr, p, false, true, true,
+                    p.style == GlassConfig.Style.CLEAR ? 2f : 8f, GlassLook.textLift(p), false);
         }
         float a = p.tintAlpha(dark, !solid && (blurred || !GlassLook.needsBackdrop(p)));
-        if (!solid && p.style != GlassConfig.Style.CLEAR && p.tint > 5) a = Math.min(0.95f, a + 0.14f);
+        a = Math.min(solid ? 1f : 0.95f, a + GlassLook.textLift(p));
+        boolean whole = blurred && GlassLook.usesLens(p);
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
-        canvas.drawRoundRect(pill, sr, sr, fill);
+        if (!whole) canvas.drawRoundRect(pill, sr, sr, fill);
         if (p.glassGlow > 0 && !solid) GlassLook.glow(canvas, pill, sr, density, dark, p);
-        if (p.edgeHighlight > 0) GlassLook.rim(canvas, pill, sr, density, dark, p);
+        if (p.edgeHighlight > 0 && !whole) GlassLook.rim(canvas, pill, sr, density, dark, p);
         subRect.set(pill.left, pill.top, pill.right, Math.min(h, pill.top + 84 * density));
         noteBody(subRect, sr);
 
@@ -851,7 +855,8 @@ public final class GlassPreview extends View {
         int layer = canvas.saveLayer(0, 0, w, headH, null);
         boolean headBlur = false;
         if (!solid && GlassLook.needsBackdrop(p) && hw) {
-            headBlur = drawBackdrop(canvas, w, h, dark, pill, 0f, p, true, true, false);
+            headBlur = drawBackdrop(canvas, w, h, dark, pill, 0f, p, true, true, false,
+                    p.style == GlassConfig.Style.CLEAR ? 2f : 8f, 0f, false);
         }
         float ha = p.tintAlpha(dark, !solid && (headBlur || !GlassLook.needsBackdrop(p))) * (solid ? 1f : 0.72f);
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * Math.min(1f, ha)) << 24));
@@ -923,13 +928,14 @@ public final class GlassPreview extends View {
         if (p.shadow > 0) GlassLook.shadow(canvas, subRect, cr, density, dark, p);
         boolean capBlur = false;
         if (!solid && GlassLook.needsBackdrop(p) && hw) {
-            capBlur = drawBackdrop(canvas, w, h, dark, subRect, cr, p, true, false, true);
+            capBlur = drawBackdrop(canvas, w, h, dark, subRect, cr, p, true, false, true, 8f, 0f, false);
         }
         float ca = p.tintAlpha(dark, !solid && (capBlur || !GlassLook.needsBackdrop(p)));
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * ca) << 24));
-        canvas.drawRoundRect(subRect, cr, cr, fill);
+        boolean capWhole = capBlur && GlassLook.usesLens(p);
+        if (!capWhole) canvas.drawRoundRect(subRect, cr, cr, fill);
         if (p.glassGlow > 0 && !solid) GlassLook.glow(canvas, subRect, cr, density, dark, p);
-        if (p.edgeHighlight > 0) GlassLook.rim(canvas, subRect, cr, density, dark, p);
+        if (p.edgeHighlight > 0 && !capWhole) GlassLook.rim(canvas, subRect, cr, density, dark, p);
         noteBody(subRect, cr);
 
         float camX = rtl ? subRect.right - 21 * density : subRect.left + 21 * density;
@@ -949,7 +955,7 @@ public final class GlassPreview extends View {
     @android.annotation.TargetApi(31)
     private boolean drawBackdrop(Canvas canvas, int w, int h, boolean dark, RectF box, float pr,
                                  GlassConfig.Params p, boolean chatScene, boolean primarySlot,
-                                 boolean allowLens) {
+                                 boolean allowLens, float extraBlurDp, float extraWash, boolean bar) {
         try {
             boolean useLens = allowLens && GlassLook.usesLens(p);
             int m = (useLens || p.blur > 0) ? Math.round(GlassLook.MARGIN_DP * density) : 0;
@@ -976,10 +982,11 @@ public final class GlassPreview extends View {
                     lShader = GlassLook.newLens();
                     if (primarySlot) lens = lShader; else lens2 = lShader;
                 }
-                moved = GlassLook.setUniforms(lShader, m, pw, ph, pr, density, p);
+                moved = GlassLook.setUniforms(lShader, m, pw, ph, pr, density, p,
+                        GlassLook.wash(dark ? Color.BLACK : Color.WHITE, dark, p, accentColorOverride, extraWash), bar);
             }
             if (key != oldKey || moved) {
-                RenderEffect fx = GlassLook.effect(p, density, useLens ? lShader : null);
+                RenderEffect fx = GlassLook.effect((p.blur > 0 ? p.blurDp() + extraBlurDp : 0f) * density, p, useLens ? lShader : null);
                 scene.setRenderEffect(fx);
                 if (primarySlot) effectKey = key; else effectKey2 = key;
             }

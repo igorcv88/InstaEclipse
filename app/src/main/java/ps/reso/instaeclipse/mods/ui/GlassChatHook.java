@@ -655,15 +655,8 @@ public final class GlassChatHook {
         /** Same fill as {@link GlassLook#chatDrop} for the active chat glass style. */
         private static int fillColour(boolean dark) {
             GlassConfig.Params p = GlassConfig.resolve(GlassConfig.Surface.CHATS);
-            float t = p.tint / 100f;
             if (p.style == GlassConfig.Style.SOLID) return dark ? 0xFF282C34 : 0xFFE9EDF2;
-            float a = p.style == GlassConfig.Style.CLEAR
-                    ? (dark ? 0.08f + 0.18f * t : 0.22f + 0.25f * t)
-                    : p.style == GlassConfig.Style.FROSTED
-                    ? (dark ? 0.24f + 0.34f * t : 0.42f + 0.34f * t)
-                    : (dark ? 0.10f + 0.24f * t : 0.28f + 0.32f * t);
-            int rgb = p.tintMode == GlassConfig.TintMode.NEUTRAL ? (dark ? 0x1E222A : 0xF5F7FB) : 0xFFFFFF;
-            return (Math.round(255 * a) << 24) | rgb;
+            return GlassLook.wash(dark ? Color.BLACK : Color.WHITE, dark, p, 0, 0f);
         }
 
         private static int rimColour(boolean dark) {
@@ -2028,6 +2021,7 @@ public final class GlassChatHook {
                 View target = pillTargetRef.get();
                 ViewGroup list = messageListRef.get();
                 boolean needDraw = false;
+                GlassClassicBubbles.preDraw(list);
                 if (list != null && list.isAttachedToWindow()) {
                     header.getLocationInWindow(sigAt);
                     int sig = sigAt[1] * 31 + header.getHeight();
@@ -2080,6 +2074,7 @@ public final class GlassChatHook {
                     if (header.getBackground() == glass) header.setBackground(headerOriginal);
                     if (lastHeader.get() == header) lastHeader = new WeakReference<>(null);
                 }
+                GlassClassicBubbles.release();
                 restoreBusinessBar();
                 restoreListPadding();
                 View banner = shiftedBannerRef.get();
@@ -2143,6 +2138,10 @@ public final class GlassChatHook {
         private int drawnCount;
         /** Compose header: its buttons are glassed inside Compose, no drops from here. */
         boolean composeHeader;
+        private final Map<View, GlassPane> panes = new java.util.WeakHashMap<>();
+        private final Rect area = new Rect();
+        private Object rawNode;
+        private boolean rawReady, rawFailed;
 
         HeaderGlass(View header, Drawable original, int color, float density, java.util.Set<View> pills) {
             this.host = new WeakReference<>(header);
@@ -2158,6 +2157,53 @@ public final class GlassChatHook {
 
         void invalidateEffect() {
             glass.invalidateEffect();
+            for (GlassPane pane : panes.values()) pane.invalidateEffect();
+        }
+
+        /**
+         * A button or title pill as real glass: it bends and blurs the messages behind it. All of
+         * them share one recording of what is behind the header, made once per header draw.
+         */
+        private void piece(Canvas c, View owner, float radius, boolean dark, int effColor, GlassConfig.Params p) {
+            View v = host.get();
+            drop.round(area);
+            if (v != null && !rawFailed && GlassLook.needsBackdrop(p) && p.style != GlassConfig.Style.SOLID) {
+                GlassPane pane = panes.get(owner);
+                if (pane == null) panes.put(owner, pane = new GlassPane("chat_button"));
+                if (p.shadow > 0) GlassLook.shadow(c, drop, radius, density, dark, p);
+                if (pane.draw(c, v, area, radius, density, effColor, dark, p, 0f, (rc, ox, oy, w, h) -> behind(rc, v, ox, oy))) {
+                    if (!GlassLook.usesLens(p)) {
+                        GlassConfig.Params.Builder flat = p.toBuilder();
+                        flat.shadow = 0;                          // already drawn
+                        GlassLook.chatDrop(c, drop, radius, density, dark, effColor, flat.build());
+                    }
+                    return;
+                }
+            }
+            GlassLook.chatDrop(c, drop, radius, density, dark, effColor, p);
+        }
+
+        @android.annotation.TargetApi(31)
+        private void behind(RecordingCanvas rc, View v, float ox, float oy) {
+            int m = Math.round(GlassLook.MARGIN_DP * density);
+            int w = v.getWidth() + 2 * m, h = v.getHeight() + 2 * m;
+            RenderNode raw = (RenderNode) rawNode;
+            if (raw == null) rawNode = raw = new RenderNode("ie_chat_header_behind");
+            if (!rawReady) {
+                rawReady = true;
+                raw.setPosition(0, 0, w, h);
+                RecordingCanvas r = raw.beginRecording(w, h);
+                try {
+                    GlassLook.drawBehindPath(r, v, loc[0] - m, loc[1] - m, w, h, other);
+                } catch (Throwable t) {
+                    rawFailed = true;
+                    ModuleLog.error(TAG + "⚠️ behind the header: " + t);
+                } finally {
+                    raw.endRecording();
+                }
+            }
+            rc.translate(loc[0] - m - ox, loc[1] - m - oy);
+            rc.drawRenderNode(raw);
         }
 
         void setSeamlessBottom(boolean seamless) {
@@ -2191,6 +2237,7 @@ public final class GlassChatHook {
             boolean dark = dark(eff);
             v.getLocationInWindow(loc);
             drawnCount = 0;
+            rawReady = false;
             if (composeHeader) return;
             if (v instanceof ViewGroup g) drawDrops(c, g, dark, eff, p, 0);
             for (View pillView : pills) drawPill(c, pillView, dark, eff, p);
@@ -2229,7 +2276,7 @@ public final class GlassChatHook {
             }
             float r = 20f * density;
             drop.set(cx - r, cy - r, cx + r, cy + r);
-            GlassLook.chatDrop(c, drop, r, density, dark, effColor, p);
+            piece(c, b, r, dark, effColor, p);
         }
 
         private void drawPill(Canvas c, View pv, boolean dark, int effColor, GlassConfig.Params p) {
@@ -2238,7 +2285,7 @@ public final class GlassChatHook {
             pv.getLocationInWindow(other);
             float x = other[0] - loc[0], y = other[1] - loc[1];
             drop.set(x, y, x + pv.getWidth(), y + pv.getHeight());
-            GlassLook.chatDrop(c, drop, drop.height() / 2f, density, dark, effColor, p);
+            piece(c, pv, drop.height() / 2f, dark, effColor, p);
         }
 
         @Override public void setAlpha(int alpha) {}
@@ -2250,6 +2297,7 @@ public final class GlassChatHook {
     private static final class ButtonGlass extends Drawable {
         private final WeakReference<View> host;
         final Drawable original;
+        private final GlassPane pane = new GlassPane("chat_menu_button");
         private final RectF r = new RectF();
 
         ButtonGlass(View host, Drawable original) {
@@ -2276,8 +2324,10 @@ public final class GlassChatHook {
             eff |= 0xFF000000;
             r.set(getBounds());
             float d = v.getResources().getDisplayMetrics().density;
-            GlassLook.chatDrop(c, r, Math.min(r.width(), r.height()) / 2f, d, dark(eff), eff,
-                    GlassConfig.resolve(GlassConfig.Surface.CHATS));
+            GlassConfig.Params p = GlassConfig.resolve(GlassConfig.Surface.CHATS);
+            float rad = Math.min(r.width(), r.height()) / 2f;
+            boolean backdrop = pane.draw(c, v, getBounds(), rad, d, eff, dark(eff), p, 0f, null);
+            if (!backdrop || !GlassLook.usesLens(p)) GlassLook.chatDrop(c, r, rad, d, dark(eff), eff, p);
         }
 
         @Override public void setAlpha(int alpha) {}
@@ -2292,11 +2342,7 @@ public final class GlassChatHook {
         private final float density;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        private final int[] loc = new int[2], other = new int[2];
-        private Object clipNode, blurNode, lensShader;
-        private final GlassLook.Pace pace = new GlassLook.Pace();
-        private int effectKey = Integer.MIN_VALUE;
-        private boolean drawing, failedLogged;
+        private final GlassPane pane = new GlassPane("chat_capsule");
 
         PillGlass(View host, int color, float density) {
             this.host = new WeakReference<>(host);
@@ -2305,14 +2351,14 @@ public final class GlassChatHook {
         }
 
         void invalidateEffect() {
-            effectKey = Integer.MIN_VALUE;
+            pane.invalidateEffect();
         }
 
         @Override
         public void draw(Canvas c) {
             View v = host.get();
             Rect b = getBounds();
-            if (v == null || !on() || b.isEmpty() || drawing) return;
+            if (v == null || !on() || b.isEmpty()) return;
             rect.set(b);
             float radius = Math.min(rect.height() / 2f, 26f * density);
             GlassConfig.Params p = GlassConfig.resolve(GlassConfig.Surface.CHATS);
@@ -2322,92 +2368,14 @@ public final class GlassChatHook {
 
             if (p.shadow > 0) GlassLook.shadow(c, rect, radius, density, dark, p);
 
-            boolean blurred = false;
-            if (!solidStyle && GlassLook.needsBackdrop(p) && c.isHardwareAccelerated()) {
-                drawing = true;
-                try {
-                    blurred = blur(c, b, v, radius, p);
-                } catch (Throwable t) {
-                    if (!failedLogged) {
-                        failedLogged = true;
-                        ModuleLog.error(TAG + "⚠️ capsule: " + t);
-                    }
-                } finally {
-                    drawing = false;
-                }
-            }
+            // wider blur than a button: a whole line of text lies behind the bar
+            boolean blurred = pane.draw(c, v, b, radius, density, color, dark, p, 8f, null);
+            if (blurred && GlassLook.usesLens(p)) return;   // the lens pass drew wash and edge
             float a = p.tintAlpha(dark, !solidStyle && (blurred || !GlassLook.needsBackdrop(p)));
             fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
             c.drawRoundRect(rect, radius, radius, fill);
-            if (!solidStyle && p.tint > 0 && (p.tintMode == GlassConfig.TintMode.AUTO || p.tintMode == GlassConfig.TintMode.NEUTRAL)) {
-                int liftA = Math.round((dark ? 0x16 : 0x0A) * (p.tint / 100f));
-                fill.setColor((liftA << 24) | (dark ? 0x00FFFFFF : 0x00000000));
-                c.drawRoundRect(rect, radius, radius, fill);
-            }
             if (p.glassGlow > 0 && !solidStyle) GlassLook.glow(c, rect, radius, density, dark, p);
             if (p.edgeHighlight > 0) GlassLook.rim(c, rect, radius, density, dark, p);
-        }
-
-        @android.annotation.TargetApi(31)
-        private boolean blur(Canvas c, Rect b, View v, float radius, GlassConfig.Params p) {
-            int w = b.width(), h = b.height();
-            if (clipNode == null) {
-                clipNode = new RenderNode("ie_chat_clip");
-                blurNode = new RenderNode("ie_chat_blur");
-            }
-            RenderNode clip = (RenderNode) clipNode, blur = (RenderNode) blurNode;
-            boolean lens = GlassLook.usesLens(p);
-            int m = Math.round(GlassLook.MARGIN_DP * density);
-            int key = (p.effectFingerprint() * 31) ^ (lens ? 1 : 0);
-            boolean moved = false;
-            if (lens) {
-                if (lensShader == null) lensShader = GlassLook.newLens();
-                moved = GlassLook.setUniforms(lensShader, m, w, h, radius, density, p);
-            }
-            if (key != effectKey || moved) {
-                RenderEffect fx;
-                try {
-                    fx = GlassLook.effect(p, density, lens ? lensShader : null);
-                } catch (Throwable t) {
-                    GlassLook.broken = true;
-                    ModuleLog.error(TAG + "⚠️ lens: " + t);
-                    return false;
-                }
-                blur.setRenderEffect(fx);
-                effectKey = key;
-            }
-            int bw = w + 2 * m, bh = h + 2 * m;
-            v.getLocationInWindow(loc);
-            float ox = loc[0] + b.left - m, oy = loc[1] + b.top - m;
-            long geo = GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(
-                    GlassLook.Pace.mix(GlassLook.Pace.mix(key, b.left), b.top), b.right), b.bottom), ox), oy), radius);
-            geo = GlassLook.Pace.mix(geo, color);
-            if (!moved && !pace.due(v, geo, blur.hasDisplayList() && clip.hasDisplayList())) {
-                c.drawRenderNode(clip);                          // the last backdrop, still in place
-                return true;
-            }
-            blur.setPosition(0, 0, bw, bh);
-            RecordingCanvas rc = blur.beginRecording(bw, bh);
-            try {
-                rc.drawColor(color);
-                GlassLook.drawBehindPath(rc, v, ox, oy, bw, bh, other);
-            } finally {
-                blur.endRecording();
-            }
-            clip.setPosition(b.left, b.top, b.right, b.bottom);
-            Outline o = new Outline();
-            o.setRoundRect(0, 0, w, h, radius);
-            clip.setOutline(o);
-            clip.setClipToOutline(true);
-            RecordingCanvas cc = clip.beginRecording(w, h);
-            try {
-                cc.translate(-m, -m);
-                cc.drawRenderNode(blur);
-            } finally {
-                clip.endRecording();
-            }
-            c.drawRenderNode(clip);
-            return true;
         }
 
         @Override public void setAlpha(int alpha) {}

@@ -2284,7 +2284,7 @@ public class DialogUtils {
                     dlg.secondary(context.getString(android.R.string.cancel), null);
                     dlg.primary(I18n.t(context, R.string.ig_dialog_unsent_clear_yes), () -> {
                         if (!account.equals(ps.reso.instaeclipse.utils.ghost.UnsentLog.accountFor(context, threadId)) || !ps.reso.instaeclipse.utils.ghost.UnsentLog.delete(account, threadId)) {
-                            Toast.makeText(context, I18n.t(context, R.string.ie_unsent_copy_remove_failed), Toast.LENGTH_SHORT).show();
+                            ps.reso.instaeclipse.utils.toast.IeToast.makeText(context, I18n.t(context, R.string.ie_unsent_copy_remove_failed), Toast.LENGTH_SHORT).show();
                             return;
                         }
                         ps.reso.instaeclipse.utils.toast.IeToast.makeText(context, I18n.t(context, R.string.ig_dialog_unsent_cleared), Toast.LENGTH_SHORT).show();

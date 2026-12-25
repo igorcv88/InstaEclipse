@@ -22,8 +22,8 @@ import ps.reso.instaeclipse.Xposed.Module;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /**
- * The module's toast: a rounded card in the IeDialog palette (dark / light) with the InstaEclipse
- * mark on the left, faded and slid up as it appears. Drop-in for Toast.makeText(…).show(), safe
+ * The module's toast: a rounded card in the IeDialog palette (dark / light) with a glyph for what
+ * it says on the left ({@link ToastIcon}), faded and slid up as it appears. Drop-in for Toast.makeText(…).show(), safe
  * to call from any thread and from both Instagram's process and the companion app.
  */
 public final class IeToast {
@@ -40,6 +40,14 @@ public final class IeToast {
 
     public static IeToast makeText(Context ctx, CharSequence text, int duration) {
         return new IeToast(ctx, text, duration);
+    }
+
+    private ToastIcon icon;
+
+    /** Sets the glyph; without it {@link ToastIcon} picks one from the message. */
+    public IeToast icon(ToastIcon icon) {
+        this.icon = icon;
+        return this;
     }
 
     private CharSequence actionText;
@@ -81,13 +89,14 @@ public final class IeToast {
     public static IeToast makeText(Context ctx, int resId, int duration) {
         CharSequence t;
         try { t = ctx.getText(resId); } catch (Throwable e) { t = ""; }
-        return new IeToast(ctx, t, duration);
+        return new IeToast(ctx, t, duration).icon(ToastIcon.forName(ps.reso.instaeclipse.utils.i18n.I18n.nameOf(resId)));
     }
 
     /** Toasts sent by the companion app, shown here in Instagram's process (see {@link #relayFromCompanion}). */
     public static final String ACTION_RELAY = "ps.reso.instaeclipse.ACTION_TOAST";
     public static final String EXTRA_TEXT = "text";
     public static final String EXTRA_LONG = "long";
+    public static final String EXTRA_ICON = "icon";
 
     /**
      * Companion side: a toast from the companion's background service can only be a plain grey
@@ -108,7 +117,8 @@ public final class IeToast {
                 if (!ps.reso.instaeclipse.utils.ipc.CompanionBridge.isTrustedHost(app, host)) continue;
                 android.content.Intent relay = new android.content.Intent(ACTION_RELAY).setPackage(host)
                         .putExtra(EXTRA_TEXT, text.toString())
-                        .putExtra(EXTRA_LONG, duration == Toast.LENGTH_LONG);
+                        .putExtra(EXTRA_LONG, duration == Toast.LENGTH_LONG)
+                        .putExtra(EXTRA_ICON, ToastIcon.of(app, text).name());
                 app.sendOrderedBroadcast(relay, null, new android.content.BroadcastReceiver() {
                     @Override public void onReceive(Context c, android.content.Intent i) {
                         if (getResultCode() != 1) relay(app, text, duration, hosts);
@@ -163,7 +173,7 @@ public final class IeToast {
             accent = ui.accent;
         }
 
-        LinearLayout card = card(app, d, bg, fg, stroke, accent);
+        LinearLayout card = card(app, d, dark, bg, fg, stroke, accent);
 
         // A little room so the elevation shadow isn't clipped by the toast window.
         LinearLayout root = new LinearLayout(app);
@@ -211,8 +221,8 @@ public final class IeToast {
         }
     }
 
-    /** The rounded card with the InstaEclipse mark, in the given colours. */
-    private LinearLayout card(Context app, float d, int bg, int fg, int stroke, int accent) {
+    /** The rounded card with its glyph, in the given colours. */
+    private LinearLayout card(Context app, float d, boolean dark, int bg, int fg, int stroke, int accent) {
         return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
         LinearLayout card = new LinearLayout(app);
         ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(card);
@@ -226,22 +236,24 @@ public final class IeToast {
         card.setBackground(shape);
         card.setElevation(6 * d);
 
-        // Accent badge with the InstaEclipse mark.
+        // The glyph, in its own colour on a faint disc of the same colour.
+        ToastIcon kind = icon != null ? icon : ToastIcon.of(app, text);
+        int glyph = kind.colour(ps.reso.instaeclipse.mods.ui.GlassLook.luminance(bg) < 0.5f);
         int onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(accent);
         ImageView mark = new ImageView(app);
         GradientDrawable badge = new GradientDrawable();
         badge.setShape(GradientDrawable.OVAL);
-        badge.setColor(accent);
+        badge.setColor((glyph & 0x00FFFFFF) | (dark ? 0x2E000000 : 0x22000000));
         mark.setBackground(badge);
-        Drawable logo = moduleDrawable(app, R.drawable.ic_logo);
+        Drawable logo = moduleDrawable(app, kind.drawable);
         if (logo != null) {
             logo = logo.mutate();
-            logo.setTint(onAccent);
+            logo.setTint(glyph);
             mark.setImageDrawable(logo);
         }
-        int pad = (int) (5 * d);
+        int pad = (int) (6 * d);
         mark.setPadding(pad, pad, pad, pad);
-        int size = (int) (28 * d);
+        int size = (int) (32 * d);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(size, size);
         mlp.setMarginEnd((int) (10 * d));
         card.addView(mark, mlp);
@@ -322,7 +334,7 @@ public final class IeToast {
         String tag = action != null ? ACTION_TAG : TAG;
         android.view.View old = decor.findViewWithTag(tag);
         if (old != null) decor.removeView(old);
-        LinearLayout card = card(app, d, bg, fg, stroke, accent);
+        LinearLayout card = card(app, d, dark, bg, fg, stroke, accent);
         card.setTag(tag);
         card.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(

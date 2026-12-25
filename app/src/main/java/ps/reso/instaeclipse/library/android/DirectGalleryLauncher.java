@@ -93,7 +93,7 @@ public final class DirectGalleryLauncher {
     }
 
     private static void unavailable(Activity activity) {
-        Toast.makeText(activity, I18n.t(activity, R.string.media_library_scope_unavailable),
+        ps.reso.instaeclipse.utils.toast.IeToast.makeText(activity, I18n.t(activity, R.string.media_library_scope_unavailable),
                 Toast.LENGTH_SHORT).show();
     }
 }

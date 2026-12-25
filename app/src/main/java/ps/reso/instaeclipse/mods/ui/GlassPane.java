@@ -28,7 +28,13 @@ final class GlassPane {
     private final GlassLook.Pace pace = new GlassLook.Pace();
     private Object clipNode, blurNode, shader;
     private int effectKey = Integer.MIN_VALUE;
-    private boolean drawing, failedLogged;
+    private boolean drawing, failedLogged, counted;
+    /** Panes that drew at least once in this session, by name, for the health report. */
+    private static final java.util.TreeMap<String, Integer> COUNTS = new java.util.TreeMap<>();
+
+    static String drawn() {
+        synchronized (COUNTS) { return COUNTS.isEmpty() ? "none yet" : COUNTS.toString(); }
+    }
 
     GlassPane(String name) { this.name = name; }
 
@@ -46,9 +52,15 @@ final class GlassPane {
                 || p.style == GlassConfig.Style.SOLID || !GlassLook.needsBackdrop(p)) return false;
         drawing = true;
         try {
-            return record(c, host, b, radius, density, opaque | 0xFF000000, dark, p, extraBlurDp, behind);
+            boolean drawn = record(c, host, b, radius, density, opaque | 0xFF000000, dark, p, extraBlurDp, behind);
+            if (drawn && !counted) {
+                counted = true;
+                synchronized (COUNTS) { COUNTS.merge(name, 1, Integer::sum); }
+            }
+            return drawn;
         } catch (Throwable t) {
             if (!failedLogged) {
+                synchronized (COUNTS) { COUNTS.merge(name + " (failed: " + t.getClass().getSimpleName() + ")", 1, Integer::sum); }
                 failedLogged = true;
                 ModuleLog.error("(InstaEclipse | Glass) ⚠️ " + name + ": " + t);
             }

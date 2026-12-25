@@ -179,7 +179,7 @@ final class GlassClassicBubbles {
             shape = s;
             out.add(sd);
         }
-        if (out.size() < 2 || shape.getClass().getClassLoader() == Shape.class.getClassLoader()) return null;
+        if (out.size() < 2 || shape.getClass().getName().startsWith("android.")) return null;
         return out.toArray(new ShapeDrawable[0]);
     }
 

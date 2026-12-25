@@ -1,16 +1,22 @@
 package ps.reso.instaeclipse.library.android;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
-import android.os.Looper;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -26,27 +32,25 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
 /**
  * Local-first older pages inside Instagram's own conversation (experimental, off by default).
  *
- * <p>Evidence, Instagram 454.0.0.0.55 (classes5/7/18 bytecode and JADX):</p>
+ * <p>Evidence, Instagram 454.0.0.0.55 (bytecode and JADX):</p>
  * <ul>
- *   <li>{@code X.08IJ} is the GraphQL thread page operation (query
- *       IGDirectGetThreadAndPaginatedMessageListQuery). {@code A0G} marks a pagination (older) fetch,
- *       {@code A0A}/{@code A09} its cursor (prev_cursor_item_id), {@code A02} the UserSession,
- *       {@code Dpk()} the thread id.</li>
- *   <li>Its success handlers build {@code X.0Ir8(.., X.0R7T page, ..)} and all end in
- *       {@code A00(0Ir8)} → {@code X.04rC.A06}; {@code A03(0Ir8)} accepts a ready response.</li>
- *   <li>{@code A04(Throwable)} is the failure: with no connectivity ({@code X.04ea.A0D}) it reports
- *       "GQL Temporary failure, will not retry" and the older page never comes.</li>
- *   <li>{@code X.0R7T(01hK, 0ah9, 0ISr, start_cursor, end_cursor, prev_cursor, List messages,
- *       has_previous_page, has_next_page)}: field hashes matched against the GraphQL names.</li>
- *   <li>{@code X.01hN} is the symmetric JsonHelper of the message model {@code X.01hK}: its
- *       {@code A00(generator, msg)} is the serializer the mirror stores, and
- *       {@code parseFromJsonParser} reads it back; {@code X.02dt.A00(String)} makes the parser.</li>
+ *   <li>{@code X.04rC} is the snapshot request manager. {@code A0A(reason, seq, thread, oldest cursor,
+ *       previous cursor, first page)} makes or finds the request of a page; it is {@code X.08IJ}
+ *       (GraphQL) or {@code X.0AYL} (REST) and is put in the manager's pending list.</li>
+ *   <li>Its {@code A0F()} (subclass {@code X.00RC}) sends pending requests only while the realtime
+ *       client is connected. Without a connection the request is never sent, so it never fails:
+ *       the conversation shows its spinner for as long as it is offline.</li>
+ *   <li>{@code A06(...)} (static) merges a response {@code X.0Ir8(.., X.0R7T page, ..)} into the
+ *       thread; both kinds of request end there, and then tell their listeners with {@code F2y}.</li>
+ *   <li>{@code X.0R7T(message, info, .., start_cursor, end_cursor, prev_cursor, List messages,
+ *       has_previous_page, has_next_page)}.</li>
  * </ul>
  *
- * <p>Only a failed older-page fetch is answered, only from messages stored for that exact
- * account and thread, starting strictly before the boundary message Instagram holds. Nothing is
- * written to Instagram's database by this class and no request is sent: Instagram merges the
- * page as if the server had answered. When the mirror has nothing, Instagram's own failure runs.</p>
+ * <p>So an older-page request made without a connection is answered here, only from messages stored
+ * for that exact account and thread and only older than the boundary Instagram holds. Nothing is
+ * written to Instagram's database by this class and no request is sent. When the mirror has nothing,
+ * or Instagram sent the request in the meantime, it is left alone. Everything but the names of the
+ * manager and message classes is found by its shape.</p>
  */
 public final class DirectNativeHistory {
     private static final int PAGE = 20;
@@ -55,8 +59,12 @@ public final class DirectNativeHistory {
             new ArrayBlockingQueue<>(4), task -> new Thread(task, "ie-native-history"));
 
     private static volatile Context context;
-    private static Field pagination, cursorA, cursorB, opSession, sessionUser, opHandler;
-    private static Method opThread, answer, makeParser, currentToken, nextToken, parse;
+    private static Field managerSession, sessionUser;
+    private static Method apply, currentToken, nextToken;
+    /** Requests being looked up, so a second scroll does not start another lookup. */
+    private static final Map<Object, Boolean> BUSY = Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile String state = "not installed", last = "";
+    private static volatile int asked, answered;
     /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
     private static Method sessionParser;
     /**
@@ -65,7 +73,6 @@ public final class DirectNativeHistory {
      * {@code parseFromJsonParser} leaves it null: a rebuilt voice message crashed {@code X.0BXf}.
      */
     private static Method finishedMessage;
-    private static Object parser;
     private static Constructor<?> pageCtor, responseCtor;
 
     private DirectNativeHistory() {}
@@ -73,111 +80,133 @@ public final class DirectNativeHistory {
     /** True while this class hands Instagram a local page (the page observer must not re-offer it). */
     static boolean answering() { return Boolean.TRUE.equals(ANSWERING.get()); }
 
+    /** One line for the health report: whether it is installed and what the last request came to. */
+    public static String status() {
+        return state + ", " + asked + " offline requests, " + answered + " answered" + (last.isEmpty() ? "" : " (last: " + last + ")");
+    }
+
     static void install(Context app, ClassLoader loader) {
         context = app;
         try {
-            Class<?> op = Class.forName("X.08IJ", false, loader);
-            Class<?> response = Class.forName("X.0Ir8", false, loader);
-            Class<?> page = Class.forName("X.0R7T", false, loader);
             Class<?> message = Class.forName("X.01hK", false, loader);
-            Class<?> helper = Class.forName("X.01hN", false, loader);
-            Class<?> factory = Class.forName("X.02dt", false, loader);
-            pagination = field(op, "A0G", boolean.class);
-            cursorA = field(op, "A0A", String.class);
-            cursorB = field(op, "A09", String.class);
-            opSession = field(op, "A02", Class.forName("com.instagram.common.session.UserSession", false, loader));
-            sessionUser = field(opSession.getType(), "userId", String.class);
-            opHandler = field(op, "A01", Handler.class);
-            opThread = op.getMethod("Dpk");
-            answer = op.getMethod("A03", response);
-            Method failure = op.getMethod("A04", Throwable.class);
-            makeParser = factory.getMethod("A00", String.class);
-            Class<?> jsonParser = makeParser.getReturnType();
-            currentToken = jsonParser.getMethod("A1b");
-            nextToken = jsonParser.getMethod("A1L");
-            Field instance = helper.getField("A00");
-            parser = instance.get(null);
-            parse = helper.getMethod("parseFromJsonParser", jsonParser);
-            try {
-                Class<?> aware = Class.forName("X.05jn", false, loader);
-                Method made = aware.getMethod("A01", opSession.getType(), String.class);
-                if (Modifier.isStatic(made.getModifiers()) && aware.isAssignableFrom(made.getReturnType())) sessionParser = made;
-                // Matched by shape, not a name lookup (Android Lint crashes on obfuscated literals).
-                for (Method finished : message.getDeclaredMethods()) {
-                    Class<?>[] in = finished.getParameterTypes();
-                    if (!finished.getName().equals("A04") || !Modifier.isStatic(finished.getModifiers())
-                            || finished.getReturnType() != message || in.length != 1 || in[0] != aware) continue;
-                    finished.setAccessible(true);
-                    finishedMessage = finished;
-                }
-            } catch (ReflectiveOperationException | LinkageError absent) {
-                ModuleLog.error("(InstaEclipse | Mirror) session-aware reader unavailable: " + DirectTrace.reason(absent));
-            }
-            for (Constructor<?> c : page.getConstructors()) {
+            installReader(loader, message);
+            Class<?> manager = Class.forName("X.04rC", false, loader);
+            Method request = requestMethod(manager);
+            apply = applyMethod(manager, request);
+            if (apply == null) throw new NoSuchMethodException("request/merge method");
+            for (Constructor<?> c : apply.getParameterTypes()[4].getConstructors()) {
                 Class<?>[] t = c.getParameterTypes();
-                if (t.length == 9 && t[0] == message && t[3] == String.class && t[4] == String.class
-                        && t[5] == String.class && t[6] == List.class && t[7] == boolean.class && t[8] == boolean.class) {
-                    pageCtor = c;
+                if (t.length != 16) continue;
+                for (Constructor<?> p : t[2].getConstructors()) {
+                    Class<?>[] u = p.getParameterTypes();
+                    if (u.length == 9 && u[0] == message && u[3] == String.class && u[4] == String.class
+                            && u[5] == String.class && u[6] == List.class && u[7] == boolean.class && u[8] == boolean.class) {
+                        pageCtor = p;
+                        responseCtor = c;
+                    }
                 }
             }
-            for (Constructor<?> c : response.getConstructors()) {
-                Class<?>[] t = c.getParameterTypes();
-                if (t.length == 16 && t[2] == page) responseCtor = c;
-            }
-            if (pageCtor == null || responseCtor == null) throw new NoSuchMethodException("page/response constructor");
-            XposedBridge.hookMethod(failure, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam call) {
+            if (pageCtor == null) throw new NoSuchMethodException("page/response constructor");
+            Class<?> session = Class.forName("com.instagram.common.session.UserSession", false, loader);
+            managerSession = fieldOf(manager, session);
+            if (managerSession == null) throw new NoSuchFieldException("session");
+            sessionUser = field(session, "userId", String.class);
+            XposedBridge.hookMethod(request, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam call) {
                     JitGuard.tick(call.method);
                     if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
+                    if (call.hasThrowable() || call.getResult() == null) return;
+                    if (!(call.args[0] instanceof Enum<?> reason) || !OLDER_PAGE.equals(reason.name())) return;
                     try {
-                        if (intercept(call)) call.setResult(null);
+                        offer(call.thisObject, call.getResult(), call.args);
                     } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-                        DirectTrace.summary("native_history", "result=" + mismatch.getClass().getSimpleName());
+                        note("error " + mismatch.getClass().getSimpleName());
                     }
                 }
             });
-            ModuleLog.line("(InstaEclipse | Mirror) native history: older-page failure handler installed (X.08IJ.A04)");
+            state = "installed";
+            ModuleLog.line("(InstaEclipse | Mirror) native history: older-page requests watched");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+            state = "unavailable: " + DirectTrace.reason(mismatch);
             ModuleLog.error("(InstaEclipse | Mirror) native history unavailable: " + DirectTrace.reason(mismatch));
         }
     }
 
-    /** True when the failure is taken over (answered locally later, or handed back to Instagram). */
-    private static boolean intercept(XC_MethodHook.MethodHookParam call) throws ReflectiveOperationException {
-        Object op = call.thisObject;
-        if (!pagination.getBoolean(op)) {
-            DirectTrace.summary("native_history", "stage=skipped reason=not_older_page");
-            return false;
+    private static final String OLDER_PAGE = "DIRECT_THREAD_VIEW_LOAD_MORE_FROM_NETWORK";
+    /** The caller adds its listener right after the request is made; answer later than that. */
+    private static final long SETTLE_MS = 150;
+
+    /** {@code A0A(reason, seq, thread, oldest, previous, first page)} of the request manager. */
+    static Method requestMethod(Class<?> manager) {
+        for (Method m : manager.getDeclaredMethods()) {
+            Class<?>[] t = m.getParameterTypes();
+            if (!Modifier.isStatic(m.getModifiers()) && t.length == 6 && t[0].isEnum() && t[1] == Long.class
+                    && t[2] == String.class && t[3] == String.class && t[4] == String.class && t[5] == boolean.class
+                    && m.getReturnType().isInterface()) return m;
         }
-        String thread = (String) opThread.invoke(op);
-        Object session = opSession.get(op);
+        return null;
+    }
+
+    /** {@code A06(marker, reason, manager, request, response, oldest, thread, request id, recipients, done, first page)}. */
+    static Method applyMethod(Class<?> manager, Method request) {
+        if (request == null) return null;
+        for (Method m : manager.getDeclaredMethods()) {
+            Class<?>[] t = m.getParameterTypes();
+            if (Modifier.isStatic(m.getModifiers()) && t.length == 11 && t[1] == request.getParameterTypes()[0]
+                    && t[2] == manager && t[3] == request.getReturnType() && t[5] == String.class && t[6] == String.class
+                    && t[7] == String.class && t[8] == List.class && t[9].isInterface() && t[10] == boolean.class) {
+                m.setAccessible(true);
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static void note(String outcome) {
+        last = outcome;
+        DirectTrace.summary("native_history", outcome);
+    }
+
+    private static boolean offline() {
+        ConnectivityManager cm = context.getSystemService(ConnectivityManager.class);
+        if (cm == null) return false;
+        Network active = cm.getActiveNetwork();
+        NetworkCapabilities can = active == null ? null : cm.getNetworkCapabilities(active);
+        return can == null || !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    private static void offer(Object manager, Object op, Object[] args) throws ReflectiveOperationException {
+        if (!offline()) return;
+        String thread = (String) args[2], cursor = args[4] != null ? (String) args[4] : (String) args[3];
+        Object session = managerSession.get(manager);
         String account = session == null ? null : (String) sessionUser.get(session);
-        String cursor = (String) cursorA.get(op);
-        if (cursor == null) cursor = (String) cursorB.get(op);
         if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || !ImportRequest.validKey(cursor)) {
-            DirectTrace.summary("native_history", "stage=skipped reason=unscoped");
-            return false;
+            note("skipped: no account, thread or cursor");
+            return;
         }
-        Looper looper = Looper.myLooper();
-        Handler back = looper != null ? new Handler(looper) : (Handler) opHandler.get(op);
-        if (back == null) {
-            DirectTrace.summary("native_history", "stage=skipped reason=no_handler");
-            return false;
+        Object kept = valueOf(op, Handler.class);
+        if (!(kept instanceof Handler back)) {
+            note("skipped: no handler");
+            return;
         }
-        Object[] args = call.args.clone();
-        Method method = (Method) call.method;
-        String boundary = cursor;
+        if (BUSY.put(op, Boolean.TRUE) != null) return;
+        asked++;
+        Object[] call = args.clone();
         try {
             LOOKUPS.execute(() -> {
-                Bundle reply = lookup(account, thread, boundary);
-                back.post(() -> deliver(op, method, args, account, thread, reply));
+                Bundle reply = lookup(account, thread, cursor);
+                back.postDelayed(() -> {
+                    try {
+                        deliver(manager, op, call, session, account, thread, reply);
+                    } finally {
+                        BUSY.remove(op);
+                    }
+                }, SETTLE_MS);
             });
         } catch (RejectedExecutionException busy) {
-            DirectTrace.summary("native_history", "stage=skipped reason=busy");
-            return false;
+            BUSY.remove(op);
+            note("skipped: busy");
         }
-        DirectTrace.event(account, thread, boundary, "native_history", "stage=lookup");
-        return true;
     }
 
     private static Bundle lookup(String account, String thread, String boundary) {
@@ -194,46 +223,165 @@ public final class DirectNativeHistory {
         }
     }
 
-    private static void deliver(Object op, Method failure, Object[] args, String account, String thread, Bundle reply) {
+    private static void deliver(Object manager, Object op, Object[] args, Object session, String account, String thread, Bundle reply) {
         ArrayList<String> items = reply == null ? null : reply.getStringArrayList(MirrorContract.ITEMS);
-        String reason = reply == null ? "module_unavailable"
-                : !reply.getBoolean(MirrorContract.BOUNDARY_KNOWN) ? "boundary_not_stored"
-                : items == null || items.isEmpty() ? "nothing_older_stored" : null;
-        if (reason == null) {
+        if (reply == null) { note("left waiting: module unavailable"); return; }
+        if (!reply.getBoolean(MirrorContract.BOUNDARY_KNOWN)) { note("left waiting: oldest shown message not stored"); return; }
+        if (items == null || items.isEmpty()) { note("left waiting: nothing older stored"); return; }
+        try {
+            Snapshot q = Snapshot.of(op);
+            if (q == null) { note("left waiting: unknown request type"); return; }
+            List<?> pending = pendingWith(manager, op);
+            if (pending == null || (boolean) q.sent.invoke(op)) { note("left waiting: Instagram sent it"); return; }
+            List<Object> messages = new ArrayList<>(items.size());
+            for (String json : items) {
+                Object m = message(session, json);
+                if (m != null) messages.add(m);
+            }
+            if (messages.isEmpty()) { note("left waiting: stored messages unreadable"); return; }
+            // Has it build its request, as before sending (this also starts its log marker); it is not sent.
+            Object built = q.build.invoke(op);
+            q.setSent.invoke(op, built);
+            Object core = holderOf(op, apply.getParameterTypes()[0]);
+            Object marker = core == null ? null : valueOf(core, apply.getParameterTypes()[0]);
+            Object id = core == null ? null : valueOf(core, String.class);
+            String oldest = oldestId(items);
+            // has_previous_page stays true: the next request is answered from the mirror
+            // again (offline), or by the server once the connection is back.
+            Object page = pageCtor.newInstance(null, null, null, oldest, null, oldest, messages, true, false);
+            Object response = responseCtor.newInstance(null, null, page, null, null, null, null, null,
+                    null, null, null, null, null, null, null, null);
+            Class<?> done = apply.getParameterTypes()[9];
+            Object finish = Proxy.newProxyInstance(done.getClassLoader(), new Class<?>[]{done}, (self, m, a) -> {
+                switch (m.getName()) {
+                    case "hashCode": return System.identityHashCode(self);
+                    case "equals": return self == a[0];
+                    case "toString": return "ie-native-history";
+                    default: q.finish.invoke(op, q.ok.invoke(null), true, false); return null;
+                }
+            });
+            q.setSent.invoke(op, (Object) null);
+            pending.remove(op);
+            ANSWERING.set(Boolean.TRUE);
             try {
-                List<Object> messages = new ArrayList<>(items.size());
-                for (String json : items) {
-                    Object m = message(opSession.get(op), json);
-                    if (m != null) messages.add(m);
-                }
-                if (messages.isEmpty()) {
-                    reason = "parse_failed";
-                } else {
-                    String oldest = oldestId(items);
-                    // has_previous_page stays true: the next request is answered from the mirror
-                    // again (offline), or by the server once the connection is back.
-                    Object page = pageCtor.newInstance(null, null, null, oldest, null, oldest, messages, true, false);
-                    Object response = responseCtor.newInstance(null, null, page, null, null, null, null, null,
-                            null, null, null, null, null, null, null, null);
-                    ANSWERING.set(Boolean.TRUE);
-                    try {
-                        answer.invoke(op, response);
-                    } finally {
-                        ANSWERING.remove();
+                apply.invoke(null, marker, args[0], manager, op, response, args[3], thread, id, null, finish, args[5]);
+            } finally {
+                ANSWERING.remove();
+            }
+            answered++;
+            last = "answered with " + messages.size() + " of " + items.size() + " messages";
+            DirectTrace.event(account, thread, oldest, "native_history", last);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            Throwable cause = failure.getCause() != null ? failure.getCause() : failure;
+            note("error " + cause.getClass().getSimpleName());
+            ModuleLog.error("(InstaEclipse | Mirror) native history answer failed: " + DirectTrace.reason(failure));
+        }
+    }
+
+    /** The methods every pending request has ({@code X.0Jgo}), found by their shape. */
+    record Snapshot(Method build, Method setSent, Method sent, Method finish, Method ok) {
+        static Snapshot of(Object op) {
+            for (Class<?> c = op.getClass(); c != null; c = c.getSuperclass()) {
+                for (Class<?> i : c.getInterfaces()) {
+                    Method build = null, set = null, sent = null, finish = null, ok = null;
+                    for (Method m : i.getMethods()) {
+                        Class<?>[] t = m.getParameterTypes();
+                        if (t.length == 0 && m.getReturnType() == boolean.class) sent = m;
+                        else if (t.length == 3 && t[1] == boolean.class && t[2] == boolean.class && m.getReturnType() == void.class) finish = m;
                     }
-                    DirectTrace.event(account, thread, oldest, "native_history", "stage=answered items="
-                            + messages.size() + " of=" + items.size() + " more=" + reply.getBoolean(MirrorContract.MORE));
-                    return;
+                    for (Method m : i.getMethods()) {
+                        Class<?>[] t = m.getParameterTypes();
+                        if (t.length != 1 || m.getReturnType() != void.class) continue;
+                        for (Method b : i.getMethods()) {
+                            if (b.getParameterCount() == 0 && b.getReturnType() == t[0]) { build = b; set = m; }
+                        }
+                    }
+                    if (build == null || sent == null || finish == null) continue;
+                    Class<?> outcome = finish.getParameterTypes()[0];
+                    for (Method m : outcome.getDeclaredMethods()) {
+                        if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 0
+                                && outcome.isAssignableFrom(m.getReturnType())) ok = m;
+                    }
+                    if (ok == null) continue;
+                    ok.setAccessible(true);
+                    return new Snapshot(build, set, sent, finish, ok);
                 }
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure2) {
-                reason = "answer_" + failure2.getClass().getSimpleName();
+            }
+            return null;
+        }
+    }
+
+    /** The manager's list that holds {@code op}, by identity; null when it is no longer waiting. */
+    private static List<?> pendingWith(Object manager, Object op) throws IllegalAccessException {
+        for (Class<?> c = manager.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType() != List.class) continue;
+                f.setAccessible(true);
+                if (f.get(manager) instanceof List<?> l) {
+                    for (Object o : l.toArray()) if (o == op) return l;
+                }
             }
         }
-        DirectTrace.summary("native_history", "stage=declined reason=" + reason);
+        return null;
+    }
+
+    /** The object inside {@code owner} (or itself) that has a field of {@code type}. */
+    private static Object holderOf(Object owner, Class<?> type) throws IllegalAccessException {
+        for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (declared(c, type) != null) return owner;
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || declared(f.getType(), type) == null) continue;
+                f.setAccessible(true);
+                Object inner = f.get(owner);
+                if (inner != null) return inner;
+            }
+        }
+        return null;
+    }
+
+    private static Object valueOf(Object owner, Class<?> type) throws IllegalAccessException {
+        Field f = fieldOf(owner.getClass(), type);
+        return f == null ? null : f.get(owner);
+    }
+
+    private static Field fieldOf(Class<?> owner, Class<?> type) {
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            Field f = declared(c, type);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    private static Field declared(Class<?> c, Class<?> type) {
+        for (Field f : c.getDeclaredFields()) {
+            if (Modifier.isStatic(f.getModifiers()) || f.getType() != type) continue;
+            f.setAccessible(true);
+            return f;
+        }
+        return null;
+    }
+
+    /** Finds Instagram's own reader of a stored message (also used by the unsent restore). */
+    private static void installReader(ClassLoader loader, Class<?> message) {
         try {
-            XposedBridge.invokeOriginalMethod(failure, op, args); // Instagram's own failure path
-        } catch (Throwable original) { // whatever Instagram's own method throws
-            DirectTrace.summary("native_history", "stage=original_failed error=" + original.getClass().getSimpleName());
+            Class<?> session = Class.forName("com.instagram.common.session.UserSession", false, loader);
+            Class<?> aware = Class.forName("X.05jn", false, loader);
+            Method made = aware.getMethod("A01", session, String.class);
+            Method token = aware.getMethod("A1b"), next = aware.getMethod("A1L");
+            // Matched by shape, not a name lookup (Android Lint crashes on obfuscated literals).
+            for (Method finished : message.getDeclaredMethods()) {
+                Class<?>[] in = finished.getParameterTypes();
+                if (!finished.getName().equals("A04") || !Modifier.isStatic(finished.getModifiers())
+                        || finished.getReturnType() != message || in.length != 1 || in[0] != aware) continue;
+                finished.setAccessible(true);
+                finishedMessage = finished;
+            }
+            if (!Modifier.isStatic(made.getModifiers()) || !aware.isAssignableFrom(made.getReturnType())) return;
+            currentToken = token;
+            nextToken = next;
+            sessionParser = made;
+        } catch (ReflectiveOperationException | LinkageError absent) {
+            ModuleLog.error("(InstaEclipse | Mirror) session-aware reader unavailable: " + DirectTrace.reason(absent));
         }
     }
 
@@ -242,7 +390,7 @@ public final class DirectNativeHistory {
      * unavailable or rejects it. Callers must still verify identity and sender on the result.
      */
     public static Object parseMessage(Object session, String json) {
-        if (json == null || json.isEmpty() || parse == null || makeParser == null) return null;
+        if (json == null || json.isEmpty()) return null;
         try {
             return message(session, json);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError rejected) {

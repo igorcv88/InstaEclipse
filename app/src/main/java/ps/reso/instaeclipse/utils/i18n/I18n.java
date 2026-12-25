@@ -62,7 +62,9 @@ public final class I18n {
                 String fallback = fallbackLabel(resId);
                 return fallback != null ? fallback : "";
             }
-            return args.length == 0 ? res.getString(id) : res.getString(id, args);
+            String text = args.length == 0 ? res.getString(id) : res.getString(id, args);
+            ps.reso.instaeclipse.utils.toast.ToastIcon.remember(text, resId);
+            return text;
         } catch (Exception e) {
             if (!resourceFailureLogged) {
                 resourceFailureLogged = true;
@@ -268,6 +270,12 @@ public final class I18n {
             return 0;
         }
     }
+
+    /** Resource name of one of our strings, or null. */
+    public static String nameOf(@StringRes int resId) { return idToName(resId); }
+
+    /** All our string ids with their names. */
+    public static Map<Integer, String> names() { return idNames(); }
 
     private static String idToName(int resId) {
         Map<Integer, String> map = idNames();

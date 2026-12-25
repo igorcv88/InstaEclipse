@@ -17,7 +17,8 @@ import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.utils.i18n.I18n;
-import ps.reso.instaeclipse.utils.toast.CustomToast;
+import ps.reso.instaeclipse.utils.toast.IeToast;
+import ps.reso.instaeclipse.utils.toast.ToastIcon;
 import ps.reso.instaeclipse.utils.tracker.FollowIndicatorTracker;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 
@@ -198,11 +199,17 @@ public class FollowStatusHook {
                         : I18n.t(ctx, R.string.ig_toast_not_follows_you);
 
                 if (FeatureFlags.showFollowerToast)
-                    CustomToast.showCustomToast(ctx, "(" + userId + ") " + statusStr);
+                    IeToast.makeText(ctx, sentence(statusStr), android.widget.Toast.LENGTH_SHORT)
+                            .icon(followedBy ? ToastIcon.FOLLOWS : ToastIcon.NOT_FOLLOWS).show();
 
                 // Clear tracker so we don't process duplicate callback triggers
                 FollowIndicatorTracker.currentlyViewedUserId = null;
             } catch (Throwable ignored) {}
         });
+    }
+
+    /** The strings are written to follow a name; here they stand alone. */
+    private static String sentence(String s) {
+        return s.isEmpty() ? s : s.substring(0, 1).toUpperCase(java.util.Locale.getDefault()) + s.substring(1);
     }
 }

@@ -146,6 +146,17 @@ public final class GlassTabBarHook {
         if (n > 0) ModuleLog.line(TAG + "✅ videos play in a TextureView so the glass bar can blur them (" + n + " hooks)");
     }
 
+    /** Space kept between the floating bar and the bottom edge (or the three navigation buttons). */
+    private static final float NAV_GAP_DP = 10f;
+    private static volatile int bottomGap;
+
+    static int bottomGap() { return bottomGap; }
+
+    /** What is missing to {@code want} pixels between {@code pillBottom} and the usable bottom edge. */
+    static int navGap(int windowHeight, int tappable, int pillBottom, int want) {
+        return Math.max(0, Math.min(want, want - (windowHeight - tappable - pillBottom)));
+    }
+
     private static boolean loggedTextureAsk;
 
     private static synchronized void hookGate(Method gate) {
@@ -167,8 +178,8 @@ public final class GlassTabBarHook {
                 protected void afterHookedMethod(MethodHookParam param) {
                     JitGuard.tick(param.method);
                     if (param.getResult() instanceof Integer i && i > 0) {
-                        ModuleLog.once(TAG + "bar inset " + i + " + nav " + EdgeToEdgeHook.navigationHeight());
-                        param.setResult(i + EdgeToEdgeHook.navigationHeight());
+                        ModuleLog.once(TAG + "bar inset " + i + " + nav " + EdgeToEdgeHook.navigationHeight() + " + gap " + bottomGap);
+                        param.setResult(i + EdgeToEdgeHook.navigationHeight() + bottomGap);
                     }
                 }
             });
@@ -600,6 +611,7 @@ public final class GlassTabBarHook {
             float tuck = 3f * density * compactProgress;
             float wantTy;
             if (topPos) {
+                bottomGap = 0;
                 int statusTop = statusBarTop(bar);
                 int parentWinY = 0;
                 if (bar.getParent() instanceof View p) {
@@ -618,7 +630,13 @@ public final class GlassTabBarHook {
                 setShadowVisible(bar, false);
                 shiftHomeTopBar(bar, Math.round(bar.getHeight() + Math.max(0f, 2f * scale * row[1] * (sizeH - 1f)) + 4f * density));
             } else {
-                wantTy = tuck + sizeShift;
+                int gap = snap.navMode == GlassConfig.NavMode.CLASSIC ? 0 : gapBelow(bar);
+                if (gap != bottomGap) {
+                    ModuleLog.line(TAG + "gap under the floating bar: " + gap + "px");
+                    bottomGap = gap;
+                    bar.getRootView().requestLayout();      // pages end above the bar: they need the gap too
+                }
+                wantTy = tuck + sizeShift - gap;
                 if (appliedTopZ) {
                     bar.setTranslationZ(Float.isNaN(savedZ) ? 0f : savedZ);
                     appliedTopZ = false;
@@ -636,6 +654,22 @@ public final class GlassTabBarHook {
             if (Math.abs(targetCompact - compactProgress) >= 0.004f) {
                 bar.postInvalidateOnAnimation();
             }
+        }
+
+        /** How far the floating pill has to go up to stay {@link #NAV_GAP_DP} off the screen's bottom edge. */
+        private int gapBelow(View bar) {
+            if (!(bar.getBackground() instanceof InsetDrawable bg) || bg.getDrawable() == null
+                    || !(bar.getParent() instanceof View parent)) return 0;
+            int pill = bg.getDrawable().getBounds().bottom;
+            if (pill <= 0) return bottomGap;                 // not drawn yet
+            int tappable = 0;
+            WindowInsets in = bar.getRootWindowInsets();
+            if (in != null) {
+                tappable = Build.VERSION.SDK_INT >= 30 ? in.getInsets(WindowInsets.Type.tappableElement()).bottom
+                        : in.getTappableElementInsets().bottom;
+            }
+            parent.getLocationInWindow(loc);                 // the bar's own place moves with the gap
+            return navGap(bar.getRootView().getHeight(), tappable, loc[1] + bar.getTop() + pill, Math.round(NAV_GAP_DP * density));
         }
 
         private final float[] row = new float[2];

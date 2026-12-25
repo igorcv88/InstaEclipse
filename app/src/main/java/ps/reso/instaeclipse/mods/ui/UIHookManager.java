@@ -508,7 +508,9 @@ public class UIHookManager {
                 if (!ps.reso.instaeclipse.utils.toast.IeToast.inForeground()) return; // the companion shows its own
                 ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx.getApplicationContext(), text,
                         intent.getBooleanExtra(ps.reso.instaeclipse.utils.toast.IeToast.EXTRA_LONG, false)
-                                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT)
+                        .icon(ps.reso.instaeclipse.utils.toast.ToastIcon.parse(
+                                intent.getStringExtra(ps.reso.instaeclipse.utils.toast.IeToast.EXTRA_ICON))).show();
                 if (isOrderedBroadcast()) setResultCode(1);
             }
         };

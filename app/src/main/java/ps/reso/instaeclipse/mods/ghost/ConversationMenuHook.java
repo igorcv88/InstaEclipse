@@ -276,7 +276,7 @@ public final class ConversationMenuHook {
                         : I18n.t(activity, R.string.media_library_consolidate_queued, result.offered, result.queued,
                                 result.alreadyStored, result.skipped, result.refusedRows, result.discovered, result.fetchable)
                         + (result.truncated ? "\n" + I18n.t(activity, R.string.media_library_consolidate_truncated) : "");
-                android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show();
+                ps.reso.instaeclipse.utils.toast.IeToast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show();
             });
             boolean queued = account
                     ? ps.reso.instaeclipse.library.android.DirectStoreScanner.scanAccount(activity, snapshot.accountId, done)

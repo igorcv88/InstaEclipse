@@ -685,7 +685,7 @@ public final class MediaLibraryActivity extends AppCompatActivity implements Lib
         });
     }
 
-    private void toast(int text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+    private void toast(int text) { ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, text, Toast.LENGTH_LONG).show(); }
 
     private interface Job { void run() throws Exception; }
 

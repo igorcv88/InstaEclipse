@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.ghost;
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import org.luckypray.dexkit.DexKitBridge;
@@ -76,15 +77,17 @@ public class GhostPermanentViewHook {
             new java.util.LinkedHashMap<>(256, 0.75f, true);
 
     private static String mediaId(Object media) throws ReflectiveOperationException {
-        if (media == null || !NATIVE_MEDIA.equals(media.getClass().getName())) return null;
-        Object value = media.getClass().getMethod("getId").invoke(media);
+        if (!ps.reso.instaeclipse.utils.core.IgModels.isMedia(media)) return null;
+        Object value = NATIVE_MEDIA.equals(media.getClass().getName())
+                ? media.getClass().getMethod("getId").invoke(media)
+                : ps.reso.instaeclipse.utils.core.IgModels.readString(media, "pk");
         return value instanceof String id && !id.isEmpty() && id.length() <= 256 ? id : null;
     }
 
     private static void rememberMediaMode(Object visual, String mode) {
         // Instagram 454 embeds the same feed Media in X.02jG.A05 and in a projected
         // X.01hK media row. Use the exact media ID, not the render badge's numeric hints.
-        if (!"X.02jG".equals(visual.getClass().getName())) return;
+        if (!IgNames.c("X.02jG").equals(visual.getClass().getName())) return;
         try {
             String id = mediaId(visual.getClass().getField("A05").get(visual));
             if (id == null) return;

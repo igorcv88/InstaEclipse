@@ -3,6 +3,7 @@ package ps.reso.instaeclipse.mods.ghost;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.library.android.DirectTrace;
 import android.view.View;
 import android.view.ViewGroup;
@@ -680,10 +681,10 @@ public class KeepUnsentMessagesHook {
         final UnsentMessageResolver resolver = ownership;
         Field modelThread = null;
         try {
-            Class<?> base = classLoader.loadClass("X.01hK");
+            Class<?> base = classLoader.loadClass(IgNames.c("X.01hK"));
             for (Class<?> c = base; c != null && modelThread == null; c = c.getSuperclass()) {
                 for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
-                    if (field.getName().equals("A0T") && field.getType().getName().equals(DTK)) {
+                    if (field.getName().equals(IgNames.m("0DKm.A0T")) && field.getType().getName().equals(DTK)) {
                         field.setAccessible(true);
                         modelThread = field;
                         break;
@@ -1086,7 +1087,7 @@ public class KeepUnsentMessagesHook {
         if (ownership == null || ownership.entryType() == null || !ownership.entryType().isInstance(entry)) return null;
         try {
             for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(entry.getClass())) {
-                if (!field.getName().equals("A0B") || Modifier.isStatic(field.getModifiers())
+                if (!field.getName().equals(IgNames.m("01pO.A0B")) || Modifier.isStatic(field.getModifiers())
                         || !List.class.isAssignableFrom(field.getType())) continue;
                 field.setAccessible(true);
                 if (!(field.get(entry) instanceof List<?> list)) return null;

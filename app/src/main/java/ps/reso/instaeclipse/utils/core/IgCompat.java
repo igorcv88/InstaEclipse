@@ -41,10 +41,10 @@ public final class IgCompat {
     public static final String[] DEVICE_TESTED = {};
 
     /**
-     * Builds the hook lookups were checked on with tools/hook-verify. Only the fork's target: the
-     * Direct media library and the mirror are bound to that build and stay off on any other.
+     * Builds the hook lookups were checked on with tools/hook-verify. Only those whose names
+     * {@link IgNames} knows: the Direct media library and the mirror stay off on any other.
      */
-    public static final String[] CHECKED_OFFLINE = {ExportBrand.TARGET_INSTAGRAM};
+    public static final String[] CHECKED_OFFLINE = {ExportBrand.TARGET_INSTAGRAM, "460.0.0.30.74"};
 
     /** What the rules below go by: the two lists above, or a test's. */
     private static String[] device = DEVICE_TESTED, offline = CHECKED_OFFLINE;

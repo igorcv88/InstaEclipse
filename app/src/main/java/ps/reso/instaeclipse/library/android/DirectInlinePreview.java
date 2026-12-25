@@ -26,6 +26,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.mods.ghost.UnsentMarkerHook;
 import ps.reso.instaeclipse.library.core.ImportRequest;
@@ -86,17 +87,17 @@ final class DirectInlinePreview {
     private void hookVisual(ClassLoader loader) throws ReflectiveOperationException {
         hookEphemeralRow(loader, "X.02vL", "X.0AHX", "A04", new String[] {"A05", "A06", "A08"}, true);
         hookEphemeralRow(loader, "X.0ThE", "X.0Ths", "A01", new String[] {"A00", "A02", "A03", "A04"}, false);
-        ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) 454 visual inline installed");
+        ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) visual inline installed");
         try {
             hookCompose(loader);
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) 454 compose inline installed");
+            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) compose inline installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("inline_compose_install", "result=" + mismatch.getClass().getSimpleName());
             ps.reso.instaeclipse.utils.log.ModuleLog.error("(InstaEclipse | MediaLibrary) compose inline unavailable: " + DirectTrace.reason(mismatch));
         }
         try {
-            traceBinders(loader, "X.0BID", "X.0Yza", "BrX");
-            traceBinders(loader, "X.0BO7", "X.0Zb2", "DLm");
+            traceBinders(loader, "X.0BID", "X.0Yza", IgNames.m("0Yza.BrX()"));
+            traceBinders(loader, "X.0BO7", "X.0Zb2", IgNames.m("0Zb2.DLm()"));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("row_binder_install", "result=" + mismatch.getClass().getSimpleName());
         }
@@ -110,15 +111,15 @@ final class DirectInlinePreview {
      * restored on unbind and before every bind.
      */
     private void hookCompose(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> holder = DirectLibraryHook.hostClass(loader, "X.0D7T");
-        Class<?> wrapper = DirectLibraryHook.hostClass(loader, "X.01Fo");
+        Class<?> holder = DirectLibraryHook.hostClass(loader, IgNames.c("X.0D7T"));
+        Class<?> wrapper = DirectLibraryHook.hostClass(loader, IgNames.c("X.01Fo"));
         Class<?> sessionType = DirectLibraryHook.hostClass(loader, "com.instagram.common.session.UserSession");
-        Class<?> model = DirectLibraryHook.hostClass(loader, "X.01hK");
-        Class<?> base = DirectLibraryHook.hostClass(loader, "X.0DKm");
-        Field view = field(holder, "A02");
-        Field session = field(wrapper, "A0x");
-        Field message = field(wrapper, "A0y");
-        Field type = field(base, "A0V");
+        Class<?> model = DirectLibraryHook.hostClass(loader, IgNames.c("X.01hK"));
+        Class<?> base = DirectLibraryHook.hostClass(loader, IgNames.c("X.0DKm"));
+        Field view = field(holder, IgNames.m("0D7T.A02"));
+        Field session = field(wrapper, IgNames.m("01Fo.A0x"));
+        Field message = field(wrapper, IgNames.m("01Fo.A0y"));
+        Field type = field(base, IgNames.m("0DKm.A0V"));
         Field accountId = field(sessionType, "userId");
         // Same sender field as the verified 454 native media action.
         Field senderId = field(base, "A1D");
@@ -128,23 +129,27 @@ final class DirectInlinePreview {
         if (serverIdOf.getReturnType() != String.class || clientContextOf.getReturnType() != String.class) {
             throw new NoSuchMethodException("X.01hK ids");
         }
-        Field modelThread = field(base, "A0T");
+        Field modelThread = field(base, IgNames.m("0DKm.A0T"));
         Field threadKeyId = field(modelThread.getType(), "A00");
-        Field contextMetadata = field(wrapper, "A0K");
-        Field metadataThread = field(contextMetadata.getType(), "A0T");
+        Field contextMetadata = field(wrapper, IgNames.m("01Fo.A0K"));
+        Field metadataThread = field(contextMetadata.getType(), IgNames.m("019w.A0T"));
         Field wrappedThreadId = field(metadataThread.getType(), "A00");
         Method bind = null, unbind = null;
         for (Method candidate : holder.getDeclaredMethods()) {
             Class<?>[] types = candidate.getParameterTypes();
-            if (types.length == 1 && types[0] == wrapper && !candidate.isBridge()) bind = candidate;
-            if (types.length == 0 && candidate.getName().equals("A0H")) unbind = candidate;
+            // 454: bind(X.01Fo) and a bridge; 460: only the bridge, with the interface X.01Fo has.
+            if (types.length == 1 && candidate.getReturnType() == void.class) {
+                if (types[0] == wrapper) bind = candidate;
+                else if (bind == null && types[0].isInterface() && types[0].isAssignableFrom(wrapper)) bind = candidate;
+            }
+            if (types.length == 0 && candidate.getName().equals(IgNames.m("0D7T.A0H()"))) unbind = candidate;
         }
         if (bind == null || unbind == null) throw new NoSuchMethodException("X.0D7T bind/unbind");
         try {
             // The other Compose row holder (X.0Bqa / X.0D8e) binds another model; trace which one shows up.
-            Class<?> other = DirectLibraryHook.hostClass(loader, "X.0D8e");
+            Class<?> other = DirectLibraryHook.hostClass(loader, IgNames.c("X.0D8e"));
             for (Method candidate : other.getDeclaredMethods()) {
-                if (!candidate.getName().equals("A0I") || candidate.getParameterTypes().length != 1) continue;
+                if (!candidate.getName().equals(IgNames.m("0D8e.A0I()")) || candidate.getParameterTypes().length != 1) continue;
                 XposedBridge.hookMethod(candidate, new XC_MethodHook() {
                     @Override protected void afterHookedMethod(MethodHookParam call) {
                         Object arg = call.args[0];
@@ -525,23 +530,23 @@ final class DirectInlinePreview {
      */
     private void traceBinders(ClassLoader loader, String dispatcherName, String wrapperName, String modelGetter)
             throws ReflectiveOperationException {
-        Class<?> dispatcher = DirectLibraryHook.hostClass(loader, dispatcherName);
-        Class<?> wrapper = DirectLibraryHook.hostClass(loader, wrapperName);
-        Class<?> rowBase = DirectLibraryHook.hostClass(loader, "X.0B79");
+        Class<?> dispatcher = DirectLibraryHook.hostClass(loader, IgNames.c(dispatcherName));
+        Class<?> wrapper = DirectLibraryHook.hostClass(loader, IgNames.c(wrapperName));
+        Class<?> rowBase = DirectLibraryHook.hostClass(loader, IgNames.c("X.0B79"));
         Method model = wrapper.getMethod(modelGetter);
-        Method kind = rowBase.getMethod("BrO");
+        Method kind = rowBase.getMethod(IgNames.m("0B79.BrO()"));
         Field definition = field(dispatcher, "A01");
         Field delegate = field(rowBase, "A00");
-        Class<?> propsClass = DirectLibraryHook.hostClass(loader, "X.03QJ");
+        Class<?> propsClass = DirectLibraryHook.hostClass(loader, IgNames.c("X.03QJ"));
         Field thread = field(propsClass, "A05");
         Field outgoing = field(propsClass, "A09");
-        Method identifier = rowBase.getMethod("CpM");
+        Method identifier = rowBase.getMethod(IgNames.m("0B79.CpM()"));
         Class<?> idType = DirectLibraryHook.hostClass(loader, "com.instagram.model.direct.messageid.MessageIdentifier");
         Field server = field(idType, "A01");
         Field client = field(idType, "A00");
         Method entry = null;
         for (Method candidate : dispatcher.getDeclaredMethods()) {
-            if (candidate.getName().equals("A0R") && candidate.getParameterTypes().length == 2) entry = candidate;
+            if (candidate.getName().equals(IgNames.m("0BID.A0R()")) && candidate.getParameterTypes().length == 2) entry = candidate;
         }
         if (entry == null) throw new NoSuchMethodException(dispatcherName + ".A0R");
         XposedBridge.hookMethod(entry, new XC_MethodHook() {
@@ -584,18 +589,18 @@ final class DirectInlinePreview {
 
     private void hookEphemeralRow(ClassLoader loader, String definitionName, String holderName, String frameName,
                                   String[] hiddenNames, boolean resize) throws ReflectiveOperationException {
-        Class<?> definition = DirectLibraryHook.hostClass(loader, definitionName);
-        Class<?> holder = DirectLibraryHook.hostClass(loader, holderName);
-        Class<?> rowBase = DirectLibraryHook.hostClass(loader, "X.0B79");
-        Class<?> rowProps = DirectLibraryHook.hostClass(loader, "X.03QJ");
+        Class<?> definition = DirectLibraryHook.hostClass(loader, IgNames.c(definitionName));
+        Class<?> holder = DirectLibraryHook.hostClass(loader, IgNames.c(holderName));
+        Class<?> rowBase = DirectLibraryHook.hostClass(loader, IgNames.c("X.0B79"));
+        Class<?> rowProps = DirectLibraryHook.hostClass(loader, IgNames.c("X.03QJ"));
         Class<?> sessionType = DirectLibraryHook.hostClass(loader, "com.instagram.common.session.UserSession");
         Class<?> identifierType = DirectLibraryHook.hostClass(loader, "com.instagram.model.direct.messageid.MessageIdentifier");
-        Class<?> hostHolder = DirectLibraryHook.hostClass(loader, "X.0YmP");
-        Class<?> hostModel = DirectLibraryHook.hostClass(loader, "X.0mbl");
-        Method bind = definition.getDeclaredMethod("AWs", hostHolder, hostModel);
-        Method unbind = definition.getDeclaredMethod("Hjg", hostHolder);
-        Method parentId = rowBase.getMethod("CpM");
-        Method kind = rowBase.getMethod("BrO");
+        Class<?> hostHolder = DirectLibraryHook.hostClass(loader, IgNames.c("X.0YmP"));
+        Class<?> hostModel = DirectLibraryHook.hostClass(loader, IgNames.c("X.0mbl"));
+        Method bind = definition.getDeclaredMethod(IgNames.m("row.AWs()"), hostHolder, hostModel);
+        Method unbind = definition.getDeclaredMethod(IgNames.m("row.Hjg()"), hostHolder);
+        Method parentId = rowBase.getMethod(IgNames.m("0B79.CpM()"));
+        Method kind = rowBase.getMethod(IgNames.m("0B79.BrO()"));
         Field delegate = field(rowBase, "A00");
         Field frame = field(holder, frameName);
         Field[] hiddenFields = new Field[hiddenNames.length];
@@ -695,19 +700,19 @@ final class DirectInlinePreview {
     }
 
     private void hook(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> definition = DirectLibraryHook.hostClass(loader, "X.0ThI");
-        Class<?> holder = DirectLibraryHook.hostClass(loader, "X.0TiJ");
-        Class<?> model = DirectLibraryHook.hostClass(loader, "X.0BYS");
+        Class<?> definition = DirectLibraryHook.hostClass(loader, IgNames.c("X.0ThI"));
+        Class<?> holder = DirectLibraryHook.hostClass(loader, IgNames.c("X.0TiJ"));
+        Class<?> model = DirectLibraryHook.hostClass(loader, IgNames.c("X.0BYS"));
         Class<?> sessionType = DirectLibraryHook.hostClass(loader, "com.instagram.common.session.UserSession");
         Class<?> identifierType = DirectLibraryHook.hostClass(loader, "com.instagram.model.direct.messageid.MessageIdentifier");
-        Class<?> hostHolder = DirectLibraryHook.hostClass(loader, "X.0YmP");
-        Class<?> hostModel = DirectLibraryHook.hostClass(loader, "X.0mbl");
-        Method bind = definition.getDeclaredMethod("AWs", hostHolder, hostModel);
-        Method unbind = definition.getDeclaredMethod("Hjg", hostHolder);
-        Method parentId = model.getMethod("CpM");
-        Method partId = model.getMethod("Brl");
-        Method kind = model.getMethod("BrO");
-        Field frame = field(holder, "A08");
+        Class<?> hostHolder = DirectLibraryHook.hostClass(loader, IgNames.c("X.0YmP"));
+        Class<?> hostModel = DirectLibraryHook.hostClass(loader, IgNames.c("X.0mbl"));
+        Method bind = definition.getDeclaredMethod(IgNames.m("row.AWs()"), hostHolder, hostModel);
+        Method unbind = definition.getDeclaredMethod(IgNames.m("row.Hjg()"), hostHolder);
+        Method parentId = model.getMethod(IgNames.m("0B79.CpM()"));
+        Method partId = model.getMethod(IgNames.m("0B79.Brl()"));
+        Method kind = model.getMethod(IgNames.m("0B79.BrO()"));
+        Field frame = field(holder, IgNames.m("0TiJ.A08"));
         Field nativeImage = field(holder, "A03");
         Field session = field(definition, "A04");
         Field accountId = field(sessionType, "userId");

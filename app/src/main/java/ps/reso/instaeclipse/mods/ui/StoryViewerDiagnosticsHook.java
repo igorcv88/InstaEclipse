@@ -24,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
@@ -151,7 +152,7 @@ public final class StoryViewerDiagnosticsHook {
         int seenNull = 0, seenZero = 0, seenPositive = 0, seenOther = 0, seenUnresolved = 0;
         Field seenField = null;
         // DEX-verified mapping for the supplied host only. Do not guess an Integer field.
-        if (viewerRecord.getName().equals("X.0bdF")) {
+        if (viewerRecord.getName().equals(IgNames.c("X.0bdF"))) {
             try {
                 Field field = viewerRecord.getDeclaredField("A06");
                 if (field.getType() == Integer.class && !Modifier.isStatic(field.getModifiers())) {

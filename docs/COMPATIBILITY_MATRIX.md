@@ -2,15 +2,16 @@
 
 Which Instagram versions InstaEclipse **1.0.0** was checked on. Last updated 2026-12-24.
 
-**This fork is made for Instagram 454.0.0.0.55** (APKMirror). It was only checked offline there: this build has not run on
-a phone yet. The other rows are upstream's own results for its 1.0.0 (made for 460 and 459); they were not repeated with this
-fork's changes, so the app does not list those versions as checked. An over-the-air update is refused if a feature that worked on one of
+**This fork is made for Instagram 454.0.0.0.55** (APKMirror). Test builds of it run on a phone
+with 454. **460.0.0.30.74 is supported by the code and checked offline**, the Direct library, mirror and offline history included; it
+has not run on a phone there yet. The rows for 459 and older are upstream's own results for its 1.0.0; they were not repeated with this
+fork's changes, so the app does not list those versions as checked, and what belongs to this fork's Direct library stays off there. An over-the-air update is refused if a feature that worked on one of
 the versions with a baseline is lost (`tools/hook-verify/gate.py`, [OTA.md](OTA.md)).
 
 | Version | Hooked features | Greyed out as not supported | Baseline |
 |---|---|---|---|
 | 454.0.0.0.55 (this fork) | 137 | Active time, online alerts, expand captions, resume Reels, repost button in the feed, hidden requests row. The offline check can't see Hide feed captions and Hide bio links | yes |
-| 460.0.0.30.74 | 138 | none (Hide feed captions and Hide bio links hook on the phone; the offline check can't see them) | yes |
+| 460.0.0.30.74 (this fork) | 138 | Save and repost buttons in the feed, hidden requests row, as far as the offline check can see (Hide feed captions and Hide bio links hook on the phone; the offline check can't see them) | yes |
 | 459.0.0.39.68 | 139 | none (Hide feed captions and Hide bio links hook on the phone; the offline check can't see them) | yes |
 | 455.0.0.8.72 | 122 | Hide suggestions in Reels | yes |
 | 452.0.0.33.64 | 123 | none | yes |

@@ -54,6 +54,24 @@ public class DirectNativeHistoryTest {
         assertNull(DirectNativeHistory.applyMethod(Base.class, null));
     }
 
+    /** 460 dropped two texts from the merge method and says whether the page is an older one. */
+    static class Manager460 {
+        final Request page(Reason r, Long seq, String thread, String oldest, String previous, boolean first) { return null; }
+        static void apply(Marker m, Reason r, Manager460 g, Request q, Response s, String thread, List<?> l, Runnable done, boolean first, boolean older) {}
+    }
+
+    @Test
+    public void ordersTheMergeArgumentsForEitherBuild() {
+        Class<?>[] old = DirectNativeHistory.applyMethod(Manager.class, DirectNativeHistory.requestMethod(Manager.class)).getParameterTypes();
+        Class<?>[] now = DirectNativeHistory.applyMethod(Manager460.class, DirectNativeHistory.requestMethod(Manager460.class)).getParameterTypes();
+        assertEquals(Runnable.class, DirectNativeHistory.doneType(old));
+        assertEquals(Runnable.class, DirectNativeHistory.doneType(now));
+        org.junit.Assert.assertArrayEquals(new Object[] {"m", "r", "g", "q", "s", "oldest", "thread", "id", null, "done", false},
+                DirectNativeHistory.applyArgs(old, "m", "r", "g", "q", "s", "oldest", "thread", "id", "done", false));
+        org.junit.Assert.assertArrayEquals(new Object[] {"m", "r", "g", "q", "s", "thread", null, "done", false, true},
+                DirectNativeHistory.applyArgs(now, "m", "r", "g", "q", "s", "oldest", "thread", "id", "done", false));
+    }
+
     @Test
     public void findsWhatEveryPendingRequestHas() {
         DirectNativeHistory.Snapshot s = DirectNativeHistory.Snapshot.of(new Page());

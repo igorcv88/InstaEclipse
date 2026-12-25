@@ -17,7 +17,7 @@ public class IgCompatTest {
     private static final String TARGET = NEWEST;
     private static final int MIN = 447;
 
-    /** The rules, on upstream's lists (this fork's own list has a single build). */
+    /** The rules, on upstream's lists (this fork's own list has two builds). */
     @Before public void lists() {
         IgCompat.setListsForTest(new String[]{NEWEST, PREVIOUS}, new String[]{NEWEST, PREVIOUS,
                 "455.0.0.8.72", "452.0.0.33.64", "451.0.0.20.80", "447.0.0.1.81",
@@ -26,16 +26,18 @@ public class IgCompatTest {
 
     @After public void reset() { IgCompat.setListsForTest(null, null); }
 
-    @Test public void thisForkIsMadeForItsOwnTargetOnly() {
+    @Test public void thisForkIsMadeForItsTargetAnd460() {
         IgCompat.setListsForTest(null, null);
         String target = ExportBrand.TARGET_INSTAGRAM;
         assertEquals("454.0.0.0.55", target);
         assertEquals("not run on a phone yet", Status.CHECKED_OFFLINE, IgCompat.classify(target));
         assertEquals("nobody on the target is sent to a newer Instagram", null, IgCompat.newerSupported(target));
-        assertEquals(Status.NEWER, IgCompat.classify(NEWEST));
-        for (String v : new String[]{null, target, NEWEST, "458.0.0.0.67", "447.0.0.1.81"})
-            assertEquals(target, IgCompat.recommendedFor(v));
-        assertEquals("454.0.0.0.55 (offline hook check; no device test)", IgCompat.evidenceSummary());
+        assertEquals("460 has its names in IgNames", Status.CHECKED_OFFLINE, IgCompat.classify("460.0.0.30.74"));
+        assertEquals("its Direct library stays off", Status.UNTESTED_BUILD, IgCompat.classify(PREVIOUS));
+        assertEquals(target, IgCompat.recommendedFor(target));
+        assertEquals(target, IgCompat.recommendedFor("458.0.0.0.67"));
+        assertEquals("460.0.0.30.74", IgCompat.recommendedFor("460.0.0.30.74"));
+        assertEquals("454.0.0.0.55, 460.0.0.30.74 (offline hook check; no device test)", IgCompat.evidenceSummary());
     }
 
     @Test public void phoneTestedBuildsAreTested() {

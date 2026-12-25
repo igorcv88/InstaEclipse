@@ -68,7 +68,7 @@ public class IgSupportListTest {
         assertNull(IgCompat.releasedUnsupported("460.0.0.30.74"));
         IgCompat.setHosted(null);
         assertNull(IgCompat.releasedUnsupported("460.0.0.30.74"));
-        // This fork is made for 454, so without the hosted list 460 is newer than what was checked.
-        assertEquals(Status.NEWER, IgCompat.classify("460.0.0.30.74"));
+        // Without the hosted list 460 is this fork's own offline check.
+        assertEquals(Status.CHECKED_OFFLINE, IgCompat.classify("460.0.0.30.74"));
     }
 }

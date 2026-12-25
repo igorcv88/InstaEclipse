@@ -506,6 +506,7 @@ public class Module {
                         ps.reso.instaeclipse.xposedcompat.AndroidAppHelper.setCurrentApplication(app);
                     SettingsManager.init(context);
                     SettingsManager.loadAllFlags(context);
+                    ps.reso.instaeclipse.utils.core.IgNames.init(context);
 
                     // Before Instagram reads anything about the device; a change applies on the next start.
                     ps.reso.instaeclipse.mods.misc.DeviceSpoofHook.apply(lpparam.classLoader);
@@ -721,7 +722,7 @@ public class Module {
                     }
 
                     sweepGroupDone("dev");
-                    // Direct media library and offline mirror (bound to Instagram 454)
+                    // Direct media library and offline mirror (only on builds IgNames knows)
                     try {
                         if (!skip("DirectLibraryHook")) ps.reso.instaeclipse.library.android.DirectLibraryHook.install(context, hostClassLoader);
                     } catch (Throwable t) {

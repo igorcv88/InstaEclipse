@@ -7,6 +7,8 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
 - **Made for Instagram 454.0.0.0.55.** Some new features need a newer Instagram and are greyed out there: active time, online
   alerts, expand captions, resume Reels, the repost button in the feed and the hidden requests row
   ([details](docs/COMPATIBILITY_MATRIX.md)).
+- **Instagram 460.0.0.30.74 is supported too**, checked offline only: the Direct library, the mirror, unsent messages, view-once
+  media and the older messages offline find their place in both versions.
 - **Update check fixed.** It read a file of another repository that no longer exists. It now reads this fork's GitHub releases.
   Builds before this one can't find it by themselves and have to be updated by hand once.
 - **No code updates over the air.** Upstream's signed module updates would replace this fork's code, so they are off. Fonts, emoji,

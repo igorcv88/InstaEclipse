@@ -54,7 +54,7 @@ Para guardar itens por conversa, ligue **Atalho da biblioteca no Direct** em **M
 
 Mantenha um item pressionado para exportar uma cópia ou movê-lo para a lixeira. No Android 10 ou mais recente, os arquivos importados são exportados para **DCIM/Instagram Library**. Em **Gerenciar**, você pode verificar arquivos, mudar o limite de armazenamento e criar ou restaurar um backup criptografado. A biblioteca mantém as cópias ao desligar o atalho do Direct.
 
-No Instagram **454.0.0.0.55**, o menu **Salvar** de uma foto ou vídeo convencional pode oferecer a biblioteca daquela mensagem. Vincule uma cópia existente ou selecione seu arquivo. A biblioteca mostra a miniatura quando há uma só cópia compatível com a mensagem.
+No Instagram **454.0.0.0.55** e **460.0.0.30.74**, o menu **Salvar** de uma foto ou vídeo convencional pode oferecer a biblioteca daquela mensagem. Vincule uma cópia existente ou selecione seu arquivo. A biblioteca mostra a miniatura quando há uma só cópia compatível com a mensagem.
 
 Para consolidar um export, extraia os arquivos e use **Gerenciar → Importar pasta de exportação**. O relatório mede só a pasta escolhida. Se a importação foi pausada no Direct, use **Retomar importação do Direct** na biblioteca principal. [Detalhes da integração com o Direct 454](docs/MEDIA_LIBRARY_DIRECT_454.md)
 
@@ -350,7 +350,7 @@ All chat tools live in one InstaEclipse button in the chat header, next to the b
 
 | | |
 |---|---|
-| **Made for** | Instagram `454.0.0.0.55`. Hooks checked offline; see the [compatibility matrix](docs/COMPATIBILITY_MATRIX.md) |
+| **Made for** | Instagram `454.0.0.0.55`; `460.0.0.30.74` works by the offline check, not yet tried on a phone; see the [compatibility matrix](docs/COMPATIBILITY_MATRIX.md) |
 | **Get this version** | [Instagram 454.0.0.0.55 on APKMirror](https://www.apkmirror.com/apk/instagram/instagram-instagram/instagram-454-0-0-0-55-release/) |
 | **Survives updates** | Yes, DexKit finds what it needs at runtime |
 | **Android** | 9 and newer |

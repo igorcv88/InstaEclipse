@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.ui;
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import ps.reso.instaeclipse.utils.core.IgModels;
@@ -95,10 +96,10 @@ public class StoryViewerSearchHook {
             if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); FeatureStatusTracker.setMissing("StoryViewerSearch"); return; }
             // Verified against the supplied Instagram DEX: A07 appends rows; A0y
             // resets the row collection, rebuilds all sections and notifies the UI.
-            if (rebuild == null && adapter.getName().equals("X.0Trv")
-                    && build.getName().equals("A07")
-                    && recordClass != null && recordClass.getName().equals("X.0bdF")) {
-                Method candidate = adapter.getDeclaredMethod("A0y");
+            if (rebuild == null && adapter.getName().equals(IgNames.c("X.0Trv"))
+                    && build.getName().equals(IgNames.m("0Trv.A07()"))
+                    && recordClass != null && recordClass.getName().equals(IgNames.c("X.0bdF"))) {
+                Method candidate = adapter.getDeclaredMethod(IgNames.m("0Trv.A0y()"));
                 if (candidate.getReturnType() == void.class
                         && !Modifier.isStatic(candidate.getModifiers())) rebuild = candidate;
             }

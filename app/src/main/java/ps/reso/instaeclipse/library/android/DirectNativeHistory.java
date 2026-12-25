@@ -22,6 +22,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.library.core.ImportRequest;
@@ -67,6 +68,8 @@ public final class DirectNativeHistory {
     private static volatile int asked, answered;
     /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
     private static Method sessionParser;
+    /** Holds the object {@link #sessionParser} belongs to; null when it is static. */
+    private static Field readerOwner;
     /**
      * {@code X.01hK.A04(X.05jn)}: Instagram's own parse + {@code A0Q(session)} post-processing, which
      * fills the typed content (voice, media, share...) the row renderers cast. The bare
@@ -88,9 +91,9 @@ public final class DirectNativeHistory {
     static void install(Context app, ClassLoader loader) {
         context = app;
         try {
-            Class<?> message = Class.forName("X.01hK", false, loader);
+            Class<?> message = Class.forName(IgNames.c("X.01hK"), false, loader);
             installReader(loader, message);
-            Class<?> manager = Class.forName("X.04rC", false, loader);
+            Class<?> manager = Class.forName(IgNames.c("X.04rC"), false, loader);
             Method request = requestMethod(manager);
             apply = applyMethod(manager, request);
             if (apply == null) throw new NoSuchMethodException("request/merge method");
@@ -147,19 +150,36 @@ public final class DirectNativeHistory {
         return null;
     }
 
-    /** {@code A06(marker, reason, manager, request, response, oldest, thread, request id, recipients, done, first page)}. */
+    /**
+     * 454: {@code A06(marker, reason, manager, request, response, oldest, thread, request id, recipients, done, first page)}.
+     * 460: {@code A07(marker, reason, manager, request, response, thread, recipients, done, first page, older page)}.
+     */
     static Method applyMethod(Class<?> manager, Method request) {
         if (request == null) return null;
         for (Method m : manager.getDeclaredMethods()) {
             Class<?>[] t = m.getParameterTypes();
-            if (Modifier.isStatic(m.getModifiers()) && t.length == 11 && t[1] == request.getParameterTypes()[0]
-                    && t[2] == manager && t[3] == request.getReturnType() && t[5] == String.class && t[6] == String.class
-                    && t[7] == String.class && t[8] == List.class && t[9].isInterface() && t[10] == boolean.class) {
+            if (Modifier.isStatic(m.getModifiers()) && (t.length == 11 || t.length == 10)
+                    && t[1] == request.getParameterTypes()[0] && t[2] == manager && t[3] == request.getReturnType()
+                    && t[5] == String.class && doneType(t) != null && t[t.length - 1] == boolean.class) {
                 m.setAccessible(true);
                 return m;
             }
         }
         return null;
+    }
+
+    /** The only callback type (Function0) among the arguments of the merge method. */
+    static Class<?> doneType(Class<?>[] t) {
+        for (int i = 5; i < t.length; i++) if (t[i].isInterface() && t[i] != List.class) return t[i];
+        return null;
+    }
+
+    /** The arguments of the merge method, in the order of either build (see {@link #applyMethod}). */
+    static Object[] applyArgs(Class<?>[] t, Object marker, Object reason, Object manager, Object op, Object response,
+                              Object oldest, Object thread, Object id, Object done, Object firstPage) {
+        return t.length == 11
+                ? new Object[] {marker, reason, manager, op, response, oldest, thread, id, null, done, firstPage}
+                : new Object[] {marker, reason, manager, op, response, thread, null, done, firstPage, oldest != null};
     }
 
     private static void note(String outcome) {
@@ -252,7 +272,7 @@ public final class DirectNativeHistory {
             Object page = pageCtor.newInstance(null, null, null, oldest, null, oldest, messages, true, false);
             Object response = responseCtor.newInstance(null, null, page, null, null, null, null, null,
                     null, null, null, null, null, null, null, null);
-            Class<?> done = apply.getParameterTypes()[9];
+            Class<?> done = doneType(apply.getParameterTypes());
             Object finish = Proxy.newProxyInstance(done.getClassLoader(), new Class<?>[]{done}, (self, m, a) -> {
                 switch (m.getName()) {
                     case "hashCode": return System.identityHashCode(self);
@@ -265,7 +285,8 @@ public final class DirectNativeHistory {
             pending.remove(op);
             ANSWERING.set(Boolean.TRUE);
             try {
-                apply.invoke(null, marker, args[0], manager, op, response, args[3], thread, id, null, finish, args[5]);
+                apply.invoke(null, applyArgs(apply.getParameterTypes(), marker, args[0], manager, op, response,
+                        args[3], thread, id, finish, args[5]));
             } finally {
                 ANSWERING.remove();
             }
@@ -362,13 +383,39 @@ public final class DirectNativeHistory {
         return null;
     }
 
+    /**
+     * The method that opens a reader on a JSON text. 454: static on the reader; 460: on the factory
+     * object the reader keeps in a static field.
+     */
+    private static Method readerFactory(Class<?> aware, Class<?> session) throws ReflectiveOperationException {
+        for (Method m : aware.getDeclaredMethods()) {
+            if (Modifier.isStatic(m.getModifiers()) && opensReader(m, aware, session)) { m.setAccessible(true); return m; }
+        }
+        for (Field f : aware.getDeclaredFields()) {
+            if (!Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+            for (Method m : f.getType().getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || !opensReader(m, aware, session)) continue;
+                f.setAccessible(true);
+                m.setAccessible(true);
+                readerOwner = f;
+                return m;
+            }
+        }
+        throw new NoSuchMethodException("message reader factory");
+    }
+
+    private static boolean opensReader(Method m, Class<?> aware, Class<?> session) {
+        Class<?>[] in = m.getParameterTypes();
+        return m.getReturnType() == aware && in.length == 2 && in[0] == session && in[1] == String.class;
+    }
+
     /** Finds Instagram's own reader of a stored message (also used by the unsent restore). */
     private static void installReader(ClassLoader loader, Class<?> message) {
         try {
             Class<?> session = Class.forName("com.instagram.common.session.UserSession", false, loader);
-            Class<?> aware = Class.forName("X.05jn", false, loader);
-            Method made = aware.getMethod("A01", session, String.class);
-            Method token = aware.getMethod("A1b"), next = aware.getMethod("A1L");
+            Class<?> aware = Class.forName(IgNames.c("X.05jn"), false, loader);
+            Method made = readerFactory(aware, session);
+            Method token = aware.getMethod(IgNames.m("05jn.A1b()")), next = aware.getMethod(IgNames.m("05jn.A1L()"));
             // Matched by shape, not a name lookup (Android Lint crashes on obfuscated literals).
             for (Method finished : message.getDeclaredMethods()) {
                 Class<?>[] in = finished.getParameterTypes();
@@ -377,7 +424,6 @@ public final class DirectNativeHistory {
                 finished.setAccessible(true);
                 finishedMessage = finished;
             }
-            if (!Modifier.isStatic(made.getModifiers()) || !aware.isAssignableFrom(made.getReturnType())) return;
             currentToken = token;
             nextToken = next;
             sessionParser = made;
@@ -455,7 +501,7 @@ public final class DirectNativeHistory {
         // Without the session reader and Instagram's post-processing a message is never rebuilt:
         // an unfinished model renders without its content and crashes the row binders.
         if (sessionParser == null || finishedMessage == null || session == null) return null;
-        Object p = sessionParser.invoke(null, session, json);
+        Object p = sessionParser.invoke(readerOwner == null ? null : readerOwner.get(null), session, json);
         if (currentToken.invoke(p) == null) nextToken.invoke(p);
         return finishedMessage.invoke(null, p);
     }

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.library.core.DirectConsolidation;
 import ps.reso.instaeclipse.library.core.DirectLiveOfferQueue;
 import ps.reso.instaeclipse.library.core.DirectStoreRow;
@@ -79,37 +80,37 @@ public final class DirectLiveCapture {
     public static synchronized void install(Context context, ClassLoader loader) {
         if (worker != null) return;
         try {
-            Class<?> contextArg = Class.forName(CONTEXT_ARG, false, loader);
-            Class<?> model = Class.forName(MODEL, false, loader);
-            Class<?> base = Class.forName(MODEL_BASE, false, loader);
+            Class<?> contextArg = Class.forName(IgNames.c(CONTEXT_ARG), false, loader);
+            Class<?> model = Class.forName(IgNames.c(MODEL), false, loader);
+            Class<?> base = Class.forName(IgNames.c(MODEL_BASE), false, loader);
             Class<?> session = Class.forName(SESSION, false, loader);
-            rowModel = field(contextArg, "A0y", MODEL);
-            rowMetadata = field(contextArg, "A0K", "X.019w");
-            metadataThread = field(rowMetadata.getType(), "A0T", "X.00OP");
+            rowModel = field(contextArg, IgNames.m("01Fo.A0y"), IgNames.c(MODEL));
+            rowMetadata = field(contextArg, IgNames.m("01Fo.A0K"), IgNames.c("X.019w"));
+            metadataThread = field(rowMetadata.getType(), IgNames.m("019w.A0T"), IgNames.c("X.00OP"));
             wrappedThreadId = field(metadataThread.getType(), "A00", String.class.getName());
-            messageType = field(base, "A0V", "X.01iJ");
-            threadKey = field(base, "A0T", "com.instagram.model.direct.DirectThreadKey");
+            messageType = field(base, IgNames.m("0DKm.A0V"), IgNames.c("X.01iJ"));
+            threadKey = field(base, IgNames.m("0DKm.A0T"), "com.instagram.model.direct.DirectThreadKey");
             threadId = field(threadKey.getType(), "A00", String.class.getName());
             sessionUser = field(session, "userId", String.class.getName());
-            visualModel = field(model, "A0J", "X.02jG");
-            feedMedia = field(model, "A0V", "com.instagram.feed.media.Media");
+            visualModel = field(model, "A0J", IgNames.c("X.02jG"));
+            feedMedia = feedMediaField(model);
             serverId = model.getMethod("A0o");
-            timestamp = model.getMethod("A0J");
+            timestamp = model.getMethod(IgNames.m("01hK.A0J()"));
             if (serverId.getReturnType() != String.class || timestamp.getReturnType() != long.class) {
                 throw new NoSuchMethodException("Unexpected model accessors");
             }
-            Class<?> serializer = Class.forName(SERIALIZER, false, loader);
+            Class<?> serializer = Class.forName(IgNames.c(SERIALIZER), false, loader);
             for (Method candidate : serializer.getDeclaredMethods()) {
                 Class<?>[] types = candidate.getParameterTypes();
-                if ("A00".equals(candidate.getName()) && Modifier.isStatic(candidate.getModifiers())
-                        && types.length == 2 && types[1] == model && "X.0B6n".equals(types[0].getName())) {
+                if (IgNames.m("01hN.A00()").equals(candidate.getName()) && Modifier.isStatic(candidate.getModifiers())
+                        && types.length == 2 && types[1] == model && IgNames.c("X.0B6n").equals(types[0].getName())) {
                     serialize = candidate;
                 }
             }
-            Field factory = Class.forName(JSON_FACTORY_HOLDER, false, loader).getField("A00");
+            Field factory = Class.forName(IgNames.c(JSON_FACTORY_HOLDER), false, loader).getField("A00");
             jsonFactory = factory.get(null);
-            newGenerator = jsonFactory.getClass().getMethod("A01", java.io.Writer.class);
-            if (serialize == null || !"X.0B6n".equals(newGenerator.getReturnType().getName())) {
+            newGenerator = factory.getType().getMethod("A01", java.io.Writer.class);
+            if (serialize == null || !IgNames.c("X.0B6n").equals(newGenerator.getReturnType().getName())) {
                 throw new NoSuchMethodException("Serializer");
             }
             // Application.attach can run before ContextImpl can return its Application.
@@ -137,7 +138,7 @@ public final class DirectLiveCapture {
             for (String name : BUILDERS) {
                 Class<?> builders;
                 try {
-                    builders = Class.forName(name, false, loader);
+                    builders = Class.forName(IgNames.c(name), false, loader);
                 } catch (ClassNotFoundException absent) {
                     continue;
                 }
@@ -156,7 +157,7 @@ public final class DirectLiveCapture {
                 }
             }
             if (hooked == 0) throw new NoSuchMethodException("Row builders");
-            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 live capture installed on " + hooked + " row builders");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture installed on " + hooked + " row builders");
             try {
                 installNativePageCapture(loader);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
@@ -275,24 +276,25 @@ public final class DirectLiveCapture {
      * the old observer on the REST-only {@code X.0AYL.A0x} never ran (0 native_page events).</p>
      */
     private static void installNativePageCapture(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> sink = Class.forName("X.04rC", false, loader);
-        Class<?> operation = Class.forName("X.02Qx", false, loader);
-        Class<?> response = Class.forName("X.0Ir8", false, loader);
+        Class<?> sink = Class.forName(IgNames.c("X.04rC"), false, loader);
+        Class<?> operation = Class.forName(IgNames.c("X.02Qx"), false, loader);
+        Class<?> response = Class.forName(IgNames.c("X.0Ir8"), false, loader);
         Method pageSink = null;
         for (Method m : sink.getDeclaredMethods()) {
             Class<?>[] t = m.getParameterTypes();
-            if (m.getName().equals("A06") && Modifier.isStatic(m.getModifiers()) && t.length == 11
-                    && t[2] == sink && t[3] == operation && t[4] == response && t[5] == String.class
-                    && t[8] == List.class) {
+            // 454: (.., String, String, String, List, Function0, boolean); 460: (.., String, List, Function0, boolean, boolean).
+            if (m.getName().equals(IgNames.m("04rC.A06()")) && Modifier.isStatic(m.getModifiers())
+                    && (t.length == 11 || t.length == 10) && t[2] == sink && t[3] == operation
+                    && t[4] == response && t[5] == String.class && t[t.length - 1] == boolean.class) {
                 if (pageSink != null) throw new NoSuchMethodException("X.04rC.A06 ambiguous");
                 pageSink = m;
             }
         }
         if (pageSink == null) throw new NoSuchMethodException("X.04rC.A06(.., 0Ir8, ..)");
-        Method operationThread = findNoArg(operation, "Dpk", String.class);
-        Field sinkSession = field(sink, "A08", SESSION);
+        Method operationThread = findNoArg(operation, IgNames.m("02Qx.Dpk()"), String.class);
+        Field sinkSession = field(sink, IgNames.m("04rC.A08"), SESSION);
         Field responseError = field(response, "A04", "com.instagram.realtimeclient.DirectApiError");
-        Field responsePage = field(response, "A02", "X.0R7T");
+        Field responsePage = field(response, "A02", IgNames.c("X.0R7T"));
         Field pageItems = field(responsePage.getType(), "A00", List.class.getName());
         Field moreBefore = field(responsePage.getType(), "A08", "boolean");
         Field oldestCursor = field(responsePage.getType(), "A05", String.class.getName());
@@ -340,7 +342,7 @@ public final class DirectLiveCapture {
                 }
             }
         });
-        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 native thread page sink observer installed (X.04rC.A06)");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) native thread page sink observer installed");
     }
 
     /**
@@ -348,29 +350,30 @@ public final class DirectLiveCapture {
      * rows without an embedded thread id a second source scoped to the same batch and session.
      */
     private static void installRowBatchCapture(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> generator = Class.forName("X.01CY", false, loader);
-        Class<?> controller = Class.forName("X.09WC", false, loader);
-        Method getThreadKey = findNoArg(controller, "Ccj", threadKey.getType());
+        Class<?> generator = Class.forName(IgNames.c("X.01CY"), false, loader);
+        Class<?> controller = Class.forName(IgNames.c("X.09WC"), false, loader);
+        Method getThreadKey = findNoArg(controller, IgNames.m("09WC.Ccj()"), threadKey.getType());
         Field generatorSession = field(generator, "A00", SESSION);
         for (Method batch : generator.getDeclaredMethods()) {
             Class<?>[] types = batch.getParameterTypes();
-            if (!batch.getName().equals("A02") || Modifier.isStatic(batch.getModifiers())
-                    || batch.getReturnType() != ArrayList.class || types.length != 5
-                    || !"X.017Y".equals(types[0].getName()) || !"X.0ZeL".equals(types[1].getName())
-                    || types[2] != rowMetadata.getType() || !"X.0qeA".equals(types[3].getName())
-                    || types[4] != List.class) continue;
+            int n = types.length;                            // 460 has one argument more, before the owner
+            if (!batch.getName().equals(IgNames.m("01CY.A02()")) || Modifier.isStatic(batch.getModifiers())
+                    || batch.getReturnType() != ArrayList.class || (n != 5 && n != 6)
+                    || !IgNames.c("X.017Y").equals(types[0].getName()) || !IgNames.c("X.0ZeL").equals(types[1].getName())
+                    || types[2] != rowMetadata.getType() || !IgNames.c("X.0qeA").equals(types[n - 2].getName())
+                    || types[n - 1] != List.class) continue;
             XposedBridge.hookMethod(batch, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     JitGuard.tick(param.method);
                     if (param.hasThrowable() || !captureEnabled()) return;
                     try {
-                        if (!(param.args[4] instanceof List<?> items)) {
+                        if (!(param.args[n - 1] instanceof List<?> items)) {
                             DirectTrace.summary("page_hook", "observer=native_row_batch result=no_items");
                             return;
                         }
                         String thread = threadFromMetadata(param.args[2]);
                         if (!ImportRequest.validKey(thread)) {
-                            Object owner = param.args[3];
+                            Object owner = param.args[n - 2];
                             if (!controller.isInstance(owner)) return;
                             Object key = getThreadKey.invoke(owner);
                             thread = key == null ? null : (String) threadId.get(key);
@@ -387,7 +390,7 @@ public final class DirectLiveCapture {
                     }
                 }
             });
-            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 native row batch observer installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) native row batch observer installed");
             return;
         }
         throw new NoSuchMethodException("Direct row batch");
@@ -396,8 +399,8 @@ public final class DirectLiveCapture {
     /** Taps original Direct messages used by Shared media. Thumbnail-only records carry no
      * reliable view mode or open state, so those never enter the capture pipeline. */
     private static void installSharedMediaCapture(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> gallery = Class.forName("X.0CXS", false, loader);
-        Field sessionField = field(gallery, "A04", SESSION);
+        Class<?> gallery = Class.forName(IgNames.c("X.0CXS"), false, loader);
+        Field sessionField = field(gallery, IgNames.m("0CXS.A04"), SESSION);
         for (Method method : gallery.getDeclaredMethods()) {
             Class<?>[] types = method.getParameterTypes();
             if (!method.getName().equals("A09") || Modifier.isStatic(method.getModifiers())
@@ -420,7 +423,7 @@ public final class DirectLiveCapture {
                     }
                 }
             });
-            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 shared media message observer installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) shared media message observer installed");
             return;
         }
         throw new NoSuchMethodException("Shared media message projection");
@@ -638,6 +641,15 @@ public final class DirectLiveCapture {
             }
         }
         throw new NoSuchMethodException(name);
+    }
+
+    /** The feed media of a message; its class has a name of its own on 460. */
+    private static Field feedMediaField(Class<?> model) throws ReflectiveOperationException {
+        Field f = model.getDeclaredField("A0V");
+        Class<?> visualMedia = visualModel.getType().getDeclaredField("A05").getType();
+        if (f.getType() != visualMedia || f.getType().isPrimitive()) throw new NoSuchFieldException("feed media");
+        f.setAccessible(true);
+        return f;
     }
 
     private static Field field(Class<?> owner, String name, String type) throws ReflectiveOperationException {

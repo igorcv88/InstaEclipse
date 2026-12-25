@@ -3,7 +3,6 @@ package ps.reso.instaeclipse.library.android;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
-import android.content.pm.PackageInfo;
 import android.os.Bundle;
 import android.os.Looper;
 import android.view.Gravity;
@@ -20,6 +19,7 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.library.core.DirectMessageSelection;
 import ps.reso.instaeclipse.library.core.ImportRequest;
@@ -32,7 +32,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 
-/** Bindings observed in Instagram 454.0.0.0.55. The native adapter, media and receipts stay untouched. */
+/** Bindings of the Instagram builds {@link IgNames} knows (454, 460). The native adapter, media and receipts stay untouched. */
 public final class DirectLibraryHook {
     private static final String HOST = "com.instagram.android";
     private static final String THREAD = "com.instagram.model.direct.DirectThreadKey";
@@ -47,8 +47,7 @@ public final class DirectLibraryHook {
     public static void install(Context context, ClassLoader loader) {
         try {
             if (!HOST.equals(context.getPackageName())) return;
-            PackageInfo host = context.getPackageManager().getPackageInfo(HOST, 0);
-            if (!"454.0.0.0.55".equals(host.versionName) || host.getLongVersionCode() != 386005100L) return;
+            if (!IgNames.known()) return;
         } catch (Exception unavailable) {
             return;
         }
@@ -64,7 +63,7 @@ public final class DirectLibraryHook {
         }
         try {
             DirectInlinePreview.install(loader);
-            ModuleLog.line("(InstaEclipse | MediaLibrary) 454 conventional inline preview installed");
+            ModuleLog.line("(InstaEclipse | MediaLibrary) conventional inline preview installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             ModuleLog.error("(InstaEclipse | MediaLibrary) inline preview unavailable: " + DirectTrace.reason(mismatch));
         }
@@ -72,23 +71,24 @@ public final class DirectLibraryHook {
     }
 
     private static void hookMediaAction(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> modelClass = hostClass(loader, NATIVE_MODEL);
+        Class<?> modelClass = hostClass(loader, IgNames.c(NATIVE_MODEL));
         Class<?> identifierClass = hostClass(loader, MESSAGE);
         Method identifier = modelClass.getDeclaredMethod("A0d");
         identifier.setAccessible(true);
         Field serverId = field(identifierClass, "A02", String.class.getName());
-        Field kind = field(identifierClass, "A01", MEDIA_KIND);
+        Field kind = field(identifierClass, "A01", IgNames.c(MEDIA_KIND));
         Field sender = field(modelClass.getSuperclass(), "A1D", String.class.getName());
         if (identifier.getReturnType() != identifierClass) throw new NoSuchMethodException("Unexpected identifier");
 
+        String actionName = IgNames.m("0QtM.A08()"), actionKind = IgNames.c("X.0OHZ");
         Method action = null;
-        for (Method candidate : hostClass(loader, "X.0QtM").getDeclaredMethods()) {
+        for (Method candidate : hostClass(loader, IgNames.c("X.0QtM")).getDeclaredMethods()) {
             Class<?>[] types = candidate.getParameterTypes();
             // 454: an instance method (PUBLIC FINAL), not static; argument positions are the same.
-            if ("A08".equals(candidate.getName())
+            if (actionName.equals(candidate.getName())
                     && candidate.getReturnType() == void.class && types.length > 38
                     && types[0] == Activity.class && types[1] == View.class
-                    && SESSION.equals(types[2].getName()) && "X.0OHZ".equals(types[34].getName())
+                    && SESSION.equals(types[2].getName()) && actionKind.equals(types[34].getName())
                     && types[35] == modelClass && THREAD.equals(types[36].getName())
                     && MESSAGE_BASE.equals(types[38].getName())) {
                 if (action != null) throw new NoSuchMethodException("Ambiguous action");
@@ -132,11 +132,11 @@ public final class DirectLibraryHook {
                 }
             }
         });
-        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 message action installed");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) message action installed");
     }
 
     private static void hookSharedMedia(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> fragment = hostClass(loader, "X.0KWO");
+        Class<?> fragment = hostClass(loader, IgNames.c("X.0KWO"));
         Field threadKey = field(fragment, "A03", THREAD);
         Method getActivity = fragment.getMethod("getActivity");
         Method getView = fragment.getMethod("getView");
@@ -182,7 +182,7 @@ public final class DirectLibraryHook {
                 removeButton(buttons.remove(param.thisObject));
             }
         });
-        ModuleLog.line("(InstaEclipse | MediaLibrary) 454 shared media hook installed");
+        ModuleLog.line("(InstaEclipse | MediaLibrary) shared media hook installed");
     }
 
     @SuppressLint("DiscouragedApi")

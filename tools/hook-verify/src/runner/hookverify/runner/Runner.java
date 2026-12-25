@@ -163,6 +163,11 @@ public final class Runner {
         setStatic(module, "dexKitBridge", bridge);
         setStatic(module, "hostClassLoader", igLoader);
         setStatic(module, "moduleSourceDir", moduleSource);
+        try { // same as Module after the app context exists: the names of this Instagram build
+            Matcher v = Pattern.compile("(\\S+) \\((\\d+)\\)").matcher(System.getProperty("hookverify.apkVersion", ""));
+            if (v.matches()) Class.forName("ps.reso.instaeclipse.utils.core.IgNames", true, moduleLoader)
+                    .getMethod("select", String.class, long.class).invoke(null, v.group(1), Long.parseLong(v.group(2)));
+        } catch (ClassNotFoundException ignored) {}
         try { // same as Module.handleLoadPackage on the device
             Class.forName("ps.reso.instaeclipse.utils.core.StringTables", true, moduleLoader)
                     .getMethod("init", String.class).invoke(null, apk);
@@ -260,7 +265,10 @@ public final class Runner {
             case "context.getClassLoader()": return igLoader;
             // The Application context the Module hands to post-attach installs; the mock one is enough
             // for installs that only read resources or prefs from it.
-            case "context": return new android.app.Application();
+            case "context": return new android.app.Application() {
+                @Override public String getPackageName() { return "com.instagram.android"; }
+                @Override public android.content.Context getApplicationContext() { return this; }
+            };
             case "moduleSourceDir": return moduleSource;
             case "hostApplication": return new android.app.Application(); // mockable android.jar
             case "lpparam": {

@@ -29,7 +29,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
 public final class DirectStoreScanner {
     static final String HOST = "com.instagram.android";
     static final String DATABASE = "direct.db";
-    /** Schema version of {@code X.01ab} in 454.0.0.0.55. Another version is not read. */
+    /** Schema version of {@code X.01ab} in 454.0.0.0.55, the same in 460.0.0.30.74. Another version is not read. */
     static final int SCHEMA_VERSION = 15;
     private static final int PAGE = 50;
     private static final int MAX_ROWS_PER_SCAN = 100_000;

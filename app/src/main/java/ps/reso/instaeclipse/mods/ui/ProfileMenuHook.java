@@ -1083,6 +1083,7 @@ public final class ProfileMenuHook {
             else anchor.setRotation(0f);
         });
         activePopup = new java.lang.ref.WeakReference<>(popup);
+        GlassMenuHook.profileCard(popup, card, surfaceColor, cornerRadius, d);
         popup.showAtLocation(anchor, android.view.Gravity.TOP | android.view.Gravity.LEFT, popupX, popupY);
 
         if (animate) {

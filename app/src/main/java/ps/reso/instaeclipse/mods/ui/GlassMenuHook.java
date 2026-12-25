@@ -120,7 +120,15 @@ public final class GlassMenuHook {
     }
 
     /** Swaps a plain menu fill for the glass background. Never throws into the popup's show. */
+    static void profileCard(PopupWindow popup, View card, int color, float radius, float density) {
+        if (!on() || card.getBackground() == null) return;
+        MenuGlass glass = new MenuGlass(color, radius, card.getBackground(), density);
+        card.setBackground(glass);
+        remember(popup, glass);
+    }
+
     private static void prepare(PopupWindow pw) {
+        synchronized (styled) { if (styled.containsKey(pw)) return; }
         View content = pw.getContentView();
         if (content == null) return;
         if (IgColorRemapEngine.isModuleUiView(content) || content.getClass().getName().startsWith("ps.reso.")) return;

@@ -21,16 +21,7 @@ import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.ui.ResIds;
 
-/**
- * Stories over the whole screen (switch {@value #KEY}). Instagram gives a story a 9:16 box and
- * leaves the rest of a taller screen black, with the reply bar on it. Here the picture and its
- * stickers are scaled together until they cover the window; the header and the reply bar keep
- * their places and are drawn over it (Instagram already draws them after the media).
- *
- * <p>Covering a 19.5:9 screen cuts about 9% of the picture at each side. The page is clipped to
- * the screen's width, so the part that sticks out never shows on the next story while swiping.
- * Only view properties change, so everything can be put back when the switch goes off.
- */
+/** Preserve the complete frame and sticker coordinates. Extend only the chrome on tall screens. */
 public final class FullScreenStoryHook {
     static final String KEY = "full_screen_stories";
     private static final String TAG = "(InstaEclipse | FullScreenStory) ";
@@ -56,6 +47,8 @@ public final class FullScreenStoryHook {
     public static void watchActivity(Activity a) {
         View decor = a == null || a.getWindow() == null ? null : a.getWindow().getDecorView();
         if (decor == null || !watched.add(decor)) return;
+        dirty.add(decor);
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> dirty.add(decor));
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             try {
                 frame(decor);
@@ -74,19 +67,19 @@ public final class FullScreenStoryHook {
     }
 
     private static final Map<View, java.lang.ref.WeakReference<View>> ROOTS = new WeakHashMap<>();
-    private static long lastSearch;
+
+
+    private static final Set<View> dirty = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static void frame(View decor) {
         if (!on()) {
-            if (!scaled.isEmpty()) restore();
+            if (!scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
             return;
         }
         java.lang.ref.WeakReference<View> known = ROOTS.get(decor);
         View root = known == null ? null : known.get();
         if (root == null || !root.isAttachedToWindow()) {
-            long now = android.os.SystemClock.uptimeMillis();
-            if (now - lastSearch < 40) return;
-            lastSearch = now;
+            if (root == null && known != null && !dirty.remove(decor)) return;
             root = find(decor, "reel_viewer_root");
             ROOTS.put(decor, new java.lang.ref.WeakReference<>(root));
         }
@@ -106,22 +99,30 @@ public final class FullScreenStoryHook {
         return s > 1.001f && s <= MAX_SCALE ? s : 1f;
     }
 
+    static float fitScale(int w, int h, int winW, int winH) {
+        if (w <= 0 || h <= 0 || winW <= 0 || winH <= winW) return 1f;
+        return Math.min(cover(w, h, winW, winH), Math.min((float) winW / w, (float) winH / h));
+    }
+
     private static void apply(View decor, View page) {
         View media = find(page, "reel_viewer_media_container");
         View box = find(page, "reel_viewer_media_layout");
         if (media == null || !(box instanceof ViewGroup) || !media.isLaidOut() || !box.isLaidOut()) return;
         int winH = decor.getHeight();
         int top = -layoutTop(page, decor); // the window's top edge, seen from the page
-        float s = cover(media.getWidth(), media.getHeight(), page.getWidth(), winH);
-        if (s == 1f) return;
+        if (winH <= page.getWidth() || page.getWidth() <= 0 || media.getWidth() <= 0 || media.getHeight() <= 0) return;
+        float s = fitScale(media.getWidth(), media.getHeight(), page.getWidth(), winH);
         for (ViewGroup g = (ViewGroup) box; g != null; g = g.getParent() instanceof ViewGroup p ? p : null) {
             unclip(g);
             if (g == decor) break;
         }
         noCorners(box);
         float x = page.getWidth() / 2f, y = top + winH / 2f;
-        fit(media, page, s, x, y);
-        fit(find(page, "reel_sticker_overlay_container"), page, s, x, y);
+        // Keep native positioning when already at full width, including during the opening animation.
+        if (s != 1f || scaled.containsKey(media)) {
+            fit(media, page, s, x, y);
+            fit(find(page, "reel_sticker_overlay_container"), page, s, x, y);
+        }
         int boxTop = layoutTop(box, page);
         // Instagram's soft shadows behind the header and the reply bar follow the picture's new edges.
         stretch(find(page, "reel_viewer_top_shadow"), boxTop - top, true);

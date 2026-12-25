@@ -275,14 +275,18 @@ public final class GlassSheetHook {
         int c1 = remapped | 0xFF000000;
         for (int i = 0; i < g.getChildCount(); i++) {
             View ch = g.getChildAt(i);
-            if (ch.getWidth() < width * 0.9f) continue;
+            if (ch.getWidth() < width * 0.80f) continue;
             Drawable bg = ch.getBackground();
             int c = fillColor(bg);
             // List rows (Collaborators) keep a pressed-state list whose resting state is the fill.
             if (c == 0 && bg instanceof android.graphics.drawable.StateListDrawable sl) c = fillColor(sl.getCurrent());
             if (c != 0 && Color.alpha(c) > 0) {
                 int opaque = c | 0xFF000000;
-                if (sameSurface(opaque, c0, c1)) {
+                boolean group = ch instanceof ViewGroup && !ch.isClickable()
+                        && ch.getHeight() >= 96 * ch.getResources().getDisplayMetrics().density
+                        && Color.alpha(c) >= 230 && neutralNear(c, c0)
+                        && (bg instanceof GradientDrawable || bg instanceof ColorDrawable);
+                if (group || (ch.getWidth() >= width * 0.9f && sameSurface(opaque, c0, c1))) {
                     if (!clearedInner.containsKey(ch)) clearedInner.put(ch, ch.getBackground());
                     ch.setBackground(null);
                     if (!clearedLogged) {

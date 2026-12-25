@@ -80,7 +80,7 @@ public final class InlineDownloadButtons {
                     MethodMatcher.create().usingStrings("ReelViewerItemBinder.bindView")))) {
                 if (!md.isMethod()) continue;
                 Method m = md.getMethodInstance(cl);
-                if (!Modifier.isStatic(m.getModifiers())) continue;
+
                 int itemArg = -1;
                 Class<?>[] types = m.getParameterTypes();
                 for (int i = 0; i < types.length; i++) if (types[i] == reelItem) itemArg = i;
@@ -118,12 +118,19 @@ public final class InlineDownloadButtons {
         Object[] later = args.clone();
         for (int i = 0; i < args.length; i++) {
             Object holder = args[i];
-            if (i == itemArg || holder == null || viewFields(holder.getClass()).isEmpty()) continue;
+            if (i == itemArg || holder == null || (!(holder instanceof View) && viewFields(holder.getClass()).isEmpty())) continue;
             WAITING.put(holder, new java.lang.ref.WeakReference<>(args[itemArg]));
-            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                java.lang.ref.WeakReference<Object> now = WAITING.remove(holder);
-                if (now != null && now.get() == later[itemArg]) placedStory(later, itemArg);
-            });
+            android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+            for (int delay : new int[]{16, 80, 240, 600}) main.postDelayed(() -> {
+                java.lang.ref.WeakReference<Object> now = WAITING.get(holder);
+                if (now == null || now.get() != later[itemArg]) return;
+                try {
+                    if (!on() || placedStory(later, itemArg) || delay == 600) WAITING.remove(holder);
+                } catch (Throwable t) {
+                    WAITING.remove(holder);
+                    ModuleLog.error(TAG + "story bind: " + t.getClass().getSimpleName());
+                }
+            }, delay);
             return;
         }
     }
@@ -133,6 +140,7 @@ public final class InlineDownloadButtons {
         Object item = args[itemArg];
         for (int i = 0; i < args.length; i++) {
             if (i == itemArg || args[i] == null) continue;
+            if (args[i] instanceof View direct && fromHeader(direct, item)) return true;
             for (Field f : viewFields(args[i].getClass())) {
                 View root;
                 try {
@@ -140,13 +148,7 @@ public final class InlineDownloadButtons {
                 } catch (Throwable t) {
                     continue;
                 }
-                if (root == null) continue;
-                int menuId = ResIds.id(root.getContext(), "header_menu_button");
-                if (menuId == 0) return true;
-                View menu = root.findViewById(menuId);
-                if (menu == null) continue;
-                placeStoryButton(menu, item);
-                return true;
+                if (root != null && fromHeader(root, item)) return true;
             }
         }
         return false;
@@ -171,11 +173,30 @@ public final class InlineDownloadButtons {
         return out;
     }
 
-    private static void placeStoryButton(View menu, Object item) {
+    private static boolean fromHeader(View root, Object item) {
+        int id = ResIds.id(root.getContext(), "header_menu_button");
+        if (id == 0) return false;
+        int group = ResIds.id(root.getContext(), "reel_view_group");
+        int header = ResIds.id(root.getContext(), "reel_viewer_header_container");
+        View scope = root;
+        for (int i = 0; i < 9 && scope != null; i++) {
+            if (i == 0 || scope.getId() == group || scope.getId() == header) {
+                if (scope.getClass().getName().contains("ViewPager")) return false;
+                View menu = scope.findViewById(id);
+                if (menu != null) return placeStoryButton(menu, item);
+                if (scope.getId() == group) break;
+            }
+            scope = scope.getParent() instanceof View parent ? parent : null;
+        }
+        return false;
+    }
+
+    private static boolean placeStoryButton(View menu, Object item) {
         // The menu is one of the header's row of icons; some story cards wrap it once more.
         View at = menu;
         while (!(at.getParent() instanceof LinearLayout l && l.getOrientation() == LinearLayout.HORIZONTAL)) {
-            if (!(at.getParent() instanceof ViewGroup g) || g.getChildCount() != 1) return;
+            if (!(at.getParent() instanceof ViewGroup g) || g.getChildCount() > 6
+                    || g.getId() == ResIds.id(menu.getContext(), "reel_viewer_header_container")) return false;
             at = g;
         }
         LinearLayout row = (LinearLayout) at.getParent();
@@ -184,7 +205,7 @@ public final class InlineDownloadButtons {
         if (button == null) {
             int icon = ResIds.drawable(ctx, "instagram_download_pano_outline_24");
             if (icon == 0) icon = ResIds.drawable(ctx, "instagram_download_outline_24");
-            if (icon == 0) return;
+            if (icon == 0) icon = android.R.drawable.stat_sys_download;
             button = new ImageView(ctx);
             button.setTag(STORY_TAG);
             button.setImageResource(icon);
@@ -200,6 +221,7 @@ public final class InlineDownloadButtons {
         button.setVisibility(View.VISIBLE);
         final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(item);
         button.setOnClickListener(v -> downloadStory(activityOf(v), current.get()));
+        return true;
     }
 
     /** The Activity behind a view; story views can carry a plain themed context. */

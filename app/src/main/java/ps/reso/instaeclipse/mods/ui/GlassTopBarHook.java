@@ -772,10 +772,9 @@ public final class GlassTopBarHook {
                 if (pillHost != null) g.fadeFraction = 0f;
                 if (kind == SEARCH) g.noPage = true;
                 if (kind == PROFILE) {
-                    // The header rests right under this bar: a bar that fades out at its foot or
-                    // blurs what lies below it looks like the header slid up under it.
                     g.fades(top);
-                    g.fadeFraction = 0f;
+                    g.fadeFraction = 1f;
+                    g.profileGradient = true;
                     g.backdropOwnRect = true;
                 }
             }
@@ -906,15 +905,23 @@ public final class GlassTopBarHook {
             if (appBar instanceof ViewGroup g && appBar.getId() == appBarId
                     && appBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp) {
                 View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
-                if (tabs != null) GlassPinnedBar.keepTabs(appBar, tabs, top, true);
+                if (tabs != null) {
+                    GlassPinnedBar.keepTabs(appBar, tabs, top, true);
+                    // The tab strip and its full-width wrapper can each paint a second solid band.
+                    for (View strip = tabs; strip != null && strip != appBar;
+                         strip = strip.getParent() instanceof View parent ? parent : null) {
+                        if (strip.getHeight() > tabs.getHeight() + 1 || strip.getWidth() < top.getWidth() * .8f) break;
+                        if (strip.getBackground() instanceof ColorDrawable && Color.alpha(fillColor(strip.getBackground())) > 0)
+                            clear(strip);
+                    }
+                }
                 scrolled = lp.topMargin - appBar.getTop();
             }
             if (host == null) return;
             TopGlass g = glasses.get(0);
             reach(g, host, frame, scrolled, 10);
-            boolean moving = scrolled > 0;
-            g.fadeFraction = moving ? TopGlass.SOFT_END : 0f;
-            g.backdropOwnRect = !moving;
+            g.fadeFraction = 1f;
+            g.backdropOwnRect = true;
         }
 
         private boolean beforeDraw() {
@@ -1099,6 +1106,7 @@ public final class GlassTopBarHook {
         java.util.function.BooleanSupplier gate = GlassTopBarHook::homeOn;
         /** Optional cap on veil opacity (0..1); below 0 uses the resolved config directly. */
         float veilScale = 1f;
+        boolean profileGradient;
         float fadeFraction = 0.42f;
         /** The lower edge bends what passes under it; off where the bar fades into the page. */
         boolean lensEdge = true;
@@ -1235,7 +1243,7 @@ public final class GlassTopBarHook {
             // or white, which drew a darker strip behind the title on a page that isn't black.
             int tintRgb = p.tintMode == GlassConfig.TintMode.AUTO ? base : GlassLook.resolveTintColor(base, dark, p);
             boolean solidStyle = p.style == GlassConfig.Style.SOLID;
-            boolean edge = !solidStyle && !heavy && lensEdge && from < area.bottom && backdropArea.isEmpty()
+            boolean edge = !profileGradient && !solidStyle && !heavy && lensEdge && from < area.bottom && backdropArea.isEmpty()
                     && GlassLook.usesLens(p) && p.usesLens();
             boolean blurred = false;
             drawing = true;
@@ -1247,6 +1255,7 @@ public final class GlassTopBarHook {
                 } else {
                     blurred = true; // Solid or 0-blur Clear draws directly over the live feed.
                 }
+                if (!blurred && profileGradient && !solidStyle) blurred = true;
                 if (blurred) {
                     float a = p.tintAlpha(dark, !solidStyle);
                     if (!solidStyle && p.style != GlassConfig.Style.CLEAR) {
@@ -1256,6 +1265,7 @@ public final class GlassTopBarHook {
                         a = Math.min(0.92f, a * veilScale);
                     }
                     a += (0.84f - a) * veil;
+                    if (profileGradient && !solidStyle) a = Math.min(a, 0.38f);
                     fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * Math.max(0f, Math.min(1f, a))) << 24));
                     c.drawRect(area, fill);
 

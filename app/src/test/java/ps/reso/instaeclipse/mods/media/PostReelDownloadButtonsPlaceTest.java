@@ -24,6 +24,23 @@ public class PostReelDownloadButtonsPlaceTest {
         assertFalse(PostReelDownloadButtons.isBar((String) null));
     }
 
+    @Test public void theNextControlBelowNestedSaveSkipsTinyCounters() {
+        FrameLayout column = new FrameLayout(RuntimeEnvironment.getApplication());
+        FrameLayout wrapper = new FrameLayout(column.getContext());
+        View save = new View(column.getContext()), count = new View(column.getContext()), menu = new View(column.getContext());
+        column.addView(wrapper);
+        wrapper.addView(save);
+        column.addView(count);
+        column.addView(menu);
+        wrapper.layout(0, 100, 48, 164);
+        save.layout(0, 0, 48, 48);
+        count.layout(0, 148, 48, 160);
+        menu.layout(0, 168, 48, 216);
+        assertEquals(menu, PostReelDownloadButtons.nextAction(column, save, 1f));
+        menu.setVisibility(View.GONE);
+        assertEquals(null, PostReelDownloadButtons.nextAction(column, save, 1f));
+    }
+
     @Test public void theColumnOpensAboveTheMenuAndClosesAgain() {
         FrameLayout column = new FrameLayout(RuntimeEnvironment.getApplication());
         View[] items = new View[4]; // like, save, menu, audio

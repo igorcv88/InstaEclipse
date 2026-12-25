@@ -103,14 +103,14 @@ public final class PostReelDownloadButtons {
     private static final Map<View, java.lang.ref.WeakReference<Object>> BOUND = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<String, Boolean> BAR_ROWS = new ConcurrentHashMap<>();
     private static volatile Class<?> composeBase;
-    private static int binders, bound, shown;
+    private static int binders, bound, shown, calls, candidates;
     private static String lastPost = "";
 
     /** One line for the health report: why the button is or isn't there. */
     public static String status() {
         return "posts " + (postsOn() ? "on" : "off") + ", " + binders + " binders, " + bound + " bars bound, " + shown + " placed"
                 + (lastPost.isEmpty() ? "" : ", last: " + lastPost) + "; reels " + (reelsOn() ? "on" : "off")
-                + (lastReel.isEmpty() ? "" : ", last: " + lastReel);
+                + (lastReel.isEmpty() ? "" : ", last: " + lastReel) + "\nfeed callbacks " + calls + ", compact candidates " + candidates;
     }
 
     /** A feed binder's row type name is an action bar's ("FeedItem[compose_media_ufi]"). */
@@ -119,12 +119,83 @@ public final class PostReelDownloadButtons {
     }
 
     private static boolean isBar(Object binder, int type) {
-        return BAR_ROWS.computeIfAbsent(binder.getClass().getName() + type, k -> {
-            try {
-                return isBar(String.valueOf(binder.getClass().getMethod("getViewTypeName", int.class).invoke(binder, type)));
-            } catch (Throwable t) {
-                return false;
+        if (binder == null) return false;
+        String key = binder.getClass().getName() + ":" + type;
+        Boolean cached = BAR_ROWS.get(key);
+        if (cached != null) return cached;
+        try {
+            Method method = binder.getClass().getMethod("getViewTypeName", int.class);
+            method.setAccessible(true);
+            Object name = method.invoke(binder, type);
+            if (name == null) return false;
+            boolean match = isBar(name.toString());
+            if (match) BAR_ROWS.put(key, true);
+            return match;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean compactActions(ViewGroup host) {
+        float d = host.getResources().getDisplayMetrics().density;
+        int w = host.getWidth(), h = host.getHeight();
+        if (w < 240 * d || h < 36 * d || h > 88 * d) return false;
+        int[] pixels = drawBar(host, host.findViewWithTag(POST_TAG), 0, 0, w, h);
+        if (pixels == null) return false;
+        int bg = dominant(pixels);
+        // Require multiple separate left controls and an isolated Save glyph at the trailing edge.
+        int groups = 0, gap = w, last = -1, first = w;
+        for (int x = 0; x < w; x++) {
+            int ink = 0;
+            for (int y = h / 5; y < h * 4 / 5; y++) if (pixels[y*w+x] != bg) ink++;
+            if (ink < 2) { gap++; continue; }
+            if (gap >= 6*d) {
+                groups++;
+                if (x > w - 54*d && gap >= 42*d && groups >= 4 && first < 36*d) last = x;
             }
+            first = Math.min(first, x);
+            gap = 0;
+        }
+        return last >= 0 && gap >= 2*d && gap < 36*d;
+    }
+
+    private static void connect(ViewGroup host, Object media) {
+        BOUND.put(host, new java.lang.ref.WeakReference<>(media));
+        if (WATCHED.put(host, Boolean.TRUE) == null)
+            host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
+        host.post(() -> bindPost(host));
+    }
+
+    private static final Map<View, Object> GENERATIONS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static void invalidateBinding(ViewGroup host) {
+        if (host == null) return;
+        BOUND.remove(host);
+        View old = host.findViewWithTag(POST_TAG);
+        if (old != null) {
+            old.setOnClickListener(null);
+            old.setVisibility(View.GONE);
+        }
+    }
+
+    private static void inspectRow(View row, Object model, Object extra) {
+        Object generation = new Object();
+        GENERATIONS.put(row, generation);
+        row.post(() -> {
+            try {
+                if (GENERATIONS.get(row) != generation || !postsOn() || !row.isAttachedToWindow()) return;
+                ViewGroup host = hostOf(row, 0);
+                if (host == null) return;
+                invalidateBinding(host);
+                if (!compactActions(host)) return;
+                candidates++;
+                Object media = mediaIn(model, 4);
+                if (media == null) media = mediaIn(extra, 4);
+                if (media == null) media = mediaNear(row, 4);
+                if (media == null) { lastPost = "no post in the row"; return; }
+                bound++;
+                connect(host, media);
+            } catch (Throwable t) { onceError("feed-row", "post bind: " + t.getClass().getSimpleName()); }
         });
     }
 
@@ -143,18 +214,21 @@ public final class PostReelDownloadButtons {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                            if (!postsOn() || !(param.args[1] instanceof View row) || !isBar(param.thisObject, (int) param.args[0])) return;
+                            if (!postsOn() || !(param.args[1] instanceof View row)) return;
+                            calls++;
+                            invalidateBinding(hostOf(row, 0));
+                            if (!isBar(param.thisObject, (int) param.args[0])) {
+                                inspectRow(row, param.args[2], param.args[3]);
+                                return;
+                            }
+                            GENERATIONS.remove(row);
                             bound++;
-                            Object media = mediaIn(param.args[2], 2);
-                            if (media == null) media = mediaIn(param.args[3], 2);
+                            Object media = mediaIn(param.args[2], 4);
+                            if (media == null) media = mediaIn(param.args[3], 4);
                             if (media == null) { lastPost = "no post in the row"; return; }
                             ViewGroup host = hostOf(row, 0);
                             if (host == null) { lastPost = "unknown bar " + row.getClass().getName(); return; }
-                            BOUND.put(host, new java.lang.ref.WeakReference<>(media));
-                            if (WATCHED.put(host, Boolean.TRUE) == null) {
-                                host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
-                            }
-                            host.post(() -> bindPost(host));
+                            connect(host, media);
                         }
                     });
                     binders++;
@@ -228,6 +302,7 @@ public final class PostReelDownloadButtons {
             }
             java.lang.ref.WeakReference<Object> known = BOUND.get(host);
             ViewGroup list = host.getParent() instanceof ViewGroup g ? g : null;
+            if (known == null && WATCHED.containsKey(host)) return;
             if (known == null && (list == null || !isRecycler(list))) {
                 once("post-parent", "post bar parent " + (host.getParent() == null ? "null" : host.getParent().getClass().getName()));
                 return;
@@ -239,6 +314,10 @@ public final class PostReelDownloadButtons {
             if (h == 0 || host.getWidth() == 0) return;
             if (known == null && (h < 36 * d || h > 96 * d)) {
                 once("post-h" + h, "post bar height " + h);
+                if (existing != null) existing.setVisibility(View.GONE);
+                return;
+            }
+            if (known == null && !compactActions(host)) {
                 if (existing != null) existing.setVisibility(View.GONE);
                 return;
             }
@@ -359,7 +438,7 @@ public final class PostReelDownloadButtons {
         if (px == null) return true;
         int bg = dominant(px);
         // Save's rows: content in the right-most 48dp
-        int edge = W - Math.round(48 * d), top = -1, bottom = -1;
+        int edge = Math.max(0, W - Math.round(48 * d)), top = -1, bottom = -1;
         for (int y = 0; y < H; y++) {
             for (int x = edge; x < W; x++) {
                 if (px[y * W + x] != bg) {
@@ -542,7 +621,25 @@ public final class PostReelDownloadButtons {
             while (v != null && v.getParent() != column) v = v.getParent() instanceof View p && p != column ? p : null;
             if (v != null && v.getHeight() > 0 && v.getHeight() <= 96 * d && v.getTop() > 0) return v;
         }
-        return null;
+        int saveId = ResIds.id(column.getContext(), "clips_action_bar_save_button");
+        View save = saveId == 0 ? null : column.findViewById(saveId);
+        return nextAction(column, save, d);
+    }
+
+    static View nextAction(ViewGroup column, View save, float d) {
+        if (save == null || save.getHeight() <= 0) return null;
+        android.graphics.Rect bounds = new android.graphics.Rect(0, 0, save.getWidth(), save.getHeight());
+        column.offsetDescendantRectToMyCoords(save, bounds);
+        View nearest = null;
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View child = column.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getTop() < bounds.bottom
+                    || child.getHeight() < 16*d || child.getHeight() > 88*d
+                    || child.getTop() - bounds.bottom > 44*d
+                    || Math.abs((child.getLeft()+child.getRight()) / 2 - bounds.centerX()) > 18*d) continue;
+            if (nearest == null || child.getTop() < nearest.getTop()) nearest = child;
+        }
+        return nearest;
     }
 
     /** Moves the column up by {@code room} and what starts at the menu back down. */
@@ -591,7 +688,7 @@ public final class PostReelDownloadButtons {
     private static ImageView newButton(Context ctx, String tag) {
         int icon = ResIds.drawable(ctx, "instagram_download_pano_outline_24");
         if (icon == 0) icon = ResIds.drawable(ctx, "instagram_download_outline_24");
-        if (icon == 0) return null;
+        if (icon == 0) icon = android.R.drawable.stat_sys_download;
         ImageView b = new ImageView(ctx);
         b.setTag(tag);
         b.setImageResource(icon);

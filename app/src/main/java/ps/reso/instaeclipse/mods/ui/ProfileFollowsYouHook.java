@@ -231,13 +231,14 @@ public class ProfileFollowsYouHook {
                 if (!copy.getClass().getName().equals(bioLp.getClass().getName())) return false;
                 m.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
                 line = new FollowBadge(ctx);
+                line.setAlpha(0f);
                 line.setId(View.generateViewId()); // Instagram applies a ConstraintSet: every child needs an id
                 line.setTag(R.id.ie_follows_you_tag, LINE);
                 parent.addView(line, parent.indexOfChild(bio), copy);
                 final FollowBadge l = line;
-                bio.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> w.post(() -> pushBio(w, l)));
+                bio.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> alignBadge(w, l));
                 final View about = bio;
-                line.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> w.setTranslationY(about.getBottom() - (d - b) - b));
+                line.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> alignBadge(about, w));
             }
             line.show(text, followsMe, iFollow, GlassTabBarHook.darkMode(bio));
             pushBio(bio, line);
@@ -250,6 +251,17 @@ public class ProfileFollowsYouHook {
 
     /** Gives the bio a bottom padding of our line's height (Instagram re-applies its margins on
      *  every bind through a ConstraintSet, padding stays) and moves the line into that space. */
+    private static void alignBadge(View bio, View line) {
+        if (bio.getParent() == null || line.getParent() != bio.getParent()
+                || bio.getWidth() <= 0 || line.getHeight() <= 0 || bio.getHeight() < line.getHeight()) {
+            line.setAlpha(0f);
+            return;
+        }
+        line.setTranslationX(bio.getX() - line.getLeft());
+        line.setTranslationY(bio.getY() + bio.getHeight() - line.getHeight() - line.getTop());
+        line.setAlpha(1f);
+    }
+
     static void pushBio(View bio, View line) {
         View parent = (View) bio.getParent();
         if (parent == null || line.getParent() != parent) return;
@@ -259,7 +271,7 @@ public class ProfileFollowsYouHook {
         line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int h = show ? line.getMeasuredHeight() : 0;
-        line.setTranslationY(bio.getBottom() - h - line.getTop());
+
         Object o = bio.getTag(R.id.ie_follows_you_tag);
         int[] st = o instanceof int[] a ? a : null; // {Instagram's bottom padding, our extra}
         if (st == null) {
@@ -269,7 +281,14 @@ public class ProfileFollowsYouHook {
             st[0] = bio.getPaddingBottom(); // Instagram set its own padding again
             st[1] = 0;
         }
-        if (st[1] == h) return;
+        if (st[1] == h) {
+            alignBadge(bio, line);
+            return;
+        }
+        line.setAlpha(0f);
+        bio.postOnAnimation(() -> {
+            if (!bio.isLayoutRequested()) alignBadge(bio, line);
+        });
         st[1] = h;
         bio.setPaddingRelative(bio.getPaddingStart(), bio.getPaddingTop(), bio.getPaddingEnd(), st[0] + h);
     }

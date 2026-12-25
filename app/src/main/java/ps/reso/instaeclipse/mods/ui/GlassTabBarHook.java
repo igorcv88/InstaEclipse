@@ -121,8 +121,7 @@ public final class GlassTabBarHook {
         if (!FeatureFlags.glassTabBar || !FeatureFlags.glassReelsBehind) return;
         textureHooked = true;
         int n = 0;
-        // Reels only (SimpleVideoLayout). Feed videos (MediaFrameLayout) keep Instagram's SurfaceView:
-        // a TextureView there made every video frame redraw the bar's blur and the feed lagged.
+        // Feed playback uses its own switch, resolved separately in installFeedTexture().
         for (String name : new String[]{"com.instagram.ui.simplevideolayout.SimpleVideoLayout"}) {
             try {
                 Method m = Class.forName(name, false, cl).getDeclaredMethod("getEnforceTextureView");
@@ -187,7 +186,43 @@ public final class GlassTabBarHook {
         ModuleLog.line(TAG + "✅ floating gate " + gate.getDeclaringClass().getName() + "." + gate.getName());
     }
 
+    private static volatile boolean feedHooked, feedRequested;
+    static volatile String lastNavSource = "not drawn";
+    static String feedVideoStatus() {
+        return feedRequested ? "texture requested" : feedHooked ? "gate installed" : "no gate";
+    }
+
+    private static boolean feedGlass() {
+        return FeatureFlags.glassTopBar || FeatureFlags.glassSheets
+                || (FeatureFlags.glassTabBar && FeatureFlags.glassReelsBehind);
+    }
+
+    private static synchronized void installFeedTexture(DexKitBridge bridge, ClassLoader cl) {
+        if (Build.VERSION.SDK_INT < 31 || feedHooked || !feedGlass()) return;
+        try {
+            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
+                    MethodMatcher.create().name("getEnforceTextureView").paramCount(0).returnType("boolean")))) {
+                if (!md.isMethod() || !md.getClassName().endsWith(".MediaFrameLayout")) continue;
+                Method method = md.getMethodInstance(cl);
+                if (!ViewGroup.class.isAssignableFrom(method.getDeclaringClass())) continue;
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
+                        JitGuard.tick(param.method);
+                        if (!feedGlass()) return;
+                        feedRequested = true;
+                        param.setResult(true);
+                    }
+                });
+                feedHooked = true;
+                break;
+            }
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "feed texture: " + t.getClass().getSimpleName());
+        }
+    }
+
     public void install(DexKitBridge bridge, ClassLoader cl) {
+        installFeedTexture(bridge, cl);
         if (!floating() && !DexKitCache.isCacheValid()) return;
         try {
             Method gate = null;
@@ -1682,6 +1717,7 @@ public final class GlassTabBarHook {
         private final GlassLook.Cache cache = new GlassLook.Cache();
 
         private boolean bubbleMoving;
+        private boolean textureBehind;
 
         void draw(Canvas c, Rect b, View bar, int color) {
             GlassConfig.Snapshot snap = GlassConfig.current();
@@ -1696,6 +1732,10 @@ public final class GlassTabBarHook {
                 videoBehind = GlassLook.hasSurfaceVideoBehind(bar,
                         loc[0] + d.left * sx, loc[1] + d.top * sy,
                         loc[0] + d.right * sx, loc[1] + d.bottom * sy, scratch);
+            }
+            if (videoBehind) {
+                textureBehind = false;
+                lastNavSource = "surface fallback";
             }
             final boolean video = videoBehind;
             // Everything the picture depends on; the selection bubble and presses animate, so
@@ -1712,9 +1752,9 @@ public final class GlassTabBarHook {
                 for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).isPressed()) { pressed = true; break; }
             }
             boolean backdrop = !video && p.style != GlassConfig.Style.SOLID && GlassLook.needsBackdrop(p);
-            pace.live = GlassLook.usesLens(p);
+            pace.live = GlassLook.usesLens(p) && !textureBehind;
             boolean fresh = bubbleMoving || pressed || (backdrop && pace.timeToRecord(bar));
-            cache.live = GlassLook.usesLens(p);
+            cache.live = pace.live;
             // Room for the shadow, glow and selection bubble that reach past the bar.
             int m = Math.round(40f * density);
             if (cache.draw(c, Math.min(b.left, 0) - m, Math.min(b.top, 0) - m,
@@ -1896,7 +1936,9 @@ public final class GlassTabBarHook {
             c.drawRenderNode(clip);
             // A reel playing in a TextureView behind the bar: the blur only repaints when the bar
             // redraws, so keep redrawing while the video is there or the bar shows a frozen frame.
-            if (GlassLook.sawTextureVideo) {
+            textureBehind = GlassLook.sawTextureVideo;
+            lastNavSource = textureBehind ? "texture" : "view";
+            if (textureBehind) {
                 GlassLook.sawTextureVideo = false;
                 // About 30 times a second: the video under a blur can't show more, and each redraw
                 // walks the views behind the bar and blurs them again (every frame at 120 Hz was

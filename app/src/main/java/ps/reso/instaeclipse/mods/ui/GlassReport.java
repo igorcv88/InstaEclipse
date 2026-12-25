@@ -25,6 +25,8 @@ public final class GlassReport {
             } catch (ReflectiveOperationException ignored) {}
         }
         return "on: " + (on.isEmpty() ? "none" : String.join(", ", on)) + '\n'
+                + "Feed video: " + GlassTabBarHook.feedVideoStatus() + "; last top: " + GlassTopBarHook.lastTopSource
+                + "; last nav: " + GlassTabBarHook.lastNavSource + "; last popup: " + GlassMenuHook.lastBlur + '\n'
                 + "Reel comments: " + GlassSheetHook.commentStatus + '\n'
                 + materials()
                 + "refraction: " + (Build.VERSION.SDK_INT < 33 ? "needs Android 13" : GlassLook.broken ? "off after an error" : "available") + '\n'

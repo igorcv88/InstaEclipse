@@ -1101,6 +1101,7 @@ public final class GlassTopBarHook {
      * Glass backdrop for the top bar, status strip, and DM chat header, driven live by
      * {@link GlassConfig} and {@link GlassLook}.
      */
+    static volatile String lastTopSource = "not drawn";
     static final class TopGlass extends Drawable {
         final int color;
         final float density;
@@ -1228,7 +1229,7 @@ public final class GlassTopBarHook {
         }
 
         private final GlassLook.Cache cache = new GlassLook.Cache();
-        private boolean painted;
+        private boolean painted, textureBehind;
 
         boolean paint(Canvas c, View v, Rect area, int from, float alpha) {
             if (drawing || area.isEmpty()) return false;
@@ -1240,7 +1241,7 @@ public final class GlassTopBarHook {
                     backdropArea.left), backdropArea.top), backdropArea.right), backdropArea.bottom);
             key = GlassLook.Pace.mix(GlassLook.Pace.mix(key, (backdropOwnRect ? 1 : 0) + (noPage ? 2 : 0)), fadeFraction);
             boolean backdrop = p.style != GlassConfig.Style.SOLID && GlassLook.needsBackdrop(p);
-            cache.live = pace.live = GlassLook.usesLens(p);
+            cache.live = pace.live = GlassLook.usesLens(p) && !textureBehind;
             boolean fresh = backdrop && pace.timeToRecord(v);
             if (cache.draw(c, area.left, area.top, area.right, area.bottom, key, fresh,
                     rc -> painted = paintNow(rc, v, area, from, alpha))) return painted;
@@ -1391,7 +1392,16 @@ public final class GlassTopBarHook {
                 rc.drawColor(opaque);
                 if (down > 1) rc.scale(1f / down, 1f / down);
                 if (backdropOwnRect) rc.clipRect(0, m, bw, m + h);
-                if (!noPage) drawBehind(rc, branch.get(), ox, oy, bw, bh);
+                boolean previousTexture = GlassLook.sawTextureVideo;
+                GlassLook.sawTextureVideo = false;
+                try {
+                    if (!noPage) drawBehind(rc, branch.get(), ox, oy, bw, bh);
+                    textureBehind = GlassLook.sawTextureVideo;
+                    if (!noPage && !profileGradient) lastTopSource = textureBehind ? "texture" : "view";
+                    if (textureBehind && v.isShown()) v.postInvalidateDelayed(33);
+                } finally {
+                    GlassLook.sawTextureVideo = previousTexture;
+                }
             } finally {
                 recording--;
                 blur.endRecording();

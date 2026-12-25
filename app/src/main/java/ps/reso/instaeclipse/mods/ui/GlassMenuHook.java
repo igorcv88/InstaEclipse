@@ -337,6 +337,7 @@ public final class GlassMenuHook {
     }
 
     /** Glass background of one pop-up menu, wired live to {@link GlassConfig.Surface#SHEETS}. */
+    static volatile String lastBlur = "not drawn";
     static final class MenuGlass extends Drawable {
         final int color;
         private final float radius, density;
@@ -425,6 +426,7 @@ public final class GlassMenuHook {
                 }
                 rect.set(b);
                 float a = Math.min(solid ? 1f : 0.95f, p.tintAlpha(dark, blurred || solid) + GlassLook.textLift(p));
+                lastBlur = solid ? "solid" : blurred ? "window blur drawn" : "tint fallback";
                 if (!solid) a = Math.max(a, blurred ? .46f : (dark ? .86f : .90f));
                 fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
                 c.drawRoundRect(rect, radius, radius, fill);

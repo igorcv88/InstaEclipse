@@ -16,8 +16,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.library.core.ImportRequest;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -232,7 +232,7 @@ public final class DirectNativeHistory {
         DirectTrace.summary("native_history", "stage=declined reason=" + reason);
         try {
             XposedBridge.invokeOriginalMethod(failure, op, args); // Instagram's own failure path
-        } catch (ReflectiveOperationException | RuntimeException original) {
+        } catch (Throwable original) { // whatever Instagram's own method throws
             DirectTrace.summary("native_history", "stage=original_failed error=" + original.getClass().getSimpleName());
         }
     }

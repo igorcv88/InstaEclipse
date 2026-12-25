@@ -186,6 +186,10 @@ public class CustomFontHook {
                     n++;
                 }
                 XposedHelpers.setStaticObjectField(Typeface.class, "sSystemFontMap", map);
+            } catch (IllegalAccessError locked) {
+                // Newer Android refuses to replace the map; its sans-serif entries were already
+                // changed in place by patchSystemInPlace.
+                ModuleLog.line("(InstaEclipse | Font) system map is final, entries patched in place");
             } catch (Throwable t) { ModuleLog.error("(InstaEclipse | Font) system map: " + t); }
         } finally {
             loading.set(Boolean.FALSE);

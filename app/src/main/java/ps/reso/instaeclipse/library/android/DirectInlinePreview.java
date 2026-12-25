@@ -66,7 +66,7 @@ final class DirectInlinePreview {
             preview.hookVisual(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("inline_visual_install", "result=" + mismatch.getClass().getSimpleName());
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) visual inline unavailable: " + mismatch);
+            ps.reso.instaeclipse.utils.log.ModuleLog.error("(InstaEclipse | MediaLibrary) visual inline unavailable: " + DirectTrace.reason(mismatch));
         }
     }
 
@@ -92,7 +92,7 @@ final class DirectInlinePreview {
             ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) 454 compose inline installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             DirectTrace.summary("inline_compose_install", "result=" + mismatch.getClass().getSimpleName());
-            ps.reso.instaeclipse.utils.log.ModuleLog.line("(InstaEclipse | MediaLibrary) compose inline unavailable: " + mismatch);
+            ps.reso.instaeclipse.utils.log.ModuleLog.error("(InstaEclipse | MediaLibrary) compose inline unavailable: " + DirectTrace.reason(mismatch));
         }
         try {
             traceBinders(loader, "X.0BID", "X.0Yza", "BrX");

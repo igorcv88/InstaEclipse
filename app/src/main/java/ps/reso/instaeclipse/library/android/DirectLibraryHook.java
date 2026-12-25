@@ -55,18 +55,18 @@ public final class DirectLibraryHook {
         try {
             hookMediaAction(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(InstaEclipse | MediaLibrary) message action unavailable: " + mismatch);
+            ModuleLog.error("(InstaEclipse | MediaLibrary) message action unavailable: " + DirectTrace.reason(mismatch));
         }
         try {
             hookSharedMedia(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(InstaEclipse | MediaLibrary) shared media unavailable: " + mismatch);
+            ModuleLog.error("(InstaEclipse | MediaLibrary) shared media unavailable: " + DirectTrace.reason(mismatch));
         }
         try {
             DirectInlinePreview.install(loader);
             ModuleLog.line("(InstaEclipse | MediaLibrary) 454 conventional inline preview installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(InstaEclipse | MediaLibrary) inline preview unavailable: " + mismatch.getClass().getSimpleName());
+            ModuleLog.error("(InstaEclipse | MediaLibrary) inline preview unavailable: " + DirectTrace.reason(mismatch));
         }
         DirectLiveCapture.install(context, loader);
     }

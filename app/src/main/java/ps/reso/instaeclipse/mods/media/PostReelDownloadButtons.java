@@ -108,7 +108,7 @@ public final class PostReelDownloadButtons {
                 return;
             }
             // onLayout, not the constructor: the first feed rows can be made before our hooks are in
-            XposedBridge.hookMethod(host.getDeclaredMethod("onLayout", boolean.class, int.class, int.class, int.class, int.class),
+            XposedBridge.hookMethod(layoutPass(host),
                     new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
@@ -120,6 +120,15 @@ public final class PostReelDownloadButtons {
             ModuleLog.line(TAG + "post bar host " + host.getName());
         } catch (Throwable t) {
             ModuleLog.error(TAG + "❌ posts: " + t);
+        }
+    }
+
+    /** The host's own layout-pass method. 454's host does not override onLayout, only onMeasure. */
+    static java.lang.reflect.Method layoutPass(Class<?> host) throws NoSuchMethodException {
+        try {
+            return host.getDeclaredMethod("onLayout", boolean.class, int.class, int.class, int.class, int.class);
+        } catch (NoSuchMethodException inherited) {
+            return host.getDeclaredMethod("onMeasure", int.class, int.class);
         }
     }
 

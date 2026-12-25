@@ -174,7 +174,7 @@ public final class DirectLiveCapture {
                 discard("shared_media_model_hook_" + mismatch.getClass().getSimpleName());
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(InstaEclipse | MediaLibrary) live capture unavailable: " + mismatch);
+            ModuleLog.error("(InstaEclipse | MediaLibrary) live capture unavailable: " + DirectTrace.reason(mismatch));
         }
     }
 

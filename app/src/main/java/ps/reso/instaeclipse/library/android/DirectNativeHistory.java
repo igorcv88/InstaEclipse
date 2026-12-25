@@ -111,7 +111,7 @@ public final class DirectNativeHistory {
                     finishedMessage = finished;
                 }
             } catch (ReflectiveOperationException | LinkageError absent) {
-                ModuleLog.line("(InstaEclipse | Mirror) session-aware reader unavailable: " + absent.getClass().getSimpleName());
+                ModuleLog.error("(InstaEclipse | Mirror) session-aware reader unavailable: " + DirectTrace.reason(absent));
             }
             for (Constructor<?> c : page.getConstructors()) {
                 Class<?>[] t = c.getParameterTypes();
@@ -138,7 +138,7 @@ public final class DirectNativeHistory {
             });
             ModuleLog.line("(InstaEclipse | Mirror) native history: older-page failure handler installed (X.08IJ.A04)");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
-            ModuleLog.line("(InstaEclipse | Mirror) native history unavailable: " + mismatch.getClass().getSimpleName());
+            ModuleLog.error("(InstaEclipse | Mirror) native history unavailable: " + DirectTrace.reason(mismatch));
         }
     }
 

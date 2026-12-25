@@ -29,6 +29,12 @@ public final class DirectTrace {
         return Log.isLoggable(TAG, Log.DEBUG);
     }
 
+    /** Why an install failed: type, message (class or member names) and cause, for the release log. */
+    static String reason(Throwable failure) {
+        Throwable cause = failure.getCause();
+        return cause == null || cause == failure ? failure.toString() : failure + " <- " + cause;
+    }
+
     static String alias(String... values) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");

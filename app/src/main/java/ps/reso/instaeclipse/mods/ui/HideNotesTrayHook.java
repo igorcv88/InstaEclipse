@@ -95,16 +95,30 @@ public class HideNotesTrayHook {
 
     static final String TRAY_TAG = "DirectInboxNotesTray";
 
+    /** R8 merges lambdas of one shape into a class that picks its body by the int field {@code $t}. */
+    static boolean sharedLambda(Class<?> lambda) {
+        for (java.lang.reflect.Field f : lambda.getDeclaredFields()) {
+            if (f.getType() == int.class && "$t".equals(f.getName())) return true;
+        }
+        return false;
+    }
+
     private static boolean installTaggedTray(DexKitBridge bridge) {
         try {
             ClassLoader cl = ps.reso.instaeclipse.Xposed.Module.hostClassLoader;
-            Object unit = Class.forName("kotlin.Unit", false, cl).getField("INSTANCE").get(null);
+            Object unit = ps.reso.instaeclipse.utils.core.KotlinUnit.orNull(cl);
             int n = 0;
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
                     .usingEqStrings(java.util.List.of(TRAY_TAG)).name("invoke")
                     .returnType("java.lang.Object")))) {
                 java.lang.reflect.Method m = md.getMethodInstance(cl);
                 if (m.getParameterCount() < 2) continue; // composable lambdas get (…, Composer, Int)
+                if (sharedLambda(m.getDeclaringClass())) {
+                    // On 454 the tray shares its class with other Direct components: skipping
+                    // invoke() would blank those too. The hooks around this one cover the tray there.
+                    ModuleLog.line(TAG + "tagged tray shares " + md.getClassName() + " with other components, left alone");
+                    continue;
+                }
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);

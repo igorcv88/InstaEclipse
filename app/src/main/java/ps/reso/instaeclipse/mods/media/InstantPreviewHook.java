@@ -24,6 +24,7 @@ import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.core.JitGuard;
+import ps.reso.instaeclipse.utils.core.KotlinUnit;
 import ps.reso.instaeclipse.utils.dialog.IeDialog;
 import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
@@ -70,8 +71,11 @@ public class InstantPreviewHook {
                         Activity act = InstantUploadHook.currentActivity();
                         if (shot == null || shot.isRecycled() || act == null || act.isFinishing()) return;
                         Object[] args = p.args.clone();
+                        // Hold first, then ask: a failure in between must not leave a dialog open
+                        // for a photo that is already on its way. The caller only compares the result
+                        // with COROUTINE_SUSPENDED, so null is as good as Unit.
+                        p.setResult(KotlinUnit.orNull(cl));
                         FeedVideoDownloadHook.mainHandler.post(() -> show(act, run, self, args, shot));
-                        p.setResult(unit(cl));
                     } catch (Throwable t) {
                         ModuleLog.error(TAG + "⚠️ hold: " + t);
                     }
@@ -83,10 +87,6 @@ public class InstantPreviewHook {
             ModuleLog.error(TAG + "⚠️ install: " + t);
             FeatureStatusTracker.setBroken(STATUS);
         }
-    }
-
-    private static Object unit(ClassLoader cl) throws Throwable {
-        return Class.forName("kotlin.Unit", false, cl).getField("INSTANCE").get(null);
     }
 
     private Class<?> findStep(ClassLoader cl) {
@@ -200,7 +200,7 @@ public class InstantPreviewHook {
         try {
             owner = camera.get(step);
             original = captured.get(owner);
-            Object unit = unit(step.getClass().getClassLoader());
+            Object unit = KotlinUnit.orNull(step.getClass().getClassLoader());
             captured.set(owner, Proxy.newProxyInstance(step.getClass().getClassLoader(),
                     new Class<?>[]{captured.getType()}, (proxy, method, a) -> switch (method.getName()) {
                         case "hashCode" -> System.identityHashCode(proxy);

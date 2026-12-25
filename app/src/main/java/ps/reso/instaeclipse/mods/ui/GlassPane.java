@@ -80,6 +80,7 @@ final class GlassPane {
         }
         RenderNode clip = (RenderNode) clipNode, blur = (RenderNode) blurNode;
         boolean lens = GlassLook.usesLens(p);
+        pace.live = lens;
         int m = Math.round(GlassLook.MARGIN_DP * density);
         int key = (p.effectFingerprint() * 31) ^ (lens ? 1 : 0);
         boolean moved = false;

@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Warna tint</string>
     <string name="ig_glass_param_edge">Sorotan tepi</string>
     <string name="ig_glass_param_edge_sub">Garis terang di sekeliling kaca</string>
+    <string name="ig_glass_param_strength">Kekuatan refraksi</string>
+    <string name="ig_glass_param_strength_sub">Seberapa jauh tepi membelokkan gambar</string>
+    <string name="ig_glass_param_rim_width">Lebar tepi</string>
+    <string name="ig_glass_param_rim_width_sub">Ketebalan garis terang</string>
+    <string name="ig_glass_param_dynamic">Cahaya dinamis</string>
+    <string name="ig_glass_param_dynamic_sub">Seberapa tepi bereaksi pada yang lewat di belakang</string>
+    <string name="ig_glass_param_bevel">Cahaya bevel</string>
+    <string name="ig_glass_param_bevel_sub">Cahaya di dalam tepi melengkung</string>
     <string name="ig_glass_param_glow">Cahaya kaca</string>
     <string name="ig_glass_param_glow_sub">Kilau cahaya lembut pada permukaan</string>
     <string name="ig_glass_param_shadow">Bayangan</string>

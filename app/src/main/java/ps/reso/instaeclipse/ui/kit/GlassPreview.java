@@ -725,26 +725,29 @@ public final class GlassPreview extends View {
         pill.set(0, 0, w, barH);
         noteBody(pill, 0f);
         int baseColor = dark ? 0xFF0E1014 : Color.WHITE;
-        int tintRgb = GlassLook.resolveTintColor(baseColor, dark, p, accentColorOverride);
+        int tintRgb = p.tintMode == GlassConfig.TintMode.AUTO ? baseColor
+                : GlassLook.resolveTintColor(baseColor, dark, p, accentColorOverride);
         boolean solid = p.style == GlassConfig.Style.SOLID;
+        boolean edge = p.usesLens() && GlassLook.usesLens(p) && canUseHardwareBackdrop(canvas);
 
         int layer = canvas.saveLayer(0, 0, w, barH, null);
         boolean blurred = false;
         if (!solid && GlassLook.needsBackdrop(p) && canUseHardwareBackdrop(canvas)) {
-            blurred = drawBackdrop(canvas, w, h, dark, pill, 0f, p, false, true, false,
-                    p.style == GlassConfig.Style.CLEAR ? 2f : 8f, 0f, false);
+            blurred = drawBackdrop(canvas, w, h, dark, pill, 0f, p, false, true, edge,
+                    edge || p.style == GlassConfig.Style.CLEAR ? 2f : 8f, 0f, false);
+            edge &= blurred;
         }
         float a = p.tintAlpha(dark, !solid && (blurred || !GlassLook.needsBackdrop(p)));
         if (!solid && p.style != GlassConfig.Style.CLEAR) a = Math.min(0.92f, a + 0.08f);
         fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
         canvas.drawRect(pill, fill);
-        if (!solid) {
+        if (!solid && !edge) {
             float fadeStart = barH * 0.62f;
             fadePaint.setShader(new LinearGradient(0, fadeStart, 0, barH,
                     new int[]{0x00000000, 0x35000000, 0xA8000000, 0xFF000000},
                     new float[]{0f, 0.35f, 0.75f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, fadeStart, w, barH, fadePaint);
-        } else if (p.edgeHighlight > 0) {
+        } else if (solid && p.edgeHighlight > 0) {
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(1f, density * 0.75f));
@@ -982,7 +985,8 @@ public final class GlassPreview extends View {
                     lShader = GlassLook.newLens();
                     if (primarySlot) lens = lShader; else lens2 = lShader;
                 }
-                moved = GlassLook.setUniforms(lShader, m, pw, ph, pr, density, p,
+                moved = pr <= 0f && box.top <= 0f && box.bottom < h ? GlassLook.setBarUniforms(lShader, m, pw, ph, density, p, 1)
+                        : GlassLook.setUniforms(lShader, m, pw, ph, pr, density, p,
                         GlassLook.wash(dark ? Color.BLACK : Color.WHITE, dark, p, accentColorOverride, extraWash), bar);
             }
             if (key != oldKey || moved) {

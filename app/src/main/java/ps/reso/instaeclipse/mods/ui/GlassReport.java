@@ -25,9 +25,22 @@ public final class GlassReport {
             } catch (ReflectiveOperationException ignored) {}
         }
         return "on: " + (on.isEmpty() ? "none" : String.join(", ", on)) + '\n'
+                + materials()
                 + "refraction: " + (Build.VERSION.SDK_INT < 33 ? "needs Android 13" : GlassLook.broken ? "off after an error" : "available") + '\n'
                 + "panes drawn: " + GlassPane.drawn() + '\n'
                 + "chat bubbles: " + GlassClassicBubbles.status() + '\n'
                 + "bottom bar gap: " + GlassTabBarHook.bottomGap() + " px\n";
+    }
+
+    /** The material of each surface, as the report of a phone where it looks wrong must show it. */
+    private static String materials() {
+        StringBuilder out = new StringBuilder();
+        for (GlassConfig.Surface at : GlassConfig.Surface.values()) {
+            GlassConfig.Params p = GlassConfig.resolve(at);
+            out.append(at.id).append(": ").append(p.style.id).append(" blur ").append(p.blur).append(" refraction ").append(p.refraction)
+                    .append('/').append(p.edgeStrength).append(" dispersion ").append(p.chromaticAberration)
+                    .append(" tint ").append(p.tint).append(' ').append(p.tintMode.id).append('\n');
+        }
+        return out.toString();
     }
 }

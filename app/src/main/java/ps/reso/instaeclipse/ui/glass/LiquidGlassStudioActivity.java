@@ -70,7 +70,7 @@ public final class LiquidGlassStudioActivity extends AppCompatActivity
     private GlassConfig.Snapshot snapshot;
     private GlassConfig.Surface previewSurface = GlassConfig.Surface.NAV_BAR;
     private boolean previewDark;
-    private boolean advancedOpen;
+    private boolean advancedOpen = true;
     /** Opened from the InstaEclipse menu inside Instagram (in a task of its own). */
     private boolean openedFromInstagram;
 
@@ -103,7 +103,7 @@ public final class LiquidGlassStudioActivity extends AppCompatActivity
         if (state != null) {
             GlassConfig.Surface ps = GlassConfig.Surface.parse(state.getString(STATE_PREVIEW_SURFACE, null));
             if (ps != null) previewSurface = ps;
-            advancedOpen = state.getBoolean(STATE_ADVANCED_OPEN, false);
+            advancedOpen = state.getBoolean(STATE_ADVANCED_OPEN, true);
         }
 
         openedFromInstagram = isOpenedFromInstagram(getIntent());
@@ -567,42 +567,51 @@ public final class LiquidGlassStudioActivity extends AppCompatActivity
         // Optics & material (only when not Solid)
         if (!solid) {
             RowGroup optics = Ui.section(controlsRoot, getString(R.string.ig_glass_section_optics));
-            if (!topBarOnly) {
-                LinearLayout depthRow = sliderRow(getString(R.string.ig_glass_param_depth),
-                        getString(R.string.ig_glass_param_depth_sub), p.depth, GlassPreview.Focus.EDGE, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.depth = v;
-                            sink.accept(b.build());
-                        });
-                LinearLayout chromaRow = sliderRow(getString(R.string.ig_glass_param_chroma),
-                        getString(R.string.ig_glass_param_chroma_sub), p.chromaticAberration, GlassPreview.Focus.EDGE, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.chromaticAberration = v;
-                            sink.accept(b.build());
-                        });
-                depthRow.setVisibility(p.refraction > 0 ? View.VISIBLE : View.GONE);
-                chromaRow.setVisibility(p.refraction > 0 ? View.VISIBLE : View.GONE);
+            LinearLayout depthRow = sliderRow(getString(R.string.ig_glass_param_depth),
+                    getString(R.string.ig_glass_param_depth_sub), p.depth, GlassPreview.Focus.EDGE, v -> {
+                        GlassConfig.Params.Builder b = activeParams().toBuilder();
+                        b.depth = v;
+                        sink.accept(b.build());
+                    });
+            LinearLayout chromaRow = sliderRow(getString(R.string.ig_glass_param_chroma),
+                    getString(R.string.ig_glass_param_chroma_sub), p.chromaticAberration, GlassPreview.Focus.EDGE, v -> {
+                        GlassConfig.Params.Builder b = activeParams().toBuilder();
+                        b.chromaticAberration = v;
+                        sink.accept(b.build());
+                    });
+            LinearLayout strengthRow =
+                    sliderRow(getString(R.string.ig_glass_param_strength),
+                            getString(R.string.ig_glass_param_strength_sub), p.edgeStrength, GlassPreview.Focus.EDGE, v -> {
+                                GlassConfig.Params.Builder b = activeParams().toBuilder();
+                                b.edgeStrength = v;
+                                sink.accept(b.build());
+                            });
+            depthRow.setVisibility(p.refraction > 0 && !topBarOnly ? View.VISIBLE : View.GONE);
+            chromaRow.setVisibility(p.refraction > 0 ? View.VISIBLE : View.GONE);
 
-                // Toggle dependent lens rows in place so dragging across 0 never cancels the touch gesture.
-                optics.addView(sliderRow(getString(R.string.ig_glass_param_refraction),
-                        getString(R.string.ig_glass_param_refraction_sub), p.refraction, GlassPreview.Focus.BODY, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.refraction = v;
-                            sink.accept(b.build());
-                            int vis = v > 0 ? View.VISIBLE : View.GONE;
-                            if (depthRow.getVisibility() != vis) depthRow.setVisibility(vis);
-                            if (chromaRow.getVisibility() != vis) chromaRow.setVisibility(vis);
-                        }));
-                optics.addView(depthRow);
-                optics.addView(chromaRow);
-            }
+            strengthRow.setVisibility(p.refraction > 0 ? View.VISIBLE : View.GONE);
+
+            // Toggle dependent lens rows in place so dragging across 0 never cancels the touch gesture.
+            optics.addView(sliderRow(getString(R.string.ig_glass_param_refraction),
+                    getString(R.string.ig_glass_param_refraction_sub), p.refraction, GlassPreview.Focus.BODY, v -> {
+                        GlassConfig.Params.Builder b = activeParams().toBuilder();
+                        b.refraction = v;
+                        sink.accept(b.build());
+                        int vis = v > 0 ? View.VISIBLE : View.GONE;
+                        if (!topBarOnly && depthRow.getVisibility() != vis) depthRow.setVisibility(vis);
+                        if (strengthRow.getVisibility() != vis) strengthRow.setVisibility(vis);
+                        if (chromaRow.getVisibility() != vis) chromaRow.setVisibility(vis);
+                    }));
+            optics.addView(strengthRow);
+            optics.addView(depthRow);
+            optics.addView(chromaRow);
             optics.addView(sliderRow(getString(R.string.ig_glass_param_vibrancy),
                     getString(R.string.ig_glass_param_vibrancy_sub), p.vibrancy, GlassPreview.Focus.BODY, v -> {
                         GlassConfig.Params.Builder b = activeParams().toBuilder();
                         b.vibrancy = v;
                         sink.accept(b.build());
                     }));
-            if (!topBarOnly && Build.VERSION.SDK_INT < 33) {
+            if (Build.VERSION.SDK_INT < 33) {
                 Ui.note(optics, getString(R.string.ig_glass_lens_api_note));
             }
         }
@@ -611,34 +620,52 @@ public final class LiquidGlassStudioActivity extends AppCompatActivity
         boolean showShadow = (previewSurface == GlassConfig.Surface.NAV_BAR
                 && snapshot.navMode != GlassConfig.NavMode.CLASSIC)
                 || previewSurface == GlassConfig.Surface.CHATS;
-        boolean showEdge = !topBarOnly || solid;
         boolean showGlow = !solid && !topBarOnly;
-        if (showEdge || showGlow || showShadow) {
-            RowGroup lighting = Ui.section(controlsRoot, getString(R.string.ig_glass_section_lighting));
-            if (showEdge) {
-                lighting.addView(sliderRow(getString(R.string.ig_glass_param_edge),
-                        getString(R.string.ig_glass_param_edge_sub), p.edgeHighlight, GlassPreview.Focus.EDGE, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.edgeHighlight = v;
-                            sink.accept(b.build());
-                        }));
-            }
-            if (showGlow) {
-                lighting.addView(sliderRow(getString(R.string.ig_glass_param_glow),
-                        getString(R.string.ig_glass_param_glow_sub), p.glassGlow, GlassPreview.Focus.BODY, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.glassGlow = v;
-                            sink.accept(b.build());
-                        }));
-            }
-            if (showShadow) {
-                lighting.addView(sliderRow(getString(R.string.ig_glass_param_shadow),
-                        getString(R.string.ig_glass_param_shadow_sub), p.shadow, GlassPreview.Focus.SHADOW, v -> {
-                            GlassConfig.Params.Builder b = activeParams().toBuilder();
-                            b.shadow = v;
-                            sink.accept(b.build());
-                        }));
-            }
+        RowGroup lighting = Ui.section(controlsRoot, getString(R.string.ig_glass_section_lighting));
+        lighting.addView(sliderRow(getString(R.string.ig_glass_param_edge),
+                getString(R.string.ig_glass_param_edge_sub), p.edgeHighlight, GlassPreview.Focus.EDGE, v -> {
+                    GlassConfig.Params.Builder b = activeParams().toBuilder();
+                    b.edgeHighlight = v;
+                    sink.accept(b.build());
+                }));
+        if (!solid) {
+            lighting.addView(
+                    sliderRow(getString(R.string.ig_glass_param_rim_width),
+                            getString(R.string.ig_glass_param_rim_width_sub), p.rimWidth, GlassPreview.Focus.EDGE, v -> {
+                                GlassConfig.Params.Builder b = activeParams().toBuilder();
+                                b.rimWidth = v;
+                                sink.accept(b.build());
+                            }));
+            lighting.addView(
+                    sliderRow(getString(R.string.ig_glass_param_dynamic),
+                            getString(R.string.ig_glass_param_dynamic_sub), p.dynamicLight, GlassPreview.Focus.EDGE, v -> {
+                                GlassConfig.Params.Builder b = activeParams().toBuilder();
+                                b.dynamicLight = v;
+                                sink.accept(b.build());
+                            }));
+            lighting.addView(
+                    sliderRow(getString(R.string.ig_glass_param_bevel),
+                            getString(R.string.ig_glass_param_bevel_sub), p.bevelLight, GlassPreview.Focus.EDGE, v -> {
+                                GlassConfig.Params.Builder b = activeParams().toBuilder();
+                                b.bevelLight = v;
+                                sink.accept(b.build());
+                            }));
+        }
+        if (showGlow) {
+            lighting.addView(sliderRow(getString(R.string.ig_glass_param_glow),
+                    getString(R.string.ig_glass_param_glow_sub), p.glassGlow, GlassPreview.Focus.BODY, v -> {
+                        GlassConfig.Params.Builder b = activeParams().toBuilder();
+                        b.glassGlow = v;
+                        sink.accept(b.build());
+                    }));
+        }
+        if (showShadow) {
+            lighting.addView(sliderRow(getString(R.string.ig_glass_param_shadow),
+                    getString(R.string.ig_glass_param_shadow_sub), p.shadow, GlassPreview.Focus.SHADOW, v -> {
+                        GlassConfig.Params.Builder b = activeParams().toBuilder();
+                        b.shadow = v;
+                        sink.accept(b.build());
+                    }));
         }
 
         // Selection lens (only relevant on Nav bar)

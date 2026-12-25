@@ -51,6 +51,9 @@ public final class GlassLook {
         private static Boolean on;
         private Object node;
 
+        /** Live glass paints itself again on every frame: a cached layer would only add a copy. */
+        boolean live;
+
         static boolean on() {
             if (on == null) on = Build.VERSION.SDK_INT >= 29
                     && !"0".equals(ps.reso.instaeclipse.Xposed.Module.debugProp("debug.instaeclipse.glasscache"));
@@ -67,7 +70,7 @@ public final class GlassLook {
          */
         @android.annotation.TargetApi(29)
         boolean draw(Canvas c, int l, int t, int r, int b, long key, boolean fresh, java.util.function.Consumer<Canvas> body) {
-            if (!on() || !c.isHardwareAccelerated() || r <= l || b <= t) return false;
+            if (live || !on() || !c.isHardwareAccelerated() || r <= l || b <= t) return false;
             key = Pace.mix(Pace.mix(Pace.mix(Pace.mix(key, l), t), r), b);
             if (!fresh && hasKey && key == lastKey && node instanceof android.graphics.RenderNode old && old.hasDisplayList()) {
                 c.drawRenderNode(old);
@@ -109,6 +112,11 @@ public final class GlassLook {
         private long key = Long.MIN_VALUE;
         private boolean queued;
         private final long gap;
+        /**
+         * Glass one can see through: recorded with every redraw. A picture even one frame old
+         * jumps against the page moving next to it, which shows as flicker while scrolling.
+         */
+        boolean live;
 
         Pace() { this(BACKDROP_GAP_MS); }
 
@@ -134,6 +142,11 @@ public final class GlassLook {
 
         private boolean dueNow(View host, long geometry, boolean hasPicture) {
             long now = android.os.SystemClock.uptimeMillis();
+            if (live) {
+                at = now;
+                key = geometry;
+                return true;
+            }
             watchScroll(host);
             long g = gap;
             if (scrolling(now)) g = Math.max(g, SCROLL_GAP_MS);   // smooth scrolling: the glass catches up when the page settles
@@ -158,6 +171,7 @@ public final class GlassLook {
          */
         boolean timeToRecord(View host) {
             long now = android.os.SystemClock.uptimeMillis();
+            if (live) return true;
             watchScroll(host);
             long g = gap;
             if (scrolling(now)) g = Math.max(g, SCROLL_GAP_MS);
@@ -180,6 +194,62 @@ public final class GlassLook {
         /** Same for whole numbers (colours, ids), kept exact. */
         static long mix(long h, long v) {
             return h * 1_000_003L + v;
+        }
+    }
+
+    /** True when something drawn behind {@code target} is about to be redrawn in this frame. */
+    static boolean dirtyBehind(View target) {
+        View cur = target;
+        while (cur != null && cur.getId() != android.R.id.content && cur.getParent() instanceof ViewGroup parent) {
+            float z = cur.getZ();
+            boolean before = true;
+            for (int i = 0, n = parent.getChildCount(); i < n; i++) {
+                View s = parent.getChildAt(i);
+                if (s == cur) { before = false; continue; }
+                float sz = s.getZ();
+                if (before ? sz > z : sz >= z) continue;
+                if (s.getVisibility() == View.VISIBLE && s.getWidth() > 0 && s.isDirty()) return true;
+            }
+            cur = parent;
+        }
+        return false;
+    }
+
+    /**
+     * When a live glass redraws: in the pre-draw of every frame in which something behind it
+     * changes, whatever moved it (a list, Compose, a pager, a loaded photo). Redrawing the glass
+     * itself marks nothing behind it, so a still page costs nothing. A page that reports a change
+     * in every single frame for seconds (a video, or a view that never settles) is followed at
+     * a tenth of a second instead. Asked from pre-draw only.
+     */
+    static final class Damage {
+        static final long LONG_MS = 3000, SLOW_GAP_MS = 100;
+        private long since = -1, last;
+        private boolean queued;
+
+        boolean due(View host) {
+            long now = android.os.SystemClock.uptimeMillis();
+            int d = decide(dirtyBehind(host), now);
+            if (d < 0 && !queued) {
+                queued = true;
+                host.postDelayed(() -> {
+                    queued = false;
+                    host.invalidate();
+                }, -d);
+            }
+            return d > 0;
+        }
+
+        /** 1: redraw, 0: nothing changed, below 0: redraw in that many milliseconds. */
+        int decide(boolean dirty, long now) {
+            if (!dirty) {
+                since = -1;
+                return 0;
+            }
+            if (since < 0) since = now;
+            if (now - since >= LONG_MS && now - last < SLOW_GAP_MS) return (int) (now - last - SLOW_GAP_MS);
+            last = now;
+            return 1;
         }
     }
 
@@ -342,6 +412,12 @@ public final class GlassLook {
                 ? RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
                 : null;
         if (lens != null && usesLens(p)) {
+            if (p.vibrancy > 0) {                                // colours first, then blur, then the lens
+                ColorMatrix cm = new ColorMatrix();
+                cm.setSaturation(p.vibrancyScale());
+                RenderEffect vivid = RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(cm));
+                base = base != null ? RenderEffect.createChainEffect(base, vivid) : vivid;
+            }
             return chainLens(lens, base);
         }
         if (p.vibrancy > 0) {
@@ -376,6 +452,25 @@ public final class GlassLook {
         float r = Math.min(radius, Math.min(w, h) / 2f);
         return GlassLens.set(lens, margin, margin, w, h, new float[]{r, r, r, r},
                 GlassLens.look(p, w, h, r, density, wash, bar));
+    }
+
+    /**
+     * The lens of a full-width bar, recorded at 1/{@code down} of its size: only its lower edge
+     * is glass edge, the other three lie far outside, so nothing shows where the bar meets the
+     * status bar. The edge light is weaker than on a floating piece.
+     */
+    @android.annotation.TargetApi(33)
+    public static boolean setBarUniforms(Object lens, float margin, float w, float h, float density,
+                                         GlassConfig.Params p, int down) {
+        float far = 96f * density / down, d = density / down;
+        GlassLens.Look k = GlassLens.look(p, w / down + 2 * far, h / down + far, 0f, d, 0, false);
+        k.band = Math.min(k.band, h / down * GlassLens.MAX_BAND_FRACTION);
+        k.shift = k.band * GlassLens.MAX_SHIFT_FRACTION * p.edgeStrength / 100f;
+        k.core = 0f;
+        k.contour *= 0.5f;
+        k.highlight *= 0.5f;
+        return GlassLens.set(lens, margin / down - far, margin / down - far, w / down + 2 * far, h / down + far,
+                new float[4], k);
     }
 
     /**
@@ -518,7 +613,7 @@ public final class GlassLook {
         // Interactive press bloom radiating under the touched tab/control.
         if (press > 0.01f) {
             float bloomR = Math.max(r.height() * 1.1f, 56f * density);
-            int pAlpha = Math.round(255 * (dark ? 0.34f : 0.44f) * f * Math.min(1f, press));
+            int pAlpha = Math.round(255 * (solid ? (dark ? 0.34f : 0.44f) : 0.12f) * f * Math.min(1f, press));
             touchGlowPaint.setStyle(Paint.Style.FILL);
             touchGlowPaint.setShader(new RadialGradient(touchX, touchY, bloomR,
                     (pAlpha << 24) | hiCol, 0x00FFFFFF, Shader.TileMode.CLAMP));

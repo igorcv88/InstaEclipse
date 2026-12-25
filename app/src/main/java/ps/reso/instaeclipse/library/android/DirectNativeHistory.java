@@ -47,6 +47,18 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  *       has_previous_page, has_next_page)}.</li>
  * </ul>
  *
+ * <p>Three things keep that request from ever being made without a connection, all handled here:</p>
+ * <ul>
+ *   <li>{@code X.04ys.A0B} starts waiting requests only while {@code X.0A5u.A01()} says the sync is
+ *       running. It is told so while the phone is offline: the requests are then made and wait in the
+ *       manager, which still sends nothing until it is connected.</li>
+ *   <li>Opening a conversation asks for its first page, and {@code X.02EH.A0T} refuses older pages
+ *       until that one ended. Its listeners are told it ended; the request itself stays in the list
+ *       and is sent when the connection is back.</li>
+ *   <li>The fourth argument is the id of the oldest message, the fifth the server's own opaque
+ *       cursor: only the first can be looked up. The second is left as it was ({@link #KEEP}).</li>
+ * </ul>
+ *
  * <p>So an older-page request made without a connection is answered here, only from messages stored
  * for that exact account and thread and only older than the boundary Instagram holds. Nothing is
  * written to Instagram's database by this class and no request is sent. When the mirror has nothing,
@@ -65,7 +77,12 @@ public final class DirectNativeHistory {
     /** Requests being looked up, so a second scroll does not start another lookup. */
     private static final Map<Object, Boolean> BUSY = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile String state = "not installed", last = "";
-    private static volatile int asked, answered;
+    private static volatile int asked, answered, opened;
+    private static volatile boolean gate;
+    /** First pages: they stay in Instagram's list, so the conversation is refreshed once connected. */
+    private static final Map<Object, Boolean> FIRST = Collections.synchronizedMap(new WeakHashMap<>());
+    /** Instagram's own smallest cursor: a page that carries it leaves the stored cursor alone. */
+    private static final String KEEP = "MINCURSOR";
     /** {@code X.05jn.A01(UserSession, String)}: the session-aware reader the message parser casts to. */
     private static Method sessionParser;
     /** Holds the object {@link #sessionParser} belongs to; null when it is static. */
@@ -85,7 +102,8 @@ public final class DirectNativeHistory {
 
     /** One line for the health report: whether it is installed and what the last request came to. */
     public static String status() {
-        return state + ", " + asked + " offline requests, " + answered + " answered" + (last.isEmpty() ? "" : " (last: " + last + ")");
+        return state + (gate ? "" : ", waiting requests NOT started offline") + ", " + opened + " conversations opened offline, "
+                + asked + " offline requests, " + answered + " answered" + (last.isEmpty() ? "" : " (last: " + last + ")");
     }
 
     static void install(Context app, ClassLoader loader) {
@@ -119,15 +137,20 @@ public final class DirectNativeHistory {
                     JitGuard.tick(call.method);
                     if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
                     if (call.hasThrowable() || call.getResult() == null) return;
-                    if (!(call.args[0] instanceof Enum<?> reason) || !OLDER_PAGE.equals(reason.name())) return;
                     try {
-                        offer(call.thisObject, call.getResult(), call.args);
+                        if (!offline()) return;
+                        boolean first = Boolean.TRUE.equals(call.args[5]);
+                        DirectTrace.summary("native_history", "request first=" + first + " reason=" + call.args[0]
+                                + " oldest=" + (call.args[3] != null) + " cursor=" + (call.args[4] != null));
+                        if (first) open(call.thisObject, call.getResult(), call.args);
+                        else offer(call.thisObject, call.getResult(), call.args);
                     } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
                         note("error " + mismatch.getClass().getSimpleName());
                     }
                 }
             });
             state = "installed";
+            startWaitingRequests(loader);
             ModuleLog.line("(InstaEclipse | Mirror) native history: older-page requests watched");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             state = "unavailable: " + DirectTrace.reason(mismatch);
@@ -135,7 +158,29 @@ public final class DirectNativeHistory {
         }
     }
 
-    private static final String OLDER_PAGE = "DIRECT_THREAD_VIEW_LOAD_MORE_FROM_NETWORK";
+    /** Lets Instagram make the requests it keeps waiting while there is no connection. */
+    private static void startWaitingRequests(ClassLoader loader) {
+        try {
+            Method running = Class.forName(IgNames.c("X.0A5u"), false, loader).getDeclaredMethod(IgNames.m("0A5u.A01()"));
+            if (running.getReturnType() != boolean.class) throw new NoSuchMethodException("sync state");
+            XposedBridge.hookMethod(running, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam call) {
+                    JitGuard.tick(call.method);
+                    if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
+                    if (call.hasThrowable() || !Boolean.FALSE.equals(call.getResult())) return;
+                    try {
+                        if (offline()) call.setResult(true);
+                    } catch (RuntimeException unknown) {
+                        note("error " + unknown.getClass().getSimpleName());
+                    }
+                }
+            });
+            gate = true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+            ModuleLog.error("(InstaEclipse | Mirror) native history, waiting requests: " + DirectTrace.reason(mismatch));
+        }
+    }
+
     /** The caller adds its listener right after the request is made; answer later than that. */
     private static final long SETTLE_MS = 150;
 
@@ -196,9 +241,34 @@ public final class DirectNativeHistory {
         return can == null || !can.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
+    /** A conversation Instagram has stored was opened: end its wait for the first page, not the request. */
+    private static void open(Object manager, Object op, Object[] args) throws IllegalAccessException {
+        FIRST.put(op, Boolean.TRUE);
+        if (args[3] == null) { note("opening: conversation not stored by Instagram"); return; }
+        if (!(valueOf(op, Handler.class) instanceof Handler back)) { note("skipped: no handler"); return; }
+        back.postDelayed(() -> {
+            try {
+                Snapshot q = Snapshot.of(op);
+                if (q == null) { note("opening: unknown request type"); return; }
+                if (!offline() || pendingWith(manager, op) == null || (boolean) q.sent.invoke(op)) return;
+                q.finish.invoke(op, q.ok.invoke(null), true, false);
+                opened++;
+                note("opened without a connection");
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                note("error " + failure.getClass().getSimpleName());
+            }
+        }, SETTLE_MS);
+    }
+
+    /** The id of the oldest message the conversation holds; null when only the server's cursor is known. */
+    static String boundary(Object oldest, Object cursor) {
+        for (Object o : new Object[] {oldest, cursor})
+            if (o instanceof String s && !s.isEmpty() && s.length() <= 64 && s.chars().allMatch(c -> c >= '0' && c <= '9')) return s;
+        return null;
+    }
+
     private static void offer(Object manager, Object op, Object[] args) throws ReflectiveOperationException {
-        if (!offline()) return;
-        String thread = (String) args[2], cursor = args[4] != null ? (String) args[4] : (String) args[3];
+        String thread = (String) args[2], cursor = boundary(args[3], args[4]);
         Object session = managerSession.get(manager);
         String account = session == null ? null : (String) sessionUser.get(session);
         if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || !ImportRequest.validKey(cursor)) {
@@ -269,7 +339,7 @@ public final class DirectNativeHistory {
             String oldest = oldestId(items);
             // has_previous_page stays true: the next request is answered from the mirror
             // again (offline), or by the server once the connection is back.
-            Object page = pageCtor.newInstance(null, null, null, oldest, null, oldest, messages, true, false);
+            Object page = pageCtor.newInstance(null, null, null, oldest, null, KEEP, messages, true, false);
             Object response = responseCtor.newInstance(null, null, page, null, null, null, null, null,
                     null, null, null, null, null, null, null, null);
             Class<?> done = doneType(apply.getParameterTypes());
@@ -282,7 +352,7 @@ public final class DirectNativeHistory {
                 }
             });
             q.setSent.invoke(op, (Object) null);
-            pending.remove(op);
+            if (!FIRST.containsKey(op)) pending.remove(op);
             ANSWERING.set(Boolean.TRUE);
             try {
                 apply.invoke(null, applyArgs(apply.getParameterTypes(), marker, args[0], manager, op, response,

@@ -190,13 +190,18 @@ public class LiquidGlassE2ETest {
         assertFalse(snap.hasOverride(GlassConfig.Surface.CHATS));
         assertEquals(GlassConfig.Style.LIQUID, snap.forSurface(GlassConfig.Surface.CHATS).style);
 
-        // 7) Expand Fine-tune glass & motion on Nav bar and verify all optical & lighting sliders appear
+        // 7) Every control of the material is there without looking for it, and the section still folds
         clickText(a, R.string.ig_glass_scope_nav);
         idle();
+        int all = collectViews(a.getWindow().getDecorView(), Slider.class).size();
+        assertTrue("Expected full optical & lighting sliders, got " + all, all >= 12);
+        List<String> controls = collectTexts(a.getWindow().getDecorView());
+        for (int name : new int[]{R.string.ig_glass_param_strength, R.string.ig_glass_param_rim_width,
+                R.string.ig_glass_param_dynamic, R.string.ig_glass_param_bevel})
+            assertTrue(a.getString(name), hasPrefix(controls, a.getString(name)));
         clickText(a, R.string.ig_glass_section_advanced);
         idle();
-        List<Slider> sliders = collectViews(a.getWindow().getDecorView(), Slider.class);
-        assertTrue("Expected full optical & lighting sliders when fine-tune is expanded", sliders.size() >= 8);
+        assertTrue("folded", collectViews(a.getWindow().getDecorView(), Slider.class).size() < all);
 
         // 8) Reset all opens confirmation dialog, confirming restores Liquid + Adaptive + Bottom
         clickText(a, R.string.ig_glass_reset);

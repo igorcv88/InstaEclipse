@@ -865,6 +865,7 @@ public final class GlassSheetHook {
         }
 
         void follow(View v) {
+            final GlassLook.Damage damage = new GlassLook.Damage();
             android.view.ViewTreeObserver.OnPreDrawListener pre = () -> {
                 if (on()) {
                     try { syncBubbles(); } catch (Throwable t) { ModuleLog.errorOnce(TAG + "⚠️ bubbles sync: " + t); }
@@ -880,6 +881,8 @@ public final class GlassSheetHook {
                             // Re-record once after slide/shrink/fade animations finish settling.
                             v.removeCallbacks(settle);
                             v.postDelayed(settle, 260);
+                        } else if (damage.due(v)) {
+                            v.invalidate();
                         }
                     } else if (wasShown) {
                         wasShown = false;

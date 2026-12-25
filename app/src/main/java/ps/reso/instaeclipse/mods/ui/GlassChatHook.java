@@ -837,7 +837,8 @@ public final class GlassChatHook {
             drawing = true;
             try {
                 if (pill) {
-                    pillBase.setColor(curColor);
+                    // see-through, or messages passing behind show a black bar around the name
+                    pillBase.setColor((curColor & 0x00FFFFFF) | 0x99000000);
                     c.drawRoundRect(rect, rad, rad, pillBase);
                 }
                 IgColorRemapEngine.withBypass(() ->
@@ -1136,7 +1137,7 @@ public final class GlassChatHook {
         private final int[] sigAt = new int[2];
         private int lastSig = Integer.MIN_VALUE;
         private int settleFrames = 4;
-        private boolean selfInvalidated;
+        private final GlassLook.Damage damage = new GlassLook.Damage();
         final ViewTreeObserver.OnPreDrawListener pre;
         final ViewTreeObserver.OnScrollChangedListener onScroll;
 
@@ -2041,18 +2042,17 @@ public final class GlassChatHook {
                         needDraw = true;
                     }
                 } else {
-                    // Compose chat (direct_thread_lazy_column_host): redraw once per external
-                    // scroll/animation frame, never self-looping when the chat is idle.
-                    if (selfInvalidated && settleFrames == 0) {
-                        selfInvalidated = false;
-                    } else {
-                        if (settleFrames > 0) settleFrames--;
-                        selfInvalidated = true;
+                    // Compose chat (direct_thread_lazy_column_host): nothing to compare, the
+                    // damage check below sees its scrolling.
+                    if (settleFrames > 0) {
+                        settleFrames--;
                         needDraw = true;
                     }
                 }
+                if (damage.due(header)) needDraw = true;
                 if (needDraw) {
                     header.invalidate();
+                    for (View b : menuButtons) if (b != null && b.isShown()) b.invalidate();
                     if (bb != null && bb.isShown()) bb.invalidate();
                     if (target != null && target.isShown()) target.invalidate();
                 }
@@ -2153,6 +2153,7 @@ public final class GlassChatHook {
             glass.gate = GlassChatHook::on;
             glass.veilScale = 0.72f;
             glass.fadeFraction = 0.26f;
+            glass.lensEdge = false;   // the chat header fades out; its buttons are the glass
         }
 
         void invalidateEffect() {

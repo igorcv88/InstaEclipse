@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Tonfärg</string>
     <string name="ig_glass_param_edge">Kantglans</string>
     <string name="ig_glass_param_edge_sub">Ljus kant runt glaset</string>
+    <string name="ig_glass_param_strength">Brytningens styrka</string>
+    <string name="ig_glass_param_strength_sub">Hur mycket kanterna böjer bilden</string>
+    <string name="ig_glass_param_rim_width">Kantbredd</string>
+    <string name="ig_glass_param_rim_width_sub">Den ljusa konturens tjocklek</string>
+    <string name="ig_glass_param_dynamic">Dynamiskt ljus</string>
+    <string name="ig_glass_param_dynamic_sub">Hur mycket kanterna reagerar på det bakom</string>
+    <string name="ig_glass_param_bevel">Fasljus</string>
+    <string name="ig_glass_param_bevel_sub">Ljus inuti den böjda kanten</string>
     <string name="ig_glass_param_glow">Glasglöd</string>
     <string name="ig_glass_param_glow_sub">Mjuk ljusskimring över ytan</string>
     <string name="ig_glass_param_shadow">Skugga</string>

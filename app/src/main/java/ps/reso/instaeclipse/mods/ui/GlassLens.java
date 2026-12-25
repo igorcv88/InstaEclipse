@@ -50,13 +50,13 @@ final class GlassLens {
         float band, shift, depth, chroma, core, dispersion;
         int wash;
         float[] filter = {1f, 1f, 1f};
-        float hue, stroke, bloom, contour, highlight, body;
+        float hue, stroke, bloom, contour, highlight, body, dynamic = 1f, bevel = 1f;
         boolean bar;
 
         private float[] values(float x, float y, float w, float h, float[] radii) {
             return new float[]{x, y, w, h, radii[0], radii[1], radii[2], radii[3], band, shift, depth, chroma, core,
                     dispersion, Float.intBitsToFloat(wash & 0x7FFFFFFF), (wash >>> 31), filter[0], filter[1], filter[2], hue,
-                    stroke, bloom, contour, highlight, body, bar ? 1f : 0f};
+                    stroke, bloom, contour, highlight, body, bar ? 1f : 0f, dynamic, bevel};
         }
     }
 
@@ -72,13 +72,13 @@ final class GlassLens {
         float want = p.lensBandDp() * density, shorter = Math.min(w, h);
         if (bar) {
             k.band = Math.min(want, shorter / 2f);
-            k.shift = want * 0.65f;
+            k.shift = want * 0.65f * p.edgeStrength / 100f;
             k.depth = p.lensDepth();
             k.chroma = p.lensChroma();
         } else {
             k.band = Math.min(want, shorter * MAX_BAND_FRACTION);
             if (radius > 0f) k.band = Math.min(k.band, radius);
-            k.shift = k.band * MAX_SHIFT_FRACTION;
+            k.shift = k.band * MAX_SHIFT_FRACTION * p.edgeStrength / 100f;
             k.core = p.usesLens() ? p.depth / 100f * CORE_MAX * 0.6f : 0f;
             k.dispersion = p.usesLens() ? p.chromaticAberration / 100f : 0f;
         }
@@ -87,7 +87,9 @@ final class GlassLens {
             k.hue = HUE_AMOUNT;
         }
         float edge = Math.min(1.35f, p.edgeHighlight / EDGE_REFERENCE);
-        k.stroke = (bar ? BAR_STROKE_DP : APP_STROKE_DP) * density;
+        k.stroke = (bar ? BAR_STROKE_DP : APP_STROKE_DP) * density * p.rimWidth / 42f;
+        k.dynamic = p.dynamicLight / 50f;
+        k.bevel = p.bevelLight / 100f;
         k.contour = (bar ? BAR_CONTOUR : APP_CONTOUR) * edge;
         k.bloom = BLOOM_DP * density;
         k.highlight = HIGHLIGHT * edge;
@@ -105,7 +107,7 @@ final class GlassLens {
         Look k = look(p, w, h, radius, density, 0, false);
         float force = p.usesLens() ? Math.min(1.4f, p.lensBandDp() / 24f) : 0f;
         k.band = Math.min(Math.min(BUBBLE_BAND_DP * density * force, Math.min(w, h) * MAX_BAND_FRACTION), radius);
-        k.shift = Math.min(BUBBLE_SHIFT_DP * density * force, k.band * MAX_SHIFT_FRACTION);
+        k.shift = Math.min(BUBBLE_SHIFT_DP * density * force, k.band * MAX_SHIFT_FRACTION) * p.edgeStrength / 100f;
         k.hue = 0f;
         k.core = 0f;
         k.stroke = BUBBLE_STROKE_DP * density;
@@ -169,8 +171,8 @@ final class GlassLens {
         s.setFloatUniform("uHue", k.filter[0], k.filter[1], k.filter[2], k.hue);
         s.setFloatUniform("uCore", k.core);
         s.setFloatUniform("uBody", k.body);
-        s.setFloatUniform("uDynamic", 1f);
-        s.setFloatUniform("uBevel", 1f);
+        s.setFloatUniform("uDynamic", k.dynamic);
+        s.setFloatUniform("uBevel", k.bevel);
         s.setFloatUniform("uDispersion", k.dispersion);
         placed.put(shader, now);
         return true;
@@ -245,7 +247,7 @@ final class GlassLens {
             + "            if (uDispersion > 0.0) {\n"
             // Every channel uses the same bounded map scaled down (never up), so each one
             // keeps the positive Jacobian of the baseline; the split vanishes with d.
-            + "                float s = 0.35 * uDispersion;\n"
+            + "                float s = 0.7 * uDispersion;\n"
             + "                float4 cr = float4(content.eval(coord - d * n));\n"
             + "                float4 cg = float4(content.eval(coord - d * (1.0 - 0.5 * s) * n));\n"
             + "                float4 cb = float4(content.eval(coord - d * (1.0 - s) * n));\n"
@@ -267,8 +269,10 @@ final class GlassLens {
             + "            float gl = length(g);\n"
             + "            g = gl > 0.0001 ? g / gl : float2(0.0);\n"
             + "            float2 rc = coord - d * g;\n"
+            // Strongest in the corners, but the long edges split the light too: scaled by the
+            // position alone, the middle of a wide bar showed no colour at all.
             + "            if (uChroma > 0.0) {\n"
-            + "                float2 dv = -d * g * (uChroma * (p.x * p.y) / max(hs.x * hs.y, 1.0));\n"
+            + "                float2 dv = -d * g * (uChroma * (0.45 + 0.55 * abs(p.x * p.y) / max(hs.x * hs.y, 1.0)));\n"
             + "                float4 c0 = float4(content.eval(rc + dv));\n"
             + "                float4 c1 = float4(content.eval(rc + dv * (2.0 / 3.0)));\n"
             + "                float4 c2 = float4(content.eval(rc + dv * (1.0 / 3.0)));\n"

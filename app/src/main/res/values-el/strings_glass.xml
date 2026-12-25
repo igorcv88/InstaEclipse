@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Χρώμα απόχρωσης</string>
     <string name="ig_glass_param_edge">Φωτεινή άκρη</string>
     <string name="ig_glass_param_edge_sub">Φωτεινό περίγραμμα γύρω από το γυαλί</string>
+    <string name="ig_glass_param_strength">Ένταση διάθλασης</string>
+    <string name="ig_glass_param_strength_sub">Πόσο λυγίζουν οι άκρες την εικόνα</string>
+    <string name="ig_glass_param_rim_width">Πλάτος περιγράμματος</string>
+    <string name="ig_glass_param_rim_width_sub">Πάχος της φωτεινής γραμμής</string>
+    <string name="ig_glass_param_dynamic">Δυναμικό φως</string>
+    <string name="ig_glass_param_dynamic_sub">Πόσο αντιδρούν οι άκρες σε ό,τι περνά πίσω</string>
+    <string name="ig_glass_param_bevel">Φως λοξοτομής</string>
+    <string name="ig_glass_param_bevel_sub">Φως μέσα στην καμπύλη άκρη</string>
     <string name="ig_glass_param_glow">Λάμψη γυαλιού</string>
     <string name="ig_glass_param_glow_sub">Απαλή γυαλάδα στην επιφάνεια</string>
     <string name="ig_glass_param_shadow">Σκιά</string>

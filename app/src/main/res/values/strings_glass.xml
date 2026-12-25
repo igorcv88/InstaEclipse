@@ -73,6 +73,14 @@
     <string name="ig_glass_param_tint_color">Tint color</string>
     <string name="ig_glass_param_edge">Edge highlight</string>
     <string name="ig_glass_param_edge_sub">Bright rim around the glass</string>
+    <string name="ig_glass_param_strength">Refraction strength</string>
+    <string name="ig_glass_param_strength_sub">How far the edges bend the picture</string>
+    <string name="ig_glass_param_rim_width">Rim width</string>
+    <string name="ig_glass_param_rim_width_sub">Thickness of the bright outline</string>
+    <string name="ig_glass_param_dynamic">Dynamic light</string>
+    <string name="ig_glass_param_dynamic_sub">How much the edges react to what passes behind</string>
+    <string name="ig_glass_param_bevel">Bevel light</string>
+    <string name="ig_glass_param_bevel_sub">Light inside the curved edge</string>
     <string name="ig_glass_param_glow">Glass glow</string>
     <string name="ig_glass_param_glow_sub">Soft light sheen across the surface</string>
     <string name="ig_glass_param_shadow">Shadow</string>

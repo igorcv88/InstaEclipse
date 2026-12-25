@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Ton rengi</string>
     <string name="ig_glass_param_edge">Kenar vurgusu</string>
     <string name="ig_glass_param_edge_sub">Cam çevresinde parlak kenar çizgisi</string>
+    <string name="ig_glass_param_strength">Kırılma gücü</string>
+    <string name="ig_glass_param_strength_sub">Kenarların görüntüyü ne kadar büktüğü</string>
+    <string name="ig_glass_param_rim_width">Kenar genişliği</string>
+    <string name="ig_glass_param_rim_width_sub">Parlak çizginin kalınlığı</string>
+    <string name="ig_glass_param_dynamic">Dinamik ışık</string>
+    <string name="ig_glass_param_dynamic_sub">Kenarların arkadan geçenlere ne kadar tepki verdiği</string>
+    <string name="ig_glass_param_bevel">Pah ışığı</string>
+    <string name="ig_glass_param_bevel_sub">Kavisli kenarın içindeki ışık</string>
     <string name="ig_glass_param_glow">Cam parıltısı</string>
     <string name="ig_glass_param_glow_sub">Yüzeyde yumuşak ışık parıltısı</string>
     <string name="ig_glass_param_shadow">Gölge</string>

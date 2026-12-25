@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Cor da tonalidade</string>
     <string name="ig_glass_param_edge">Brilho da borda</string>
     <string name="ig_glass_param_edge_sub">Contorno luminoso ao redor do vidro</string>
+    <string name="ig_glass_param_strength">Força da refração</string>
+    <string name="ig_glass_param_strength_sub">O quanto as bordas entortam a imagem</string>
+    <string name="ig_glass_param_rim_width">Largura do contorno</string>
+    <string name="ig_glass_param_rim_width_sub">Espessura da linha luminosa</string>
+    <string name="ig_glass_param_dynamic">Luz dinâmica</string>
+    <string name="ig_glass_param_dynamic_sub">O quanto as bordas reagem ao que passa atrás</string>
+    <string name="ig_glass_param_bevel">Luz do bisel</string>
+    <string name="ig_glass_param_bevel_sub">Luz dentro da borda curva</string>
     <string name="ig_glass_param_glow">Brilho do vidro</string>
     <string name="ig_glass_param_glow_sub">Brilho suave sobre a superfície</string>
     <string name="ig_glass_param_shadow">Sombra</string>

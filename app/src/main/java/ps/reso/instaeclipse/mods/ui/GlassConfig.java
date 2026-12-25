@@ -124,11 +124,27 @@ public final class GlassConfig {
         public final int shadow;
         public final boolean lensAnimation;
         public final int lensElasticity;
+        /** How far the edge band bends the picture, as a share of what stays free of folds. */
+        public final int edgeStrength;
+        /** Width of the lit contour: 100 is 3dp, 42 the material's own 1.25dp. */
+        public final int rimWidth;
+        /** How much the edge light follows the picture behind; 50 is the material's own amount. */
+        public final int dynamicLight;
+        /** Light inside the bent edge. */
+        public final int bevelLight;
 
         public Params(Style style, int blur, int refraction, int depth, int chromaticAberration,
                       int vibrancy, int tint, TintMode tintMode, int tintColor,
                       int edgeHighlight, int glassGlow, int shadow,
                       boolean lensAnimation, int lensElasticity) {
+            this(style, blur, refraction, depth, chromaticAberration, vibrancy, tint, tintMode, tintColor,
+                    edgeHighlight, glassGlow, shadow, lensAnimation, lensElasticity, 100, 42, 50, 100);
+        }
+
+        public Params(Style style, int blur, int refraction, int depth, int chromaticAberration,
+                      int vibrancy, int tint, TintMode tintMode, int tintColor,
+                      int edgeHighlight, int glassGlow, int shadow, boolean lensAnimation, int lensElasticity,
+                      int edgeStrength, int rimWidth, int dynamicLight, int bevelLight) {
             this.style = style == null ? Style.LIQUID : style;
             this.blur = clamp(blur);
             this.refraction = clamp(refraction);
@@ -143,6 +159,10 @@ public final class GlassConfig {
             this.shadow = clamp(shadow);
             this.lensAnimation = lensAnimation;
             this.lensElasticity = clamp(lensElasticity);
+            this.edgeStrength = clamp(edgeStrength);
+            this.rimWidth = clamp(rimWidth);
+            this.dynamicLight = clamp(dynamicLight);
+            this.bevelLight = clamp(bevelLight);
         }
 
         /** Curated optical preset for each floating glass style. */
@@ -191,10 +211,10 @@ public final class GlassConfig {
                 case LIQUID:
                 default:
                     return new Params(Style.LIQUID,
-                            20, // blur (~3dp, clear lens like iOS/HyperSpring)
+                            13, // blur (~5dp: shapes and colours stay for the lens to bend)
                             76, // strong curved slab refraction
                             56, // deep optical thickness (depth ~1.0)
-                            52, // corner spectral dispersion (chroma ~0.62)
+                            80, // light split into colours along the edges
                             45, // vivid colors (1.54x saturation)
                             38, // balanced translucent veil
                             TintMode.AUTO, DEFAULT_CUSTOM_TINT,
@@ -210,7 +230,7 @@ public final class GlassConfig {
         /** Maps blur slider 0..100 to blur radius in dp (0dp .. 34dp, fine control at low end). */
         public float blurDp() {
             if (style == Style.SOLID || blur <= 0) return 0f;
-            // The Liquid preset (20) is a 7.6dp blur: enough to take the detail out of text behind
+            // The Liquid preset (13) is a 5dp blur: enough to take the detail out of text behind
             // the glass, little enough that shapes and colours survive for the lens to bend.
             return (float) (34 * Math.pow(blur / 100.0, 0.93));
         }
@@ -299,6 +319,10 @@ public final class GlassConfig {
             o.addProperty("shadow", shadow);
             o.addProperty("lensAnim", lensAnimation);
             o.addProperty("elasticity", lensElasticity);
+            o.addProperty("strength", edgeStrength);
+            o.addProperty("rimWidth", rimWidth);
+            o.addProperty("dynamic", dynamicLight);
+            o.addProperty("bevel", bevelLight);
             return o;
         }
 
@@ -320,7 +344,11 @@ public final class GlassConfig {
                     optInt(o, "glow", base.glassGlow),
                     optInt(o, "shadow", base.shadow),
                     optBool(o, "lensAnim", base.lensAnimation),
-                    optInt(o, "elasticity", base.lensElasticity));
+                    optInt(o, "elasticity", base.lensElasticity),
+                    optInt(o, "strength", base.edgeStrength),
+                    optInt(o, "rimWidth", base.rimWidth),
+                    optInt(o, "dynamic", base.dynamicLight),
+                    optInt(o, "bevel", base.bevelLight));
         }
 
         @Override
@@ -332,6 +360,8 @@ public final class GlassConfig {
                     && tint == p.tint && tintColor == p.tintColor && edgeHighlight == p.edgeHighlight
                     && glassGlow == p.glassGlow && shadow == p.shadow
                     && lensAnimation == p.lensAnimation && lensElasticity == p.lensElasticity
+                    && edgeStrength == p.edgeStrength && rimWidth == p.rimWidth
+                    && dynamicLight == p.dynamicLight && bevelLight == p.bevelLight
                     && style == p.style && tintMode == p.tintMode;
         }
 
@@ -339,7 +369,7 @@ public final class GlassConfig {
         public int hashCode() {
             return Objects.hash(style, blur, refraction, depth, chromaticAberration, vibrancy,
                     tint, tintMode, tintColor, edgeHighlight, glassGlow, shadow,
-                    lensAnimation, lensElasticity);
+                    lensAnimation, lensElasticity, edgeStrength, rimWidth, dynamicLight, bevelLight);
         }
 
         public static final class Builder {
@@ -347,6 +377,7 @@ public final class GlassConfig {
             public int blur, refraction, depth, chromaticAberration, vibrancy, tint, tintColor;
             public TintMode tintMode;
             public int edgeHighlight, glassGlow, shadow, lensElasticity;
+            public int edgeStrength, rimWidth, dynamicLight, bevelLight;
             public boolean lensAnimation;
 
             public Builder(Params p) {
@@ -364,6 +395,10 @@ public final class GlassConfig {
                 this.shadow = p.shadow;
                 this.lensAnimation = p.lensAnimation;
                 this.lensElasticity = p.lensElasticity;
+                this.edgeStrength = p.edgeStrength;
+                this.rimWidth = p.rimWidth;
+                this.dynamicLight = p.dynamicLight;
+                this.bevelLight = p.bevelLight;
             }
 
             /** Applies a style's curated material defaults while preserving tint mode/color & lens motion toggle. */
@@ -380,13 +415,17 @@ public final class GlassConfig {
                 this.glassGlow = preset.glassGlow;
                 this.shadow = preset.shadow;
                 this.lensElasticity = preset.lensElasticity;
+                this.edgeStrength = preset.edgeStrength;
+                this.rimWidth = preset.rimWidth;
+                this.dynamicLight = preset.dynamicLight;
+                this.bevelLight = preset.bevelLight;
                 return this;
             }
 
             public Params build() {
                 return new Params(style, blur, refraction, depth, chromaticAberration, vibrancy,
                         tint, tintMode, tintColor, edgeHighlight, glassGlow, shadow,
-                        lensAnimation, lensElasticity);
+                        lensAnimation, lensElasticity, edgeStrength, rimWidth, dynamicLight, bevelLight);
             }
         }
     }
@@ -480,7 +519,7 @@ public final class GlassConfig {
 
         public String toJson() {
             JsonObject root = new JsonObject();
-            root.addProperty("v", 1);
+            root.addProperty("v", JSON_VERSION);
             root.addProperty("navMode", navMode.id);
             root.addProperty("navPos", navPosition.id);
             root.add("global", global.toJson());
@@ -498,6 +537,9 @@ public final class GlassConfig {
         }
     }
 
+    /** 2: Liquid is the default, see {@link #upgraded}. */
+    private static final int JSON_VERSION = 2;
+
     private static final AtomicInteger NEXT_VERSION = new AtomicInteger(1);
     private static volatile Snapshot cached;
     private static volatile String cachedRaw;
@@ -505,13 +547,29 @@ public final class GlassConfig {
 
     private GlassConfig() {}
 
-    /** Default configuration (honors legacy liquidGlass boolean when no JSON is saved yet). */
+    /**
+     * Default configuration: Liquid, glass that bends what is behind it. The old switch
+     * ({@code legacyLiquid}) was off by default, so everyone who never opened the glass settings
+     * got Frosted, which has no refraction and no dispersion at all.
+     */
     public static Snapshot defaults(boolean legacyLiquid) {
         return new Snapshot(NEXT_VERSION.incrementAndGet(),
                 NavMode.ADAPTIVE,
                 NavPosition.BOTTOM,
-                Params.preset(legacyLiquid ? Style.LIQUID : Style.FROSTED),
+                Params.preset(Style.LIQUID),
                 null);
+    }
+
+    /**
+     * Settings saved before {@link #JSON_VERSION} 2 hold the old Frosted default even when nobody
+     * chose it (changing the bar's position saved it too). Untouched, it becomes Liquid once;
+     * Frosted picked from now on is saved as version 2 and stays.
+     */
+    private static Params upgraded(Params p, int version) {
+        if (version >= 2) return p;
+        Params same = p.toBuilder().applyPreset(p.style).build();
+        if (p.style != Style.FROSTED || !p.equals(same)) return p;
+        return p.toBuilder().applyPreset(Style.LIQUID).build();   // keeps the tint and the motion switch
     }
 
     /** Parses a JSON snapshot (falls back cleanly to defaults on empty or malformed input). */
@@ -526,7 +584,9 @@ public final class GlassConfig {
             NavPosition navPos = NavPosition.parse(optString(root, "navPos", null), NavPosition.BOTTOM);
             JsonObject globalObj = root.has("global") && root.get("global").isJsonObject()
                     ? root.getAsJsonObject("global") : null;
-            Params global = Params.fromJson(globalObj, def.global);
+            int version = optInt(root, "v", 1);
+            Params savedGlobal = Params.fromJson(globalObj, def.global);
+            Params global = upgraded(savedGlobal, version);
             EnumMap<Surface, SurfaceOverride> overrides = new EnumMap<>(Surface.class);
             if (root.has("overrides") && root.get("overrides").isJsonObject()) {
                 JsonObject ov = root.getAsJsonObject("overrides");
@@ -534,7 +594,7 @@ public final class GlassConfig {
                     if (ov.has(s.id) && ov.get(s.id).isJsonObject()) {
                         JsonObject so = ov.getAsJsonObject(s.id);
                         boolean en = optBool(so, "enabled", true);
-                        Params sp = Params.fromJson(so, global);
+                        Params sp = upgraded(Params.fromJson(so, savedGlobal), version);
                         overrides.put(s, new SurfaceOverride(en, sp));
                     }
                 }

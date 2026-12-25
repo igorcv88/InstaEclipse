@@ -17,11 +17,15 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
   not included.
 - **Unsent messages** keep this fork's capture and in-chat rows, and gain your own unsent messages, saved media, a notification, a
   limit and an export. The list has no limit unless you set one.
-- **Glass** uses the material of WaEnhancerX: clear, with refraction at the edges and no white veil, on every surface and also on
-  message bubbles. The floating bottom bar keeps a small gap from the edge of the screen.
+- **Glass** uses the material of WaEnhancerX: clear, with refraction and split colours at the edges and no white veil, on every
+  surface and also on message bubbles. The old "Frosted" default is replaced by it unless you had adjusted it. The glass follows the
+  page behind it at the full frame rate, and the bars at the top bend the picture along their lower edge. The floating bottom bar
+  keeps a small gap from the edge of the screen.
+- **Glass controls** (Liquid glass, Customize glass, Advanced): refraction strength, rim width, dynamic light and bevel light join
+  blur, refraction, depth, dispersion, tint and the others, for all glass or for one surface.
 - **Toasts** show a glyph for what they say (follows you, download, error, copy) in place of the module logo.
-- **Older messages offline** (experimental) are now shown in the conversation. Instagram never sends the request without a
-  connection, so the old way waited for an error that never came.
+- **Older messages offline** (experimental) are now shown in the conversation. Without a connection Instagram did not even make the
+  request for them: it waited for the sync, and for the first page of the conversation, which never ended.
 - **Kept:** the Direct media library and offline mirror, seen after keep, sorting story viewers and the story diagnostics. These
   texts are only in English and Portuguese.
 

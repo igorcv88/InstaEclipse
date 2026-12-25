@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Kolor zabarwienia</string>
     <string name="ig_glass_param_edge">Blask krawędzi</string>
     <string name="ig_glass_param_edge_sub">Jasna obwódka wokół szkła</string>
+    <string name="ig_glass_param_strength">Siła załamania</string>
+    <string name="ig_glass_param_strength_sub">Jak mocno krawędzie wyginają obraz</string>
+    <string name="ig_glass_param_rim_width">Szerokość obwódki</string>
+    <string name="ig_glass_param_rim_width_sub">Grubość jasnego konturu</string>
+    <string name="ig_glass_param_dynamic">Światło dynamiczne</string>
+    <string name="ig_glass_param_dynamic_sub">Jak krawędzie reagują na to, co jest z tyłu</string>
+    <string name="ig_glass_param_bevel">Światło fazy</string>
+    <string name="ig_glass_param_bevel_sub">Światło wewnątrz zakrzywionej krawędzi</string>
     <string name="ig_glass_param_glow">Blask szkła</string>
     <string name="ig_glass_param_glow_sub">Miękki połysk na powierzchni</string>
     <string name="ig_glass_param_shadow">Cień</string>

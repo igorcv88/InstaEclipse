@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Tönungsfarbe</string>
     <string name="ig_glass_param_edge">Kantenlicht</string>
     <string name="ig_glass_param_edge_sub">Heller Rand rund um das Glas</string>
+    <string name="ig_glass_param_strength">Stärke der Brechung</string>
+    <string name="ig_glass_param_strength_sub">Wie weit die Kanten das Bild verbiegen</string>
+    <string name="ig_glass_param_rim_width">Randbreite</string>
+    <string name="ig_glass_param_rim_width_sub">Dicke der hellen Kontur</string>
+    <string name="ig_glass_param_dynamic">Dynamisches Licht</string>
+    <string name="ig_glass_param_dynamic_sub">Wie stark die Kanten auf den Hintergrund reagieren</string>
+    <string name="ig_glass_param_bevel">Fasenlicht</string>
+    <string name="ig_glass_param_bevel_sub">Licht in der gewölbten Kante</string>
     <string name="ig_glass_param_glow">Glasleuchten</string>
     <string name="ig_glass_param_glow_sub">Sanfter Lichtschimmer auf der Fläche</string>
     <string name="ig_glass_param_shadow">Schatten</string>

@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">لون التظليل</string>
     <string name="ig_glass_param_edge">إضاءة الحافة</string>
     <string name="ig_glass_param_edge_sub">حافة لامعة حول الزجاج</string>
+    <string name="ig_glass_param_strength">قوة الانكسار</string>
+    <string name="ig_glass_param_strength_sub">مدى ثني الحواف للصورة</string>
+    <string name="ig_glass_param_rim_width">عرض الحافة</string>
+    <string name="ig_glass_param_rim_width_sub">سُمك الإطار المضيء</string>
+    <string name="ig_glass_param_dynamic">ضوء ديناميكي</string>
+    <string name="ig_glass_param_dynamic_sub">مدى تفاعل الحواف مع ما يمر خلفها</string>
+    <string name="ig_glass_param_bevel">ضوء الشطفة</string>
+    <string name="ig_glass_param_bevel_sub">الضوء داخل الحافة المنحنية</string>
     <string name="ig_glass_param_glow">توهج الزجاج</string>
     <string name="ig_glass_param_glow_sub">لمعان ناعم على السطح</string>
     <string name="ig_glass_param_shadow">الظل</string>

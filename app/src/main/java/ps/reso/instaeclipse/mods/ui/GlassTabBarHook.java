@@ -893,8 +893,10 @@ public final class GlassTabBarHook {
                 controller.onScroll();
                 refresh(bar);
             });
+            final GlassLook.Damage damage = new GlassLook.Damage();
             bar.getViewTreeObserver().addOnPreDrawListener(() -> {
                 if (!lifted.isEmpty() || (behind() && FeatureFlags.glassReelsBehind && reelOnScreen(bar))) liftReels(bar);
+                if (FeatureFlags.glassTabBar && bar.isShown() && damage.due(bar)) refresh(bar);
                 bubbleTabs(bar);
                 if (noticeTabs(bar)) controller.onTabChanged();
                 controller.applyNow();
@@ -1691,7 +1693,9 @@ public final class GlassTabBarHook {
                 for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).isPressed()) { pressed = true; break; }
             }
             boolean backdrop = !video && p.style != GlassConfig.Style.SOLID && GlassLook.needsBackdrop(p);
+            pace.live = GlassLook.usesLens(p);
             boolean fresh = bubbleMoving || pressed || (backdrop && pace.timeToRecord(bar));
+            cache.live = GlassLook.usesLens(p);
             // Room for the shadow, glow and selection bubble that reach past the bar.
             int m = Math.round(40f * density);
             if (cache.draw(c, Math.min(b.left, 0) - m, Math.min(b.top, 0) - m,

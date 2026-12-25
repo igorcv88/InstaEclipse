@@ -354,6 +354,8 @@ public final class GlassTopBarHook {
             d.setVisibility(View.INVISIBLE);
         }
 
+        private final GlassLook.Damage damage = new GlassLook.Damage();
+
         private boolean beforeDraw() {
             try {
                 View carrier = carrierRef.get();
@@ -385,12 +387,16 @@ public final class GlassTopBarHook {
                     title.getLocationInWindow(at);
                     titleY = at[1];
                 }
+                boolean changed = false;
                 if (listY != sigListY || firstTop != sigFirstTop || count != sigCount || barY != sigBarY || titleY != sigTitleY) {
                     sigListY = listY;
                     sigFirstTop = firstTop;
                     sigCount = count;
                     sigBarY = barY;
                     sigTitleY = titleY;
+                    changed = true;
+                }
+                if (changed || damage.due(carrier)) {
                     carrier.invalidate();
                     View page = stripHost.get();
                     if (page != null && page.isAttachedToWindow()) page.invalidate();
@@ -815,6 +821,8 @@ public final class GlassTopBarHook {
             redraw(true);
         }
 
+        private final GlassLook.Damage damage = new GlassLook.Damage();
+
         private boolean beforeDraw() {
             try {
                 if (!kindOn()) { restore(); return true; }
@@ -841,13 +849,15 @@ public final class GlassTopBarHook {
                 top.getLocationInWindow(at);
                 int topY = at[1];
                 if (kind == PROFILE && looks < 6) lookAtProfile(top, watch, topY, watchY);
+                boolean changed = false;
                 if (watchY != sigWatchY || firstTop != sigFirstTop || count != sigCount || topY != sigTopY) {
                     sigWatchY = watchY;
                     sigFirstTop = firstTop;
                     sigCount = count;
                     sigTopY = topY;
-                    redraw(false);
+                    changed = true;
                 }
+                if (changed || damage.due(top)) redraw(false);
             } catch (Throwable t) {
                 ModuleLog.errorOnce(TAG + "⚠️ " + t);
             }
@@ -993,6 +1003,8 @@ public final class GlassTopBarHook {
         /** Optional cap on veil opacity (0..1); below 0 uses the resolved config directly. */
         float veilScale = 1f;
         float fadeFraction = 0.42f;
+        /** The lower edge bends what passes under it; off where the bar fades into the page. */
+        boolean lensEdge = true;
         /**
          * Draw nothing while another top glass records its backdrop: two glass pieces stacked on
          * Explore (search bar over the pill row) then blur the page itself, not each other.
@@ -1067,6 +1079,7 @@ public final class GlassTopBarHook {
                     backdropArea.left), backdropArea.top), backdropArea.right), backdropArea.bottom);
             key = GlassLook.Pace.mix(GlassLook.Pace.mix(key, (backdropOwnRect ? 1 : 0) + (noPage ? 2 : 0)), fadeFraction);
             boolean backdrop = p.style != GlassConfig.Style.SOLID && GlassLook.needsBackdrop(p);
+            cache.live = pace.live = GlassLook.usesLens(p);
             boolean fresh = backdrop && pace.timeToRecord(v);
             if (cache.draw(c, area.left, area.top, area.right, area.bottom, key, fresh,
                     rc -> painted = paintNow(rc, v, area, from, alpha))) return painted;
@@ -1087,15 +1100,19 @@ public final class GlassTopBarHook {
             }
             GlassConfig.Params p = GlassConfig.resolve(surface);
             boolean dark = GlassLook.luminance(base) < 0.5f;
-            int tintRgb = GlassLook.resolveTintColor(base, dark, p);
+            // A bar as wide as the page must melt into it: the page's own colour, not plain black
+            // or white, which drew a darker strip behind the title on a page that isn't black.
+            int tintRgb = p.tintMode == GlassConfig.TintMode.AUTO ? base : GlassLook.resolveTintColor(base, dark, p);
             boolean solidStyle = p.style == GlassConfig.Style.SOLID;
+            boolean edge = !solidStyle && !heavy && lensEdge && from < area.bottom && backdropArea.isEmpty()
+                    && GlassLook.usesLens(p) && p.usesLens();
             boolean blurred = false;
             drawing = true;
             int save = c.save();
             try {
                 c.saveLayerAlpha(area.left, area.top, area.right, area.bottom, Math.round(255 * alpha));
                 if (!solidStyle && GlassLook.needsBackdrop(p)) {
-                    blurred = blur(c, area, v, base | 0xFF000000, p);
+                    blurred = blur(c, area, v, base | 0xFF000000, p, edge);
                 } else {
                     blurred = true; // Solid or 0-blur Clear draws directly over the live feed.
                 }
@@ -1122,7 +1139,7 @@ public final class GlassTopBarHook {
                         c.drawLine(area.left, area.bottom - 0.5f, area.right, area.bottom - 0.5f, edgeLine);
                     }
 
-                    if (!solidStyle && from < area.bottom) {
+                    if (!solidStyle && !edge && from < area.bottom) {
                         if (from != fadeFrom || area.bottom != fadeTo) {
                             fade.setShader(new LinearGradient(0, from, 0, area.bottom,
                                     new int[]{0x00000000, 0x30000000, 0xA0000000, 0xFF000000},
@@ -1147,7 +1164,7 @@ public final class GlassTopBarHook {
         }
 
         @android.annotation.TargetApi(31)
-        private boolean blur(Canvas c, Rect g, View v, int opaque, GlassConfig.Params p) {
+        private boolean blur(Canvas c, Rect g, View v, int opaque, GlassConfig.Params p, boolean edge) {
             if (clipNode == null) {
                 clipNode = new RenderNode("ie_topbar_clip");
                 blurNode = new RenderNode("ie_topbar_blur");
@@ -1158,18 +1175,23 @@ public final class GlassTopBarHook {
             if (!backdropArea.isEmpty() && backdropArea.contains(g)) g = backdropArea;
             int w = g.width(), h = g.height();
             float blurDp = heavy ? Math.max(24f, p.blurDp() + 12f)
-                    : (p.blur > 0 ? p.blurDp() + (p.style == GlassConfig.Style.CLEAR ? 2f : 8f) : 0f);
+                    : (p.blur > 0 ? p.blurDp() + (edge || p.style == GlassConfig.Style.CLEAR ? 2f : 8f) : 0f);
             int m = Math.max(Math.round(GlassLook.MARGIN_DP * density),
                     Math.min(Math.round(64f * density), Math.round(blurDp * 2f * density)));
-            // Edge-to-edge top bars/status strips use continuous blur + vibrancy without the
-            // 4-edge pill lens shader, avoiding any refraction seam across y = statusBarHeight.
+            // The bar's lower edge is a lens like every other glass ({@code edge}); status strips
+            // use blur + vibrancy alone, so no seam shows across y = statusBarHeight.
             // A wide blur hides detail anyway: the backdrop is drawn and blurred at a third (or
             // half) of its size, so the GPU blurs far fewer pixels on every scrolled frame.
             float blurPx = blurDp * density;
             int down = blurPx >= 24f ? 3 : blurPx >= 12f ? 2 : 1;
-            int key = ((p.effectFingerprint() * 31) ^ (heavy ? 2 : 0)) * 7 + down;
-            if (key != effectKey) {
-                RenderEffect fx = GlassLook.effect(blurPx / down, p, null);
+            int key = ((p.effectFingerprint() * 31) ^ (heavy ? 2 : 0) ^ (edge ? 4 : 0)) * 7 + down;
+            boolean moved = false;
+            if (edge) {
+                if (lensShader == null) lensShader = GlassLook.newLens();
+                moved = GlassLook.setBarUniforms(lensShader, m, w, h, density, p, down);
+            }
+            if (key != effectKey || moved) {
+                RenderEffect fx = GlassLook.effect(blurPx / down, p, edge ? lensShader : null);
                 blur.setRenderEffect(fx);
                 effectKey = key;
             }
@@ -1183,7 +1205,7 @@ public final class GlassTopBarHook {
             int save = c.save();
             c.clipRect(shown);
             try {
-                if (!pace.due(v, geo, blur.hasDisplayList() && clip.hasDisplayList())) {
+                if (!moved && !pace.due(v, geo, blur.hasDisplayList() && clip.hasDisplayList())) {
                     c.drawRenderNode(clip);                      // the last backdrop, still in place
                     return true;
                 }

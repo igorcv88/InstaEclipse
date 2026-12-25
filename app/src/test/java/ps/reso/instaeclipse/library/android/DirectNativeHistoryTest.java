@@ -83,4 +83,12 @@ public class DirectNativeHistoryTest {
         assertEquals("none", s.ok().getName());
         assertNull(DirectNativeHistory.Snapshot.of("text"));
     }
+
+    @Test
+    public void looksUpTheOldestMessageNotTheServersCursor() {
+        assertEquals("123", DirectNativeHistory.boundary("123", "QVFEb3BhcXVl"));
+        assertEquals("456", DirectNativeHistory.boundary(null, "456"));
+        assertNull(DirectNativeHistory.boundary(null, "QVFEb3BhcXVl"));
+        assertNull(DirectNativeHistory.boundary(null, "MINCURSOR"));
+    }
 }

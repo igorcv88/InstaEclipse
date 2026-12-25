@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Màu phủ</string>
     <string name="ig_glass_param_edge">Viền sáng</string>
     <string name="ig_glass_param_edge_sub">Đường viền sáng quanh bề mặt kính</string>
+    <string name="ig_glass_param_strength">Độ mạnh khúc xạ</string>
+    <string name="ig_glass_param_strength_sub">Mức viền bẻ cong hình ảnh</string>
+    <string name="ig_glass_param_rim_width">Độ rộng viền</string>
+    <string name="ig_glass_param_rim_width_sub">Độ dày của đường viền sáng</string>
+    <string name="ig_glass_param_dynamic">Ánh sáng động</string>
+    <string name="ig_glass_param_dynamic_sub">Mức viền phản ứng với thứ đi qua phía sau</string>
+    <string name="ig_glass_param_bevel">Ánh sáng vát</string>
+    <string name="ig_glass_param_bevel_sub">Ánh sáng bên trong viền cong</string>
     <string name="ig_glass_param_glow">Ánh phát sáng</string>
     <string name="ig_glass_param_glow_sub">Ánh sáng nhẹ trải trên bề mặt</string>
     <string name="ig_glass_param_shadow">Đổ bóng</string>

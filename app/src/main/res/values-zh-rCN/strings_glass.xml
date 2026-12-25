@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">着色颜色</string>
     <string name="ig_glass_param_edge">边缘高光</string>
     <string name="ig_glass_param_edge_sub">环绕玻璃的明亮光边</string>
+    <string name="ig_glass_param_strength">折射强度</string>
+    <string name="ig_glass_param_strength_sub">边缘弯曲画面的程度</string>
+    <string name="ig_glass_param_rim_width">轮廓宽度</string>
+    <string name="ig_glass_param_rim_width_sub">明亮轮廓的粗细</string>
+    <string name="ig_glass_param_dynamic">动态光</string>
+    <string name="ig_glass_param_dynamic_sub">边缘对背后内容的反应程度</string>
+    <string name="ig_glass_param_bevel">斜面光</string>
+    <string name="ig_glass_param_bevel_sub">弯曲边缘内的光线</string>
     <string name="ig_glass_param_glow">玻璃辉光</string>
     <string name="ig_glass_param_glow_sub">表面柔和的光泽反光</string>
     <string name="ig_glass_param_shadow">阴影</string>

@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">Цвет оттенка</string>
     <string name="ig_glass_param_edge">Блик по краю</string>
     <string name="ig_glass_param_edge_sub">Светлый контур вокруг стекла</string>
+    <string name="ig_glass_param_strength">Сила преломления</string>
+    <string name="ig_glass_param_strength_sub">Насколько края искажают картинку</string>
+    <string name="ig_glass_param_rim_width">Ширина контура</string>
+    <string name="ig_glass_param_rim_width_sub">Толщина светлой линии</string>
+    <string name="ig_glass_param_dynamic">Динамический свет</string>
+    <string name="ig_glass_param_dynamic_sub">Как края реагируют на то, что проходит сзади</string>
+    <string name="ig_glass_param_bevel">Свет фаски</string>
+    <string name="ig_glass_param_bevel_sub">Свет внутри изогнутого края</string>
     <string name="ig_glass_param_glow">Свечение стекла</string>
     <string name="ig_glass_param_glow_sub">Мягкое свечение на поверхности</string>
     <string name="ig_glass_param_shadow">Тень</string>

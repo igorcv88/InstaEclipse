@@ -66,6 +66,14 @@
     <string name="ig_glass_param_tint_color">צבע גוון</string>
     <string name="ig_glass_param_edge">הדגשת קצה</string>
     <string name="ig_glass_param_edge_sub">מסגרת בהירה סביב הזכוכית</string>
+    <string name="ig_glass_param_strength">עוצמת השבירה</string>
+    <string name="ig_glass_param_strength_sub">כמה הקצוות מעקמים את התמונה</string>
+    <string name="ig_glass_param_rim_width">רוחב המסגרת</string>
+    <string name="ig_glass_param_rim_width_sub">עובי קו המתאר הבהיר</string>
+    <string name="ig_glass_param_dynamic">אור דינמי</string>
+    <string name="ig_glass_param_dynamic_sub">כמה הקצוות מגיבים למה שעובר מאחור</string>
+    <string name="ig_glass_param_bevel">אור השיפוע</string>
+    <string name="ig_glass_param_bevel_sub">אור בתוך הקצה המעוגל</string>
     <string name="ig_glass_param_glow">זוהר זכוכית</string>
     <string name="ig_glass_param_glow_sub">ברק אור עדין על המשטח</string>
     <string name="ig_glass_param_shadow">צל</string>

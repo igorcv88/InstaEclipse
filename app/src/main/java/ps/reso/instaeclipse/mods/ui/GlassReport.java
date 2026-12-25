@@ -29,6 +29,7 @@ public final class GlassReport {
                 + "refraction: " + (Build.VERSION.SDK_INT < 33 ? "needs Android 13" : GlassLook.broken ? "off after an error" : "available") + '\n'
                 + "panes drawn: " + GlassPane.drawn() + '\n'
                 + "chat bubbles: " + GlassClassicBubbles.status() + '\n'
+                + "profile buttons: " + GlassPageButtons.status() + '\n'
                 + "bottom bar gap: " + GlassTabBarHook.bottomGap() + " px\n";
     }
 

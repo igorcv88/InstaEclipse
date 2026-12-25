@@ -21,6 +21,8 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
   surface and also on message bubbles, whichever way Instagram draws the message (Views or Compose). The old "Frosted" default is replaced by it unless you had adjusted it. The glass follows the
   page behind it at the full frame rate, and the bars at the top bend the picture along their lower edge. The floating bottom bar
   keeps a small gap from the edge of the screen.
+- **Glass on profiles** (Following, Message, "Suggested for you"): the same clear glass as the message bubbles. It is drawn in
+  place of Instagram's grey each time, so it no longer turns white or falls back to grey after a press.
 - **Glass controls** (Liquid glass, Customize glass, Advanced): refraction strength, rim width, dynamic light and bevel light join
   blur, refraction, depth, dispersion, tint and the others, for all glass or for one surface.
 - **Toasts** show a glyph for what they say (follows you, download, error, copy) in place of the module logo.

@@ -338,13 +338,8 @@ public final class GlassSheetHook {
             View ch = g.getChildAt(i);
             if (ch.getVisibility() != View.VISIBLE) continue;
             Drawable bg = ch.getBackground();
-            if (pageWalk && bg == null && ch.getWidth() > 0 && ch.getWidth() < width * 0.9f
-                    && ch.getHeight() > 0 && ch.getHeight() <= 140 * density
-                    && ch.getClass().getName().endsWith(".IgdsButton")) {
-                paintedBubble(ch, sheetColor, density);
-            }
             if (bg != null && ch.getWidth() > 0 && ch.getWidth() < width * 0.9f
-                    && ch.getHeight() > 0 && (ch.getHeight() <= 140 * density || (pageWalk && isCard(ch)))) {
+                    && ch.getHeight() > 0 && ch.getHeight() <= 140 * density) {
                 // Instagram's own drawable is kept and only recoloured (rows rebind it later, so a
                 // swapped class could crash a cast and would lose WhatsApp/Meta AI colours).
                 Drawable shape = bg instanceof android.graphics.drawable.StateListDrawable sl ? sl.getCurrent() : bg;
@@ -401,7 +396,7 @@ public final class GlassSheetHook {
                                 GradientDrawable rim = new GradientDrawable();
                                 boolean round = Math.abs(ch.getWidth() - ch.getHeight()) < 4 * density;
                                 if (round) rim.setShape(GradientDrawable.OVAL);
-                                else rim.setCornerRadius(pageWalk && isCard(ch) ? 12 * ch.getResources().getDisplayMetrics().density : ch.getHeight() / 2f);
+                                else rim.setCornerRadius(ch.getHeight() / 2f);
                                 rim.setColor(Color.TRANSPARENT);
                                 rim.setStroke(sw, rimColor);
                                 ch.setForeground(rim);
@@ -520,152 +515,15 @@ public final class GlassSheetHook {
         boolean round = (shape instanceof GradientDrawable gd && gd.getShape() == GradientDrawable.OVAL)
                 || Math.abs(ch.getWidth() - ch.getHeight()) < 4 * density;
         if (round) rim.setShape(GradientDrawable.OVAL);
-        else rim.setCornerRadius(pageWalk && isCard(ch) ? 12 * ch.getResources().getDisplayMetrics().density : ch.getHeight() / 2f);
+        else rim.setCornerRadius(ch.getHeight() / 2f);
         rim.setColor(Color.TRANSPARENT);
         rim.setStroke(Math.max(1, Math.round(density)), dark ? 0x40FFFFFF : 0x24000000);
         ch.setForeground(rim);
         bubbleRims.put(ch, rim);
     }
 
-    private static boolean pageWalk;
-    private static int cardId = -1, cardFrameId;
-
-    /** "Suggested for you" cards on a profile: taller than a button, same glass look. */
-    private static boolean isCard(View v) {
-        if (cardId == -1) {
-            String pkg = v.getContext().getPackageName();
-            cardId = v.getResources().getIdentifier("suggested_entity_card_container", "id", pkg);
-            cardFrameId = v.getResources().getIdentifier("suggested_entity_card_top_frame", "id", pkg);
-        }
-        int id = v.getId();
-        return id != View.NO_ID && (id == cardId || id == cardFrameId);
-    }
-    private static boolean paintedLogged;
-    /** Instagram's own colours we swapped on self-painting buttons: (holder, field) -> value. */
-    private static final Map<Object, Map<java.lang.reflect.Field, Object>> paintedOriginal = new WeakHashMap<>();
-
-    /**
-     * Instagram's own buttons (IgdsButton: Message, Edit profile, Share profile on a profile) have
-     * no background drawable: they paint their fill themselves from a colour list. A grey one gets
-     * a see-through fill and a rim, like the bubbles above; coloured ones (Follow) stay.
-     */
-    private static void paintedBubble(View ch, int pageColor, float density) {
-        try {
-            // The fill lives on the button or on one of its (obfuscated) helper objects.
-            List<Object> holders = new ArrayList<>();
-            holders.add(ch);
-            for (Class<?> k = ch.getClass(); k != null && k != android.widget.FrameLayout.class; k = k.getSuperclass()) {
-                for (java.lang.reflect.Field f : k.getDeclaredFields()) {
-                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                    if (f.getType().isPrimitive() || View.class.isAssignableFrom(f.getType())) continue;
-                    String tn = f.getType().getName();
-                    if (!tn.startsWith("X.") && !Drawable.class.isAssignableFrom(f.getType())) continue;
-                    f.setAccessible(true);
-                    Object o = f.get(ch);
-                    if (o != null && !holders.contains(o)) holders.add(o);
-                }
-            }
-            boolean changed = false, glassy = paintedOriginal.containsKey(ch);
-            StringBuilder seen = paintedLogged ? null : new StringBuilder();
-            boolean dark = true;
-            for (Object h : holders) {
-                if (h instanceof GradientDrawable gd) {
-                    int c = fillColor(gd);
-                    if (seen != null) seen.append(" gd=").append(Integer.toHexString(c));
-                    if (c == 0 || Color.alpha(c) <= 200 || !neutralNear(c, pageColor)) continue;
-                    dark = isDark(c);
-                    if (!bubbleOriginal.containsKey(gd)) bubbleOriginal.put(gd, c);
-                    gd.setColor(dark ? 0x1FFFFFFF : 0x14000000);
-                    changed = glassy = true;
-                    continue;
-                }
-                for (Class<?> k = h.getClass(); k != null && k != Object.class && k != android.widget.FrameLayout.class; k = k.getSuperclass()) {
-                    for (java.lang.reflect.Field f : k.getDeclaredFields()) {
-                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
-                        Class<?> t = f.getType();
-                        if (t != android.content.res.ColorStateList.class && t != android.graphics.Paint.class) continue;
-                        f.setAccessible(true);
-                        Object val = f.get(h);
-                        if (val == null) continue;
-                        int c = val instanceof android.content.res.ColorStateList csl ? csl.getDefaultColor()
-                                : ((android.graphics.Paint) val).getColor();
-                        if (seen != null) seen.append(' ').append(k.getSimpleName()).append('.').append(f.getName())
-                                .append('=').append(Integer.toHexString(c));
-                        if (val instanceof android.graphics.Paint pt && pt.getStyle() != android.graphics.Paint.Style.FILL) continue;
-                        if (Color.alpha(c) <= 200 || !neutralNear(c, pageColor)) continue;
-                        dark = isDark(c);
-                        int glassFill = dark ? 0x1FFFFFFF : 0x14000000;
-                        Map<java.lang.reflect.Field, Object> saved = paintedOriginal.get(h);
-                        if (saved == null) { saved = new java.util.HashMap<>(); paintedOriginal.put(h, saved); }
-                        if (val instanceof android.content.res.ColorStateList) {
-                            if (!saved.containsKey(f)) saved.put(f, val);
-                            f.set(h, android.content.res.ColorStateList.valueOf(glassFill));
-                        } else {
-                            if (!saved.containsKey(f)) saved.put(f, c);
-                            ((android.graphics.Paint) val).setColor(glassFill);
-                        }
-                        changed = glassy = true;
-                    }
-                }
-            }
-            if (changed) {
-                paintedOriginal.computeIfAbsent(ch, x -> new java.util.HashMap<>());
-                if (ch.getForeground() == null) {
-                    GradientDrawable rim = new GradientDrawable();
-                    rim.setCornerRadius(Math.min(ch.getHeight() / 2f, 12 * density));
-                    rim.setColor(Color.TRANSPARENT);
-                    rim.setStroke(Math.max(1, Math.round(density)), dark ? 0x40FFFFFF : 0x24000000);
-                    ch.setForeground(rim);
-                    bubbleRims.put(ch, rim);
-                }
-                ch.invalidate();
-            }
-            if (seen != null) {
-                paintedLogged = true;
-                ModuleLog.line(TAG + "painted button " + name(ch) + (glassy ? " glass:" : " left:")
-                        + (seen.length() == 0 ? " no colour found in " + holders.size() + " parts" : seen));
-            }
-        } catch (Throwable t) {
-            if (!bubbleFailLogged) {
-                bubbleFailLogged = true;
-                ModuleLog.error(TAG + "⚠️ painted bubble: " + t);
-            }
-        }
-    }
-
-    private static boolean isDark(int c) {
-        int col = c;
-        if (IgThemeEngine.isActive()) {
-            try { col = IgColorRemapEngine.remap(col); } catch (Throwable ignored) {}
-        }
-        return GlassLook.luminance(col | 0xFF000000) < 0.5f;
-    }
-
-    private static void restorePainted() {
-        for (Map.Entry<Object, Map<java.lang.reflect.Field, Object>> e : new java.util.HashMap<>(paintedOriginal).entrySet()) {
-            Object v = e.getKey();
-            if (v == null) continue;
-            for (Map.Entry<java.lang.reflect.Field, Object> fe : e.getValue().entrySet()) {
-                try {
-                    Object o = fe.getValue();
-                    if (o instanceof Integer c) {
-                        Object pt = fe.getKey().get(v);
-                        if (pt instanceof android.graphics.Paint p) p.setColor(c);
-                    } else {
-                        fe.getKey().set(v, o);
-                    }
-                } catch (Throwable ignored) {}
-            }
-            if (v instanceof View view) view.invalidate();
-        }
-        paintedOriginal.clear();
-    }
-
-    private static final Set<View> pageBubbleRoots = Collections.newSetFromMap(new WeakHashMap<>());
-
     /** Puts Instagram's own colour back on every bubble we recoloured. */
     static void restoreBubbles() {
-        restorePainted();
         for (java.util.Map.Entry<Drawable, Integer> e : new java.util.HashMap<>(bubbleOriginal).entrySet()) {
             Drawable d = e.getKey();
             if (d instanceof GradientDrawable gd) { gd.setColor(e.getValue()); gd.setStroke(0, 0); }
@@ -683,48 +541,8 @@ public final class GlassSheetHook {
         bubbleSource.clear();
     }
 
-    /** Any grey: pages without a sheet colour to compare with (profile header buttons). */
+    /** Any grey, however bright. */
     static final int ANY_NEUTRAL = 0x00ABCDEF;
-
-    /** Glass bubbles on a page's own buttons (the profile header), see {@link #bubbles}. */
-    static void pageBubbles(View root, java.util.function.BooleanSupplier stillOn) {
-        try {
-            if (pageBubbleRoots.add(root)) {
-                GlassLive.register(root, () -> { if (!stillOn.getAsBoolean()) restoreBubbles(); });
-            }
-            // Fills matching the page itself are invisible in stock (the stats row's press
-            // shapes): only ones that stand out from the page become bubbles.
-            int page = pageColor(root);
-            minDiff = 0.012f;
-            pageWalk = true;
-            try {
-                bubbles(root, page != 0 ? page : ANY_NEUTRAL, root.getWidth(), 0);
-            } finally {
-                minDiff = 0f;
-                pageWalk = false;
-            }
-        } catch (Throwable t) {
-            ModuleLog.error(TAG + "⚠️ page bubbles: " + t);
-        }
-    }
-
-    private static float minDiff;
-
-    /** First opaque plain fill behind {@code v}, walking up to the window. */
-    private static int pageColor(View v) {
-        for (android.view.ViewParent p = v.getParent(); p instanceof View pv; p = pv.getParent()) {
-            int c = fillColor(pv.getBackground());
-            if (c != 0 && Color.alpha(c) == 255) return c;
-        }
-        try {
-            android.util.TypedValue tv = new android.util.TypedValue();
-            if (v.getContext().getTheme().resolveAttribute(android.R.attr.windowBackground, tv, true)
-                    && tv.type >= android.util.TypedValue.TYPE_FIRST_COLOR_INT && tv.type <= android.util.TypedValue.TYPE_LAST_COLOR_INT) {
-                return tv.data;
-            }
-        } catch (Throwable ignored) {}
-        return 0;
-    }
 
     /** Grey-ish and within a small brightness step of the sheet: a surface, not a brand colour. */
     private static boolean neutralNear(int c, int sheet) {
@@ -734,7 +552,7 @@ public final class GlassSheetHook {
         if (Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 48) return false;
         if (sheet == ANY_NEUTRAL) return true;
         float d = Math.abs(GlassLook.luminance(c | 0xFF000000) - GlassLook.luminance(sheet | 0xFF000000));
-        return d < 0.18f && d >= minDiff;
+        return d < 0.18f;
     }
 
     private static void dump(View v, int width, int depth, StringBuilder sb) {

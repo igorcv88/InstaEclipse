@@ -233,6 +233,20 @@ public final class GlassBubbleHook {
         return luminance(tint) > 0.4 ? Color.BLACK : Color.WHITE;
     }
 
+    /**
+     * A see-through white or grey Instagram lays over a whole bubble. On its own flat fill that is a
+     * slightly lighter bubble; over glass it is a milky patch among clear ones.
+     */
+    static boolean isVeil(int colour) {
+        int a = Color.alpha(colour), r = Color.red(colour), g = Color.green(colour), b = Color.blue(colour);
+        int hi = Math.max(r, Math.max(g, b)), lo = Math.min(r, Math.min(g, b));
+        return a >= 0x08 && a < 0xE0 && lo >= 0x60 && hi - lo <= 24;
+    }
+
+    static boolean isVeil(Paint p) {
+        return p.getStyle() == Paint.Style.FILL && p.getShader() == null && isVeil(p.getColor());
+    }
+
     /** Worst-case contrast of {@code text} on {@code tint} at {@code alpha} over the clamped backdrop. */
     static double worstContrast(int text, int tint, float alpha, boolean dark) {
         int[] range = backdropRange(dark);
@@ -928,6 +942,12 @@ public final class GlassBubbleHook {
                 if (paint == null || !geometry(a, kind)) return;
                 Canvas cv = (Canvas) p.thisObject;
                 float rowW = hostW > 0 ? hostW : cv.getWidth();
+                if (current != null && current == GlassClassicBubbles.host && isVeil(paint)
+                        && GlassComposeRows.covers(box.width(), box.height())) {
+                    GlassClassicBubbles.veil(paint);
+                    p.setResult(null);
+                    return;
+                }
                 boolean rect = kind == SHAPE_RECT || kind == SHAPE_RECT_F;
                 if (rect) {
                     if (paint.getStyle() != Paint.Style.FILL) return;

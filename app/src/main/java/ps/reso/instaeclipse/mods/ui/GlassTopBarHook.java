@@ -553,7 +553,7 @@ public final class GlassTopBarHook {
                     }
                     // Header buttons (Edit profile, Share profile, Follow/Message...) as glass bubbles.
                     if (id == profileHeaderId && profileHeaderId != 0) {
-                        if (profileOn()) GlassSheetHook.pageBubbles(c, GlassTopBarHook::profileOn);
+                        if (profileOn()) GlassPageButtons.header(c);
                         continue;
                     }
                     // Feed and grid rows: never hold a page bar, and they are most of the tree.

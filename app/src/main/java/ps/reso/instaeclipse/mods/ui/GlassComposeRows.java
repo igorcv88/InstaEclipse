@@ -46,6 +46,7 @@ final class GlassComposeRows {
     /** One glass bubble and where it is in the node it was drawn into. */
     private static final class Fill extends GlassClassicBubbles.Glass {
         float x, y;
+        final RectF box = new RectF();
     }
 
     /** Where a node is drawn: in which node, and the offset of the canvas there. */
@@ -202,6 +203,10 @@ final class GlassComposeRows {
             }
             Object node = canvases.get(c);
             if (node == null) node = ROOT;
+            List<Fill> here = row.fills.get(node);
+            Fill under = here == null ? null : here.get(here.size() - 1);
+            // a reaction pill is a border fill with the pill on it: one piece of glass, not two
+            if (under != null && ringed(under.box, box, GlassClassicBubbles.host.density)) return under;
             List<Fill> spare = row.spare.get(node);
             Fill f = spare == null || spare.isEmpty() ? new Fill() : spare.remove(spare.size() - 1);
             c.getMatrix(matrix);
@@ -209,6 +214,7 @@ final class GlassComposeRows {
             f.x = mv[Matrix.MTRANS_X] + box.left * mv[Matrix.MSCALE_X];
             f.y = mv[Matrix.MTRANS_Y] + box.top * mv[Matrix.MSCALE_Y];
             if (!GlassClassicBubbles.paintFill(f, c, paint, box, radii)) return stay("no backdrop, or not a solid fill");
+            f.box.set(box);
             row.fills.computeIfAbsent(node, k -> new ArrayList<>(2)).add(f);
             drawn++;
             if (!logged) {
@@ -225,6 +231,23 @@ final class GlassComposeRows {
     }
 
     // ------------------------------------------------------------------ geometry
+
+    /** Is there glass of this size in the row being drawn? The node it is in may not be placed yet. */
+    static boolean covers(float w, float h) {
+        if (row == null) return false;
+        for (List<Fill> fills : row.fills.values()) {
+            for (Fill f : fills) if (Math.abs(f.box.width() - w) < 1.5f && Math.abs(f.box.height() - h) < 1.5f) return true;
+        }
+        return false;
+    }
+
+    /** Is {@code in} a pill lying on {@code out} with only a thin even border of it left around? */
+    static boolean ringed(RectF out, RectF in, float d) {
+        if (out.height() > 48 * d) return false;
+        float l = in.left - out.left, t = in.top - out.top, r = out.right - in.right, b = out.bottom - in.bottom;
+        float lo = Math.min(Math.min(l, t), Math.min(r, b)), hi = Math.max(Math.max(l, t), Math.max(r, b));
+        return lo >= 0 && hi > 0 && hi <= 5 * d && hi - lo <= 1.5f * d;
+    }
 
     /**
      * The corner radii (top left, top right, bottom right, bottom left) of an outline given as

@@ -65,7 +65,8 @@ final class GlassClassicBubbles {
     private static String look = "";
     private static boolean measuring, broken, logged;
     static int drawn, left;
-    static String lastReason = "", seen = "";
+    static String lastReason = "", seen = "", lastVeil = "";
+    static int veils;
 
     private GlassClassicBubbles() {}
 
@@ -84,6 +85,8 @@ final class GlassClassicBubbles {
         final WeakReference<View> view;
         final Drawable bubble;
         final ShapeDrawable[] parts;
+        final RectF drawnBox = new RectF();
+        boolean glass;
 
         Slot(View v, Drawable d, ShapeDrawable[] parts) {
             view = new WeakReference<>(v);
@@ -311,11 +314,20 @@ final class GlassClassicBubbles {
         return false;
     }
 
+    static void veil(Paint p) {
+        veils++;
+        lastVeil = String.format(java.util.Locale.ROOT, "#%08X", p.getColor());
+    }
+
     /** Draws the glass bubble in place of its fill; false leaves the fill to Instagram. */
     private static boolean draw(Slot slot, Shape shape, RecordingCanvas c, Paint paint) {
         View v = slot.view.get();
         ViewGroup list = listRef.get();
         if (v == null || list == null || host == null || !host.recorded) return stay("no backdrop yet");
+        if (slot.glass && !slot.owns(paint) && GlassBubbleHook.isVeil(paint)) {
+            veil(paint);
+            return true;
+        }
         if (paint.getStyle() != Paint.Style.FILL || !slot.owns(paint)) return false;   // outline or overlay
         FillColour fill = FillColour.of(paint);
         if (fill == null) return false;
@@ -333,10 +345,15 @@ final class GlassClassicBubbles {
             RectF box = probe.box;
             if (box.width() < 22 * d || box.height() < 18 * d) return stay("too small");
 
+            // a reaction pill: the pill lies on a border fill of the same shape, one piece of glass
+            boolean first = slot.parts[0].getPaint() == paint;
+            if (!first && slot.glass && GlassComposeRows.ringed(slot.drawnBox, box, d)) return true;
             behind(slot, list);
             align(slot);
             int own = paint(slot, c, paint, fill, box, 0, 0, radii);
             drawn++;
+            slot.drawnBox.set(box);
+            slot.glass = true;
             if (!logged) {
                 logged = true;
                 ModuleLog.line(TAG + String.format(java.util.Locale.ROOT, "first View bubble %dx%d fill #%08X a=%.2f lens=%b",
@@ -524,6 +541,7 @@ final class GlassClassicBubbles {
         if (broken) return "off after an error (" + lastReason + ")";
         if (host == null && drawn == 0) return "no View based chat opened yet";
         return drawn + " drawn, " + left + " left to Instagram" + (lastReason.isEmpty() ? "" : " (last: " + lastReason + ")")
+                + (veils == 0 ? "" : "; " + veils + " veils left out (last: " + lastVeil + ")")
                 + "; " + GlassComposeRows.status() + "; on screen " + seen;
     }
 

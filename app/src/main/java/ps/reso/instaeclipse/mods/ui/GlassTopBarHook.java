@@ -907,6 +907,28 @@ public final class GlassTopBarHook {
                 View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
                 if (tabs != null) {
                     GlassPinnedBar.keepTabs(appBar, tabs, top, true);
+                    if (tabs.getWidth() > 0 && !(tabs.getBackground() instanceof TopGlass)) {
+                        TopGlass pane = null;
+                        for (int index = 1; index < hosts.size(); index++) {
+                            if (hosts.get(index).get() == tabs) {
+                                pane = glasses.get(index);
+                                tabs.setBackground(pane);
+                                break;
+                            }
+                        }
+                        if (pane == null) pane = glassOn(tabs, tabs);
+                        pane.fadeFraction = 0f;
+                        pane.backdropOwnRect = true;
+                        pane.profileGradient = true;
+                        if (tabs instanceof ViewGroup row) {
+                            for (int j = 0; j < row.getChildCount(); j++) {
+                                View child = row.getChildAt(j);
+                                if (child.getWidth() >= tabs.getWidth() * .9f && child.getHeight() > tabs.getHeight() * .8f
+                                        && fillColor(child.getBackground()) != 0)
+                                    clear(child);
+                            }
+                        }
+                    }
                     // The tab strip and its full-width wrapper can each paint a second solid band.
                     for (View strip = tabs; strip != null && strip != appBar;
                          strip = strip.getParent() instanceof View parent ? parent : null) {

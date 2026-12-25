@@ -35,6 +35,12 @@ public class GlassPinnedBarTest {
         bar.addView(icon);
     }
 
+    @Test public void onlyCenteredReelInsetsAreFilled() {
+        assertEquals(2992f / 2560f, GlassSheetHook.previewFill(216, 2560, 2992), .0001f);
+        assertEquals(1f, GlassSheetHook.previewFill(0, 2560, 2992), 0f);
+        assertEquals(1f, GlassSheetHook.previewFill(900, 1192, 2992), 0f);
+    }
+
     @Test public void reelCommentsLeaveTheFullSizeLayerBehindTheSheet() {
         outer.layout(0, 0, 1440, 3120);
         outer.setScaleX(.66f);
@@ -126,4 +132,3 @@ public class GlassPinnedBarTest {
         assertEquals("too close for glass each", 0, GlassDrops.radius(new float[]{850, 900}, 1080, 200, 3), 0);
     }
 }
-

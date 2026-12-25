@@ -319,7 +319,79 @@ public class IgThemeHook {
     private static volatile String dismissedTheme;
 
     /** Called on every resume of Instagram's main screen (UIHookManager). */
+    private static final java.util.Set<View> oledWindows =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    static boolean darkSurface(int color) {
+        if (color >>> 24 != 255 || color == 0xff000000) return false;
+        int red = (color >>> 16) & 255, green = (color >>> 8) & 255, blue = color & 255;
+        int high = Math.max(red, Math.max(green, blue));
+        return high <= 91 && high - Math.min(red, Math.min(green, blue)) <= 30;
+    }
+
+    /** Stock dark mode, independent of custom palette hooks. Mutate only plain window surfaces. */
+    private static final class OledPass implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
+        private final View root;
+        private final java.util.Map<android.graphics.drawable.Drawable, Integer> saved = new java.util.WeakHashMap<>();
+        private boolean scheduled;
+        private long last;
+        OledPass(View root) { this.root = root; }
+        @Override public void onGlobalLayout() {
+            if (scheduled || !root.isShown()) return;
+            scheduled = true;
+            root.postDelayed(this, Math.max(0L, last + 120 - android.os.SystemClock.uptimeMillis()));
+        }
+        @Override public void run() {
+            scheduled = false;
+            if (!root.isAttachedToWindow()) return;
+            last = android.os.SystemClock.uptimeMillis();
+            try {
+                if (!IgThemeEngine.isNightNow()) {
+                    for (java.util.Map.Entry<android.graphics.drawable.Drawable,Integer> e : saved.entrySet()) {
+                        if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d && d.getColor() == Color.BLACK)
+                            d.setColor(e.getValue());
+                        else if (e.getKey() instanceof android.graphics.drawable.GradientDrawable g && g.getColor() != null
+                                && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
+                    }
+                    saved.clear();
+                    return;
+                }
+                visit(root, 0, root.getResources().getDisplayMetrics().density);
+            } catch (RuntimeException ignored) { /* transiently detached host */ }
+        }
+        private void visit(View v, int depth, float dp) {
+            if (depth > 48 || v.getVisibility() != View.VISIBLE || Boolean.TRUE.equals(v.getTag(R.id.tag_module_dialog_root))
+                    || v instanceof android.view.SurfaceView || v instanceof android.view.TextureView
+                    || v instanceof android.widget.ImageView || v.getClass().getName().startsWith("ps.reso.")) return;
+            if ((v instanceof android.view.ViewGroup || v.getWidth() >= root.getWidth() * .8f)
+                    && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp && v.getBackgroundTintList() == null) {
+                android.graphics.drawable.Drawable bg = v.getBackground();
+                if (bg instanceof android.graphics.drawable.ColorDrawable d && darkSurface(d.getColor())) {
+                    saved.put(d, d.getColor());
+                    d.mutate();
+                    d.setColor(Color.BLACK);
+                } else if (bg instanceof android.graphics.drawable.GradientDrawable g
+                        && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
+                        && g.getColor() != null && !g.isStateful() && darkSurface(g.getColor().getDefaultColor())) {
+                    saved.put(g, g.getColor().getDefaultColor());
+                    g.mutate();
+                    g.setColor(Color.BLACK);
+                }
+            }
+            if (v instanceof android.view.ViewGroup group)
+                for (int i = 0; i < group.getChildCount(); i++) visit(group.getChildAt(i), depth + 1, dp);
+        }
+    }
+
     public static void onResume(Activity activity) {
+        if (activity != null && activity.getWindow() != null) {
+            View decor = activity.getWindow().getDecorView();
+            if (oledWindows.add(decor)) {
+                OledPass pass = new OledPass(decor);
+                decor.getViewTreeObserver().addOnGlobalLayoutListener(pass);
+                decor.post(pass);
+            }
+        }
         if (appliedTheme == null) appliedTheme = themeSettings();
         if (restartPending || !themeSettings().equals(appliedTheme)) {
             restartPending = false;

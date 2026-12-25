@@ -51,6 +51,7 @@ public final class GlassSheetHook {
     /** Bubble fills we recoloured, with Instagram's colour to put back when glass is turned off. */
     private static final Map<Drawable, Integer> bubbleOriginal = new WeakHashMap<>();
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
+    private static int storyRootId;
     private static int sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
@@ -82,6 +83,7 @@ public final class GlassSheetHook {
         try {
             if (!idsResolved) {
                 String pkg = a.getPackageName();
+                storyRootId = a.getResources().getIdentifier("reel_viewer_root", "id", pkg);
                 sheetId = a.getResources().getIdentifier("layout_container_bottom_sheet", "id", pkg);
                 outerId = a.getResources().getIdentifier("bottom_sheet_container", "id", pkg);
                 dimmerId = a.getResources().getIdentifier("background_dimmer", "id", pkg);
@@ -128,6 +130,16 @@ public final class GlassSheetHook {
         View video, clips;
         long nextLookup;
         boolean adjusted;
+        View filledVideo;
+        float appliedScale;
+
+        void resetFill() {
+            if (filledVideo != null && filledVideo.getScaleX() == appliedScale && filledVideo.getScaleY() == appliedScale) {
+                filledVideo.setScaleX(1f);
+                filledVideo.setScaleY(1f);
+            }
+            filledVideo = null;
+        }
 
         CommentOverlay(View comments) { this.comments = comments; }
 
@@ -136,12 +148,18 @@ public final class GlassSheetHook {
             v.removeOnAttachStateChangeListener(this);
             if (v.getViewTreeObserver().isAlive()) v.getViewTreeObserver().removeOnPreDrawListener(this);
             commentRoots.remove(v);
+            resetFill();
             video = clips = null;
         }
 
         @Override public boolean onPreDraw() {
             try {
-                if (!on() || !comments.isShown() || clipsVideoId == 0) return true;
+                if (!on() || !comments.isShown() || clipsVideoId == 0 || comments.getAlpha() <= .01f
+                        || !comments.getGlobalVisibleRect(visible)) {
+                    resetFill();
+                    adjusted = false;
+                    return true;
+                }
                 View decor = comments.getRootView();
                 if (video == null || !video.isShown() || !video.getGlobalVisibleRect(visible)) {
                     long now = SystemClock.uptimeMillis();
@@ -150,6 +168,7 @@ public final class GlassSheetHook {
                     clips = clipsPagerId == 0 ? null : decor.findViewById(clipsPagerId);
                     if (clips == null || !clips.isShown())
                         clips = rootClipsId == 0 ? null : decor.findViewById(rootClipsId);
+                    resetFill();
                     video = clips == null ? null : finder.findActiveVideoBox(clips, 0);
                     if (video == null) { commentStatus = "no visible Reel"; return true; }
                     adjusted = false;
@@ -175,6 +194,16 @@ public final class GlassSheetHook {
                         break;
                     }
                 }
+                if (adjusted && video.getScaleX() == 1f && video.getScaleY() == 1f
+                        && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
+                    float scale = previewFill(video.getTop(), video.getHeight(), clips.getHeight());
+                    if (scale > 1f) {
+                        filledVideo = video;
+                        appliedScale = scale;
+                        video.setScaleX(scale);
+                        video.setScaleY(scale);
+                    }
+                }
                 if (!adjusted) commentStatus = "no full-size scaled layer";
             } catch (Throwable t) {
                 commentStatus = "preview inspection failed";
@@ -185,6 +214,13 @@ public final class GlassSheetHook {
     }
 
     /** Undo only a portrait, uniformly reduced preview. Never resize a surface or a feed row. */
+    static float previewFill(int top, int videoHeight, int pagerHeight) {
+        if (top <= 0 || videoHeight <= 0 || pagerHeight <= videoHeight
+                || Math.abs(pagerHeight - videoHeight - 2*top) > 4) return 1f;
+        float scale = pagerHeight / (float) videoHeight;
+        return scale <= 1.22f ? scale : 1f;
+    }
+
     static boolean expandPreview(View v, int width, int height) {
         if (v instanceof SurfaceView || width <= 0 || height <= width
                 || v.getWidth() < width * .88f || v.getHeight() < height * .65f
@@ -273,7 +309,13 @@ public final class GlassSheetHook {
             for (View outer : outersOf(root, fromResume)) {
                 if (!outer.isShown()) continue;
                 View sheet = sheetIn(outer);
-                if (sheet != null && sheet.isShown()) applySheet(sheet, fromResume);
+                if (sheet != null && sheet.isShown()) {
+                    applySheet(sheet, fromResume);
+                    // Collections and comments both reduce the live Reel behind a bottom sheet.
+                    View pager = clipsPagerId == 0 ? null : root.findViewById(clipsPagerId);
+                    if (pager != null && pager.isShown() && pager.getHeight() >= root.getHeight() * .8f
+                            && pager.getWidth() >= root.getWidth() * .9f) commentsOpened(sheet);
+                }
             }
         } catch (Throwable t) {
             ModuleLog.error(TAG + "⚠️ " + t);
@@ -317,6 +359,14 @@ public final class GlassSheetHook {
                     }
                 }
             }
+            View story = storyRootId == 0 ? null : sheet.getRootView().findViewById(storyRootId);
+            boolean storyMenu = story != null && story.isShown() && sheet.getHeight() > 0
+                    && sheet.getHeight() < sheet.getRootView().getHeight() * .8f;
+            if (storyMenu && carrier == null && sheet.getWidth() > 0) {
+                carrier = sheet;
+                color = 0xff20252b;
+                fallbackRadius = 24 * sheet.getResources().getDisplayMetrics().density;
+            }
             if (carrier == null) {
                 if (missLogs < 3) {
                     missLogs++;
@@ -352,6 +402,7 @@ public final class GlassSheetHook {
                 try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
             }
             clearInner(carrier, color, remapped, carrier.getWidth(), 0);
+            if (storyMenu) clearStoryCards(carrier, carrier.getWidth(), 0);
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
                 dumps++;
@@ -361,6 +412,23 @@ public final class GlassSheetHook {
             }
         } catch (Throwable t) {
             ModuleLog.error(TAG + "⚠️ " + t);
+        }
+    }
+
+    private static void clearStoryCards(View parent, int width, int depth) {
+        if (!(parent instanceof ViewGroup group) || width <= 0 || depth > 10) return;
+        float density = parent.getResources().getDisplayMetrics().density;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View item = group.getChildAt(i);
+            if (item.getWidth() < .78f * width || item.getHeight() < 44 * density) continue;
+            Drawable bg = item.getBackground();
+            int fill = fillColor(bg);
+            if (item instanceof ViewGroup && Color.alpha(fill) >= 220 && neutralNear(fill, ANY_NEUTRAL)
+                    && item.getBackgroundTintList() == null) {
+                if (!clearedInner.containsKey(item)) clearedInner.put(item, bg);
+                item.setBackground(null);
+            }
+            clearStoryCards(item, width, depth + 1);
         }
     }
 

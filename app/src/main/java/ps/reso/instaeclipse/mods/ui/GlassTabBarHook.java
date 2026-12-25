@@ -1341,11 +1341,30 @@ public final class GlassTabBarHook {
         for (int i = 0; i < g.getChildCount(); i++) {
             View t = g.getChildAt(i);
             if (t.getVisibility() != View.VISIBLE || t.getWidth() == 0) continue;
-            if (t.isSelected()) return t;
+            if (t.isSelected() || t.isActivated()) return t;
             Drawable bg = t.getBackground();
             if (bg != null) for (int st : bg.getState()) if (st == android.R.attr.state_selected) return t;
         }
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View child = g.getChildAt(i);
+            if (child.isShown() && child instanceof ViewGroup tab && hasActiveIcon(tab, 0)) return child;
+        }
+        int[] last = tabState.get(g);
+        if (last != null && last[0] >= 0 && last[0] < g.getChildCount()) {
+            View previous = g.getChildAt(last[0]);
+            if (previous.isShown() && previous.getWidth() > 0) return previous;
+        }
         return null;
+    }
+
+    private static boolean hasActiveIcon(ViewGroup tab, int depth) {
+        for (int i = 0; i < tab.getChildCount(); i++) {
+            View child = tab.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (child.isSelected() || child.isActivated()) return true;
+            if (depth < 2 && child instanceof ViewGroup group && hasActiveIcon(group, depth+1)) return true;
+        }
+        return false;
     }
 
     /** Returns true when the selected tab index changed. */
@@ -1744,7 +1763,13 @@ public final class GlassTabBarHook {
             // Over a reel the video can't be sampled: Liquid and Frosted draw their material as a
             // dark frost instead of a near-empty veil (only Clear stays clear there).
             boolean frosted = videoBehind && GlassLook.videoFrost(c, rect, radius, density, p);
+            if (videoBehind && !solidStyle && !frosted) {
+                fill.setColor(0x66202730);
+                c.drawRoundRect(rect, radius, radius, fill);
+            }
             if (frosted) {
+                fill.setColor(0x30202730);
+                c.drawRoundRect(rect, radius, radius, fill);
                 dark = true;
                 if (!loggedVideoFrost) {
                     loggedVideoFrost = true;

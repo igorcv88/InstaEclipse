@@ -279,6 +279,15 @@ public class ProfileFollowsYouHook {
             line.setAlpha(0f);
             return;
         }
+        // ConstraintSet copies the entire bio height onto its sibling on rebind.
+        Object state = bio.getTag(R.id.ie_follows_you_tag);
+        if (!(state instanceof int[] padding) || padding[1] <= 0) return;
+        int height = padding[1];
+        if (line.getHeight() != height) {
+            line.measure(View.MeasureSpec.makeMeasureSpec(bio.getWidth(), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            line.layout(line.getLeft(), line.getTop(), line.getLeft() + line.getMeasuredWidth(), line.getTop() + height);
+        }
         line.setTranslationX(bio.getX() - line.getLeft());
         line.setTranslationY(bio.getY() + bio.getHeight() - line.getHeight() - line.getTop());
         line.setAlpha(1f);
@@ -312,6 +321,10 @@ public class ProfileFollowsYouHook {
             if (!bio.isLayoutRequested()) alignBadge(bio, line);
         });
         st[1] = h;
+        if (show && line.getLayoutParams().height != h) {
+            line.getLayoutParams().height = h;
+            line.requestLayout();
+        }
         bio.setPaddingRelative(bio.getPaddingStart(), bio.getPaddingTop(), bio.getPaddingEnd(), st[0] + h);
     }
 

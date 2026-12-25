@@ -183,14 +183,27 @@ public final class InlineDownloadButtons {
 
     private static boolean fromHeader(View root, Object item) {
         int id = ResIds.id(root.getContext(), "header_menu_button");
-        if (id == 0) return false;
+        int extras = ResIds.id(root.getContext(), "reel_header_extras_container");
         int group = ResIds.id(root.getContext(), "reel_view_group");
         int header = ResIds.id(root.getContext(), "reel_viewer_header_container");
+        int content = ResIds.id(root.getContext(), "reel_viewer_content_layout");
+        int mediaBox = ResIds.id(root.getContext(), "reel_viewer_media_layout");
         View scope = root;
         for (int i = 0; i < 9 && scope != null; i++) {
-            if (i == 0 || (group != 0 && scope.getId() == group) || (header != 0 && scope.getId() == header)) {
+            if (i == 0 || scope.getId() == content || scope.getId() == mediaBox || (group != 0 && scope.getId() == group) || (header != 0 && scope.getId() == header)) {
                 if (scope.getClass().getName().contains("ViewPager")) return false;
-                View menu = scope.findViewById(id);
+                View menu = id == 0 ? null : scope.findViewById(id);
+                if (menu == null && extras != 0 && scope.findViewById(extras) instanceof ViewGroup icons) {
+                    // Some headers expose only the extras row. The trailing square follows the friends pill.
+                    for (int j = icons.getChildCount() - 1; j >= 0; j--) {
+                        View child = icons.getChildAt(j);
+                        if (STORY_TAG.equals(child.getTag()) || child.getVisibility() != View.VISIBLE) continue;
+                        if (child.getHeight() > 0 && Math.abs(child.getWidth() - child.getHeight()) <= 2) {
+                            menu = child;
+                            break;
+                        }
+                    }
+                }
                 if (menu != null) {
                     // Never bind the first header in a pager to a neighbouring story.
                     for (View v = menu; v != null && v != scope; v = v.getParent() instanceof View p ? p : null) {

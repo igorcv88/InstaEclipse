@@ -41,6 +41,17 @@ public class PostReelDownloadButtonsPlaceTest {
         assertEquals(null, PostReelDownloadButtons.nextAction(column, save, 1f));
     }
 
+    @Test public void theFullHeightWrapperOwnsTheReelControls() {
+        FrameLayout outer = new FrameLayout(RuntimeEnvironment.getApplication());
+        FrameLayout inner = new FrameLayout(outer.getContext());
+        outer.addView(inner);
+        outer.layout(0, 0, 132, 1107);
+        inner.layout(0, 0, 132, 1107);
+        assertEquals(inner, PostReelDownloadButtons.controls(outer));
+        inner.layout(0, 0, 132, 132);
+        assertEquals(outer, PostReelDownloadButtons.controls(outer));
+    }
+
     @Test public void theColumnOpensAboveTheMenuAndClosesAgain() {
         FrameLayout column = new FrameLayout(RuntimeEnvironment.getApplication());
         View[] items = new View[4]; // like, save, menu, audio

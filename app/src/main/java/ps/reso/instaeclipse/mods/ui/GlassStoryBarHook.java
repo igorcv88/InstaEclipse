@@ -53,13 +53,22 @@ public final class GlassStoryBarHook {
     private static final Map<ViewGroup, Boolean> unclipped = new WeakHashMap<>();
 
     /** Space kept between the bar's glass and the sides of the screen. */
-    private static final int SIDE_DP = 16;
+    private static final int SIDE_DP = 20;
     /** The outer margin Instagram gave the pill (start) and the buttons (end). */
     private static final Map<View, Integer> sides = new WeakHashMap<>();
 
     /** The glass reaches the edge of its row, a good 8dp nearer to the screen's edge than the bare icons were. */
+    private static final Map<View, int[]> buttonPads = new WeakHashMap<>();
+
     private static void keepSide(View v, boolean start) {
         if (!(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
+        if (!start) {
+            int extra = Math.round(6 * v.getResources().getDisplayMetrics().density);
+            buttonPads.putIfAbsent(v, new int[]{v.getPaddingStart(), v.getPaddingEnd()});
+            int[] pad = buttonPads.get(v);
+            if (v.getPaddingStart() < pad[0] + extra || v.getPaddingEnd() < pad[1] + extra)
+                v.setPaddingRelative(pad[0] + extra, v.getPaddingTop(), pad[1] + extra, v.getPaddingBottom());
+        }
         int now = start ? lp.getMarginStart() : lp.getMarginEnd();
         int want = Math.round(SIDE_DP * v.getResources().getDisplayMetrics().density);
         if (now >= want) return;
@@ -290,6 +299,11 @@ public final class GlassStoryBarHook {
             v.setLayoutParams(lp);
         }
         sides.clear();
+        for (Map.Entry<View, int[]> e : buttonPads.entrySet()) {
+            View v = e.getKey();
+            v.setPaddingRelative(e.getValue()[0], v.getPaddingTop(), e.getValue()[1], v.getPaddingBottom());
+        }
+        buttonPads.clear();
         for (Map.Entry<View, ColorStateList> e : new ArrayList<>(originalTints.entrySet())) {
             View v = e.getKey();
             if (v != null && v.getBackgroundTintList() == null) v.setBackgroundTintList(e.getValue());

@@ -160,7 +160,67 @@ public final class PostReelDownloadButtons {
         return last >= 0 && gap >= 2*d && gap < 36*d;
     }
 
+    private static boolean litho(View v) {
+        return v.getClass().getName().endsWith(".LithoView");
+    }
+
+    // Litho owns its mounted children. Keep the action outside that mount list.
+    private static final Map<View, java.lang.ref.WeakReference<ImageView>> overlays = new WeakHashMap<>();
+
+    private static void mountAction(ViewGroup host, Object media) {
+        ViewParent parent = host.getParent();
+        while (parent instanceof View v && !(parent instanceof FrameLayout)) parent = v.getParent();
+        if (!(parent instanceof FrameLayout frame)) return;
+        Context ctx = host.getContext();
+        ImageView action = newButton(ctx, POST_TAG);
+        if (action == null) return;
+        float density = host.getResources().getDisplayMetrics().density;
+        int size = Math.round(44*density);
+        action.setImageTintList(ColorStateList.valueOf(themeColor(ctx, "igds_color_primary_icon")));
+        action.setVisibility(View.INVISIBLE);
+        frame.addView(action, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+        overlays.put(host, new java.lang.ref.WeakReference<>(action));
+        java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(media);
+        action.setOnClickListener(v -> {
+            Object post = current.get();
+            if (!postsOn() || post == null || !host.isAttachedToWindow()) return;
+            Context activity = InlineDownloadButtons.activityOf(v);
+            SelectedMediaDownloads.captureAndShowPost(activity, post, "post",
+                    n -> Math.max(0, ReelDownloadHook.findCarouselIndexFromView(activity, n)));
+        });
+        class Tracker implements android.view.ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+            final int[] origin = new int[2], anchor = new int[2];
+            final android.graphics.Rect visible = new android.graphics.Rect();
+            boolean counted;
+            @Override public boolean onPreDraw() {
+                if (!action.hasOnClickListeners() || action.getParent() != frame || !host.isAttachedToWindow()) { release(); return true; }
+                host.getLocationInWindow(anchor);
+                frame.getLocationInWindow(origin);
+                int x = host.getWidth() - Math.round(74*density) - size/2;
+                int y = (host.getHeight()-size)/2;
+                boolean show = postsOn() && host.isShown() && host.getLocalVisibleRect(visible)
+                        && visible.contains(x,y,x+size,y+size) && current.get() != null;
+                action.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+                action.setX(anchor[0]-origin[0]+x);
+                action.setY(anchor[1]-origin[1]+y);
+                if (show && !counted) { counted = true; shown++; lastPost = "placed in LithoView"; }
+                return true;
+            }
+            void release() {
+                host.removeOnAttachStateChangeListener(this);
+                if (frame.getViewTreeObserver().isAlive()) frame.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (action.getParent() == frame) frame.post(() -> frame.removeView(action));
+            }
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) { action.setVisibility(View.INVISIBLE); release(); }
+        }
+        Tracker tracker = new Tracker();
+        host.addOnAttachStateChangeListener(tracker);
+        frame.getViewTreeObserver().addOnPreDrawListener(tracker);
+    }
+
     private static void connect(ViewGroup host, Object media) {
+        if (litho(host)) { mountAction(host, media); return; }
         BOUND.put(host, new java.lang.ref.WeakReference<>(media));
         if (WATCHED.put(host, Boolean.TRUE) == null)
             host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
@@ -171,6 +231,13 @@ public final class PostReelDownloadButtons {
 
     private static void invalidateBinding(ViewGroup host) {
         if (host == null) return;
+        java.lang.ref.WeakReference<ImageView> previous = overlays.remove(host);
+        ImageView overlay = previous == null ? null : previous.get();
+        if (overlay != null && overlay.getParent() instanceof ViewGroup parent) {
+            overlay.setOnClickListener(null);
+            overlay.setVisibility(View.INVISIBLE);
+            parent.post(() -> parent.removeView(overlay));
+        }
         BOUND.remove(host);
         View old = host.findViewWithTag(POST_TAG);
         if (old != null) {
@@ -229,7 +296,17 @@ public final class PostReelDownloadButtons {
                             if (media == null) { lastPost = "no post in the row"; return; }
                             ViewGroup host = hostOf(row, 0);
                             if (host == null) { lastPost = "unknown bar " + row.getClass().getName(); return; }
-                            connect(host, media);
+                            if (litho(host)) {
+                                Object model = media;
+                                Object pass = new Object();
+                                GENERATIONS.put(row, pass);
+                                host.post(() -> {
+                                    if (host.isAttachedToWindow() && GENERATIONS.get(row) == pass && postsOn()) {
+                                        try { mountAction(host, model); }
+                                        catch (Throwable t) { onceError("mount", "post bind: " + t.getClass().getSimpleName()); }
+                                    }
+                                });
+                            } else connect(host, media);
                         }
                     });
                     binders++;
@@ -246,7 +323,7 @@ public final class PostReelDownloadButtons {
     /** The view that draws the bar and can hold our button: a Compose host, itself or in a wrapper. */
     private static ViewGroup hostOf(View v, int depth) {
         if (!(v instanceof ViewGroup g)) return null;
-        if (hostClass != null && hostClass.isInstance(v) || composeBase != null && composeBase.isInstance(v)) return g;
+        if (litho(v) || hostClass != null && hostClass.isInstance(v) || composeBase != null && composeBase.isInstance(v)) return g;
         for (int i = 0; depth < 3 && i < g.getChildCount(); i++) {
             ViewGroup h = hostOf(g.getChildAt(i), depth + 1);
             if (h != null) return h;
@@ -395,16 +472,28 @@ public final class PostReelDownloadButtons {
     }
 
     /** Bitmap of a part of the bar (x, y, w, h in host coordinates), or null. */
+    private static boolean hasVideoLayer(View view, int depth) {
+        if (view instanceof android.view.SurfaceView || view instanceof android.view.TextureView || depth > 10) return true;
+        if (view instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (hasVideoLayer(group.getChildAt(i), depth+1)) return true;
+        return false;
+    }
+
     private static int[] drawBar(ViewGroup host, View button, int x, int y, int w, int h) {
         View bar = null;
         for (int i = 0; i < host.getChildCount(); i++) {
             if (host.getChildAt(i) != button) { bar = host.getChildAt(i); break; }
         }
+        if (litho(host)) {
+            if (hasVideoLayer(host, 0)) return null;
+            bar = host;
+        }
         if (bar == null || bar.getWidth() == 0 || w <= 0 || h <= 0) return null;
         try {
             android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas c = new android.graphics.Canvas(bm);
-            c.translate(-(x - bar.getLeft()), -(y - bar.getTop()));
+            if (bar != host) c.translate(-(x - bar.getLeft()), -(y - bar.getTop()));
             bar.draw(c);
             int[] px = new int[w * h];
             bm.getPixels(px, 0, w, 0, 0, w, h);
@@ -603,13 +692,24 @@ public final class PostReelDownloadButtons {
     private static void place(FrameLayout page, View ufi, View btn) {
         int w = btn.getLayoutParams().width;
         float d = page.getResources().getDisplayMetrics().density;
-        View menu = ufi instanceof ViewGroup column ? menuItem(column, d) : null;
-        if (menu != null) openGap((ViewGroup) ufi, menu, w);
+        ViewGroup group = ufi instanceof ViewGroup g ? g : null;
+        ViewGroup inner = group == null ? null : controls(group);
+        View menu = inner == null ? null : menuItem(inner, d);
+        if (menu != null) {
+            openGap(inner, menu, w);
+            if (inner != group) {
+                nested.put(group, new java.lang.ref.WeakReference<>(inner));
+                if (group.getClipChildren()) {
+                    unclippedColumns.add(group);
+                    group.setClipChildren(false);
+                }
+            }
+        }
         else closeGap(ufi);
         lastReel = menu != null ? "above the menu" : "above the column";
         int[] p = new int[2], u = new int[2];
         page.getLocationInWindow(p);
-        ufi.getLocationInWindow(u);
+        (menu == null ? ufi : inner).getLocationInWindow(u);
         // Centre on the like button when it is there (the column is a bit wider than its icons)
         int likeId = ResIds.id(page.getContext(), "like_button");
         View like = likeId == 0 ? null : ufi.findViewById(likeId);
@@ -624,6 +724,15 @@ public final class PostReelDownloadButtons {
     }
 
     /** The column's own child holding the "..." menu and nothing above it, or null. */
+    private static final Map<View, java.lang.ref.WeakReference<ViewGroup>> nested = new WeakHashMap<>();
+    private static final java.util.Set<View> unclippedColumns = Collections.newSetFromMap(new WeakHashMap<>());
+
+    static ViewGroup controls(ViewGroup outer) {
+        if (outer.getChildCount() == 1 && outer.getChildAt(0) instanceof ViewGroup inner
+                && inner.getHeight() >= outer.getHeight() * .8f) return inner;
+        return outer;
+    }
+
     static View menuItem(ViewGroup column, float d) {
         for (String name : new String[]{"clips_ufi_more_button_component", "clips_ufi_more_button"}) {
             int id = ResIds.id(column.getContext(), name);
@@ -669,6 +778,9 @@ public final class PostReelDownloadButtons {
     }
 
     static void closeGap(View column) {
+        java.lang.ref.WeakReference<ViewGroup> child = nested.remove(column);
+        if (child != null && child.get() != null) closeGap(child.get());
+        if (unclippedColumns.remove(column) && column instanceof ViewGroup parent) parent.setClipChildren(true);
         List<View> was = GAPS.remove(column);
         if (was == null) return;
         for (View v : was) v.setTranslationY(0);

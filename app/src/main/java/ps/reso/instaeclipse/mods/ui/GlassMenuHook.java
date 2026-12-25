@@ -95,7 +95,14 @@ public final class GlassMenuHook {
                 try {
                     MenuGlass g;
                     synchronized (styled) { g = styled.get(pw); }
-                    if (g != null && pw.isShowing()) attachBlur(pw, g);
+                    if (g != null && pw.isShowing()) {
+                        attachBlur(pw, g);
+                        View content = pw.getContentView();
+                        if (g.blur == null && content != null) content.post(() -> {
+                            if (!on() || !pw.isShowing() || g.blur != null) return;
+                            try { attachBlur(pw, g); } catch (Throwable ignored) { /* use readable tint */ }
+                        });
+                    }
                 } catch (Throwable t) {
                     ModuleLog.error(TAG + "⚠️ blur: " + t);
                 }
@@ -411,11 +418,14 @@ public final class GlassMenuHook {
                         setRadius.invoke(blur, px);
                         lastBlurPx = px;
                     }
-                    blur.draw(c);
-                    blurred = true;
+                    if (c.isHardwareAccelerated() && !blur.getBounds().isEmpty()) {
+                        blur.draw(c);
+                        blurred = true;
+                    }
                 }
                 rect.set(b);
                 float a = Math.min(solid ? 1f : 0.95f, p.tintAlpha(dark, blurred || solid) + GlassLook.textLift(p));
+                if (!solid) a = Math.max(a, blurred ? .46f : (dark ? .86f : .90f));
                 fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
                 c.drawRoundRect(rect, radius, radius, fill);
                 if (p.glassGlow > 0 && !solid) GlassLook.glow(c, rect, Math.max(radius, 1f), density, dark, p);

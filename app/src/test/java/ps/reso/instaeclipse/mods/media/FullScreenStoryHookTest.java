@@ -15,6 +15,11 @@ public class FullScreenStoryHookTest {
         assertEquals(1.2f, FullScreenStoryHook.fitScale(900, 1600, 1080, 2160), 0.001f);
     }
 
+    @Test public void overlayUsesTheMediaEdgeWithoutMovingAnAlreadyInsetBar() {
+        assertEquals(-216, FullScreenStoryHook.toolbarOffset(2808, 3000, 24));
+        assertEquals(0, FullScreenStoryHook.toolbarOffset(2808, 2700, 24));
+    }
+
     @Test public void otherScreensAreLeftAlone() {
         assertEquals("already full", 1f, FullScreenStoryHook.cover(1080, 1920, 1080, 1920), 0f);
         assertEquals("on its side", 1f, FullScreenStoryHook.cover(1080, 1920, 2340, 1080), 0f);

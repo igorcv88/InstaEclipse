@@ -110,7 +110,11 @@ public final class InlineDownloadButtons {
     /** Holders bound without a menu yet, and the story each one shows. */
     private static final java.util.Map<Object, java.lang.ref.WeakReference<Object>> WAITING = new java.util.WeakHashMap<>();
 
+    private static volatile String headerState = "no bind";
+    static String headerStatus() { return "story header: " + (on() ? headerState : "off"); }
+
     private static void bindStory(Object[] args, int itemArg) {
+        headerState = "waiting for header";
         if (args[itemArg] == null) return;
         for (Object a : args) if (a != null) WAITING.remove(a); // the holder shows another story now
         if (placedStory(args, itemArg)) return;
@@ -125,7 +129,11 @@ public final class InlineDownloadButtons {
                 java.lang.ref.WeakReference<Object> now = WAITING.get(holder);
                 if (now == null || now.get() != later[itemArg]) return;
                 try {
-                    if (!on() || placedStory(later, itemArg) || delay == 600) WAITING.remove(holder);
+                    if (!on() || placedStory(later, itemArg)) WAITING.remove(holder);
+                    else if (delay == 600) {
+                        WAITING.remove(holder);
+                        if ("waiting for header".equals(headerState)) headerState = "no header menu";
+                    }
                 } catch (Throwable t) {
                     WAITING.remove(holder);
                     ModuleLog.error(TAG + "story bind: " + t.getClass().getSimpleName());
@@ -180,10 +188,17 @@ public final class InlineDownloadButtons {
         int header = ResIds.id(root.getContext(), "reel_viewer_header_container");
         View scope = root;
         for (int i = 0; i < 9 && scope != null; i++) {
-            if (i == 0 || scope.getId() == group || scope.getId() == header) {
+            if (i == 0 || (group != 0 && scope.getId() == group) || (header != 0 && scope.getId() == header)) {
                 if (scope.getClass().getName().contains("ViewPager")) return false;
                 View menu = scope.findViewById(id);
-                if (menu != null) return placeStoryButton(menu, item);
+                if (menu != null) {
+                    // Never bind the first header in a pager to a neighbouring story.
+                    for (View v = menu; v != null && v != scope; v = v.getParent() instanceof View p ? p : null) {
+                        if (v.getId() == ResIds.id(root.getContext(), "view_pager")
+                                || v.getClass().getName().contains("ViewPager")) return false;
+                    }
+                    return placeStoryButton(menu, item);
+                }
                 if (scope.getId() == group) break;
             }
             scope = scope.getParent() instanceof View parent ? parent : null;
@@ -193,9 +208,11 @@ public final class InlineDownloadButtons {
 
     private static boolean placeStoryButton(View menu, Object item) {
         // The menu is one of the header's row of icons; some story cards wrap it once more.
+        headerState = "unsupported menu parent";
         View at = menu;
+        int levels = 0;
         while (!(at.getParent() instanceof LinearLayout l && l.getOrientation() == LinearLayout.HORIZONTAL)) {
-            if (!(at.getParent() instanceof ViewGroup g) || g.getChildCount() > 6
+            if (++levels > 4 || !(at.getParent() instanceof ViewGroup g) || g.getChildCount() > 6
                     || g.getId() == ResIds.id(menu.getContext(), "reel_viewer_header_container")) return false;
             at = g;
         }
@@ -218,6 +235,7 @@ public final class InlineDownloadButtons {
             row.addView(button, row.indexOfChild(at), p);
             ModuleLog.line(TAG + "story button added");
         }
+        headerState = "inserted before menu";
         button.setVisibility(View.VISIBLE);
         final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(item);
         button.setOnClickListener(v -> downloadStory(activityOf(v), current.get()));

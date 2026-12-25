@@ -282,7 +282,8 @@ public final class GlassSheetHook {
             if (c == 0 && bg instanceof android.graphics.drawable.StateListDrawable sl) c = fillColor(sl.getCurrent());
             if (c != 0 && Color.alpha(c) > 0) {
                 int opaque = c | 0xFF000000;
-                boolean group = ch instanceof ViewGroup && !ch.isClickable()
+                boolean group = ch instanceof ViewGroup && !ch.isClickable() && ch.getWidth() < width
+                        && ch.getHeight() < g.getHeight() && ch.getBackgroundTintList() == null
                         && ch.getHeight() >= 96 * ch.getResources().getDisplayMetrics().density
                         && Color.alpha(c) >= 230 && neutralNear(c, c0)
                         && (bg instanceof GradientDrawable || bg instanceof ColorDrawable);

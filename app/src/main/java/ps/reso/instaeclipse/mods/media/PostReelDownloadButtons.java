@@ -110,7 +110,8 @@ public final class PostReelDownloadButtons {
     public static String status() {
         return "posts " + (postsOn() ? "on" : "off") + ", " + binders + " binders, " + bound + " bars bound, " + shown + " placed"
                 + (lastPost.isEmpty() ? "" : ", last: " + lastPost) + "; reels " + (reelsOn() ? "on" : "off")
-                + (lastReel.isEmpty() ? "" : ", last: " + lastReel) + "\nfeed callbacks " + calls + ", compact candidates " + candidates;
+                + (lastReel.isEmpty() ? "" : ", last: " + lastReel) + "\nfeed callbacks " + calls + ", compact candidates " + candidates
+                + "\n" + InlineDownloadButtons.headerStatus();
     }
 
     /** A feed binder's row type name is an action bar's ("FeedItem[compose_media_ufi]"). */
@@ -571,6 +572,15 @@ public final class PostReelDownloadButtons {
                 });
             }
             place(page, ufi, btn);
+            if ("above the column".equals(lastReel)) {
+                // Litho can mount controls after the column layout without changing its bounds.
+                for (int delay : new int[]{48, 180, 420}) ufi.postDelayed(() -> {
+                    if (!reelsOn() || !ufi.isAttachedToWindow() || btn.getParent() != page
+                            || page.findViewById(ufiId) != ufi || GAPS.containsKey(ufi)) return;
+                    try { place(page, ufi, btn); }
+                    catch (Throwable t) { onceError("reel-layout", "reel bind: " + t.getClass().getSimpleName()); }
+                }, delay);
+            }
             btn.setVisibility(View.VISIBLE);
             btn.setOnClickListener(v -> {
                 Object media = reelMedia(page);
@@ -627,13 +637,13 @@ public final class PostReelDownloadButtons {
     }
 
     static View nextAction(ViewGroup column, View save, float d) {
-        if (save == null || save.getHeight() <= 0) return null;
+        if (save == null || save.getHeight() <= 0 || save.getVisibility() != View.VISIBLE) return null;
         android.graphics.Rect bounds = new android.graphics.Rect(0, 0, save.getWidth(), save.getHeight());
         column.offsetDescendantRectToMyCoords(save, bounds);
         View nearest = null;
         for (int i = 0; i < column.getChildCount(); i++) {
             View child = column.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getTop() < bounds.bottom
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() < 16*d || child.getTop() < bounds.bottom
                     || child.getHeight() < 16*d || child.getHeight() > 88*d
                     || child.getTop() - bounds.bottom > 44*d
                     || Math.abs((child.getLeft()+child.getRight()) / 2 - bounds.centerX()) > 18*d) continue;

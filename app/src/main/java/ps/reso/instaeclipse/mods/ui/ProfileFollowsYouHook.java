@@ -138,10 +138,17 @@ public class ProfileFollowsYouHook {
         });
     }
 
+    private static final java.util.Map<View, Object> HEADER_PASSES = new java.util.WeakHashMap<>();
+
     private static void apply(Object frag, Boolean known) {
+        apply(frag, known, false);
+    }
+
+    private static void apply(Object frag, Boolean known, boolean allowName) {
         try {
             View root = (View) frag.getClass().getMethod("getView").invoke(frag);
             if (root == null) return;
+            HEADER_PASSES.remove(root);
             Object shown = viewedUser(frag);
             if (ProfileSpoofHook.isOwnOrCopied(shown)) return;
             if (ProfileSpoofHook.spoofedProfileInFront(root)) return;
@@ -167,8 +174,23 @@ public class ProfileFollowsYouHook {
                     ? (followsMe ? R.string.ig_profile_follow_each_other : R.string.ig_profile_you_follow_them)
                     : (followsMe ? R.string.ig_profile_follows_you : R.string.ig_profile_not_following_you));
             final int color = followsMe ? 0xFF34C759 : Boolean.TRUE.equals(iFollow) ? 0xFFF28B82 : 0xFFFF453A;
-            // Own line below the bio, like Instagram's own context lines.
+            // The name is often bound before the biography. Do not paint there while it loads.
             if (placeLine(root, text, followsMe, Boolean.TRUE.equals(iFollow))) return;
+            if (!allowName) {
+                Object pass = new Object();
+                HEADER_PASSES.put(root, pass);
+                final Boolean result = followsMe;
+                for (int delay : new int[]{80, 240, 650}) root.postDelayed(() -> {
+                    if (HEADER_PASSES.get(root) != pass || !FeatureFlags.profileFollowsYouLabel
+                            || !root.isAttachedToWindow()) return;
+                    try {
+                        if (viewedUser(frag) != shown || frag.getClass().getMethod("getView").invoke(frag) != root) return;
+                        if (placeLine(root, text, result, Boolean.TRUE.equals(iFollow))) HEADER_PASSES.remove(root);
+                        else if (delay == 650) apply(frag, result, true);
+                    } catch (Throwable ignored) { HEADER_PASSES.remove(root); }
+                }, delay);
+                return;
+            }
             for (String idName : new String[]{"profile_header_full_name_above_vanity", "profile_header_full_name"}) {
                 @SuppressWarnings("DiscouragedApi")
                 int id = ctx.getResources().getIdentifier(idName, "id", ctx.getPackageName());

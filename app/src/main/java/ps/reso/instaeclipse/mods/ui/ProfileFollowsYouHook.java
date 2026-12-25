@@ -168,7 +168,7 @@ public class ProfileFollowsYouHook {
                     : (followsMe ? R.string.ig_profile_follows_you : R.string.ig_profile_not_following_you));
             final int color = followsMe ? 0xFF34C759 : Boolean.TRUE.equals(iFollow) ? 0xFFF28B82 : 0xFFFF453A;
             // Own line above the bio, like Instagram's own context lines.
-            if (placeLine(root, text, color)) return;
+            if (placeLine(root, text, followsMe, Boolean.TRUE.equals(iFollow))) return;
             for (String idName : new String[]{"profile_header_full_name_above_vanity", "profile_header_full_name"}) {
                 @SuppressWarnings("DiscouragedApi")
                 int id = ctx.getResources().getIdentifier(idName, "id", ctx.getPackageName());
@@ -207,11 +207,11 @@ public class ProfileFollowsYouHook {
             R.string.ig_profile_follows_you, R.string.ig_profile_not_following_you};
 
     /**
-     * Puts the label on its own line where the bio starts: a TextView with a copy of the bio's
+     * Puts the label on its own line where the bio starts: a {@link FollowBadge} with a copy of the bio's
      * ConstraintLayout params (same constraints), and the bio's text moved down by the line's height.
      * False when the header isn't laid out that way (no visible bio in a ConstraintLayout).
      */
-    private static boolean placeLine(View root, String text, int color) {
+    private static boolean placeLine(View root, String text, boolean followsMe, boolean iFollow) {
         try {
             Context ctx = root.getContext();
             @SuppressWarnings("DiscouragedApi")
@@ -220,30 +220,24 @@ public class ProfileFollowsYouHook {
             if (bio == null || bio.getVisibility() != View.VISIBLE) return false;
             if (!(bio.getParent() instanceof android.view.ViewGroup parent)) return false;
             if (!(bio.getLayoutParams() instanceof android.view.ViewGroup.MarginLayoutParams bioLp)) return false;
-            TextView line = null;
+            FollowBadge line = null;
             for (int i = 0; i < parent.getChildCount(); i++) {
                 View c = parent.getChildAt(i);
-                if (LINE.equals(c.getTag(R.id.ie_follows_you_tag)) && c instanceof TextView t) line = t;
+                if (LINE.equals(c.getTag(R.id.ie_follows_you_tag)) && c instanceof FollowBadge t) line = t;
             }
             if (line == null) {
                 android.view.ViewGroup.LayoutParams copy = copyParams(bioLp);
                 if (!(copy instanceof android.view.ViewGroup.MarginLayoutParams m)) return false;
                 if (!copy.getClass().getName().equals(bioLp.getClass().getName())) return false;
                 m.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
-                line = new TextView(ctx);
+                line = new FollowBadge(ctx);
                 line.setId(View.generateViewId()); // Instagram applies a ConstraintSet: every child needs an id
                 line.setTag(R.id.ie_follows_you_tag, LINE);
-                line.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
-                line.setGravity(android.view.Gravity.START);
-                line.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-                line.setPadding(0, 0, 0, Math.round(4 * ctx.getResources().getDisplayMetrics().density));
-                line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 parent.addView(line, parent.indexOfChild(bio), copy);
-                final TextView l = line;
+                final FollowBadge l = line;
                 bio.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> w.post(() -> pushBio(w, l)));
             }
-            line.setText(text);
-            line.setTextColor(color);
+            line.show(text, followsMe, iFollow, GlassTabBarHook.darkMode(bio));
             pushBio(bio, line);
             return true;
         } catch (Throwable t) {
@@ -254,7 +248,7 @@ public class ProfileFollowsYouHook {
 
     /** Gives the bio a top padding of our line's height (Instagram re-applies its margins on
      *  every bind through a ConstraintSet, padding stays), so the line sits in that space. */
-    private static void pushBio(View bio, TextView line) {
+    private static void pushBio(View bio, View line) {
         View parent = (View) bio.getParent();
         if (parent == null || line.getParent() != parent) return;
         boolean show = bio.getVisibility() == View.VISIBLE && FeatureFlags.profileFollowsYouLabel;

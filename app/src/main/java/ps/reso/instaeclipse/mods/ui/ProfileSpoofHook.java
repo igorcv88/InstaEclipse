@@ -506,7 +506,8 @@ public final class ProfileSpoofHook {
 
     /** The "Follows you" label is drawn into the name view: never copy it with the name. */
     private static String withoutFollowLabel(android.content.Context c, String name) {
-        for (int res : new int[]{ps.reso.instaeclipse.R.string.ig_profile_follows_you, ps.reso.instaeclipse.R.string.ig_profile_not_following_you}) {
+        for (int res : new int[]{ps.reso.instaeclipse.R.string.ig_profile_follows_you, ps.reso.instaeclipse.R.string.ig_profile_not_following_you,
+                ps.reso.instaeclipse.R.string.ig_profile_follow_each_other, ps.reso.instaeclipse.R.string.ig_profile_you_follow_them}) {
             String tail = " · " + ps.reso.instaeclipse.utils.i18n.I18n.t(c, res);
             if (name.endsWith(tail)) return name.substring(0, name.length() - tail.length());
         }

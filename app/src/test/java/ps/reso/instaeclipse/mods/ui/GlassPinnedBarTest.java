@@ -1,0 +1,105 @@
+package ps.reso.instaeclipse.mods.ui;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Application;
+import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+/** A top bar that stays, what its glass covers, and the buttons on it. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 33, application = Application.class)
+public class GlassPinnedBarTest {
+    private FrameLayout frame, outer, bar;
+    private View icon;
+
+    @Before public void views() {
+        Context c = RuntimeEnvironment.getApplication();
+        frame = new FrameLayout(c);
+        outer = new FrameLayout(c);
+        bar = new FrameLayout(c);
+        icon = new View(c);
+        frame.addView(outer);
+        outer.addView(bar);
+        bar.addView(icon);
+    }
+
+    @Test public void aBarScrolledAwayComesBackWithItsIcons() {
+        GlassPinnedBar p = new GlassPinnedBar();
+        icon.setAlpha(0.8f);
+        assertFalse(p.hold(bar, frame, true));
+        bar.setTranslationY(-130);
+        bar.setAlpha(0);
+        icon.setAlpha(0);
+        icon.setVisibility(View.INVISIBLE);
+        assertTrue(p.hold(bar, frame, true));
+        assertEquals(0, bar.getTranslationY(), 0);
+        assertEquals(1, bar.getAlpha(), 0);
+        assertEquals("as it was, not simply solid", 0.8f, icon.getAlpha(), 0.001f);
+        assertEquals(View.VISIBLE, icon.getVisibility());
+        assertFalse(p.hold(bar, frame, true));
+    }
+
+    @Test public void whatInstagramHidesInAStillBarStaysHidden() {
+        GlassPinnedBar p = new GlassPinnedBar();
+        icon.setVisibility(View.INVISIBLE);
+        p.hold(bar, frame, true);
+        outer.setTranslationY(-50);
+        assertTrue(p.hold(bar, frame, true));
+        assertEquals(0, outer.getTranslationY(), 0);
+        assertEquals(View.INVISIBLE, icon.getVisibility());
+    }
+
+    /** A profile fades the small name in its bar while the page scrolls. */
+    @Test public void aProfilesTitleFadesAsInstagramWants() {
+        GlassPinnedBar p = new GlassPinnedBar();
+        p.hold(bar, frame, false);
+        bar.setTranslationY(-50);
+        icon.setAlpha(0.2f);
+        assertTrue(p.hold(bar, frame, false));
+        assertEquals(0, bar.getTranslationY(), 0);
+        assertEquals(0.2f, icon.getAlpha(), 0.001f);
+    }
+
+    @Test public void tabsStopUnderTheBar() {
+        assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 900));
+        assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 900));
+        assertEquals("not laid out as thought", 0, GlassPinnedBar.keep(-400, 226, 130, 900));
+        assertEquals(60, GlassPinnedBar.keep(96, 226, 130, 60));
+    }
+
+    @Test public void theGlassReachesTheTopOnlyWhereThePageDoes() {
+        assertEquals(96, GlassTopBarHook.over(96, 0, 3));
+        assertEquals("the page starts below the clock", 0, GlassTopBarHook.over(96, 96, 3));
+        assertEquals(0, GlassTopBarHook.over(600, 0, 3));
+        assertEquals("nothing over a page at its start", 0, GlassTopBarHook.under(0, 14, 3));
+        assertEquals(42, GlassTopBarHook.under(500, 14, 3));
+    }
+
+    @Test public void clippingIsPutBack() {
+        java.util.Set<ViewGroup> opened = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        outer.setClipChildren(false);
+        GlassTopBarHook.open(opened, bar, frame);
+        assertFalse(frame.getClipChildren());
+        GlassTopBarHook.close(opened);
+        assertTrue(frame.getClipChildren());
+        assertFalse("was open before", outer.getClipChildren());
+    }
+
+    @Test public void dropsNeverTouch() {
+        assertEquals(60, GlassDrops.radius(new float[]{80, 900}, 1080, 200, 3), 0.01f);
+        assertEquals(45.5f, GlassDrops.radius(new float[]{800, 900}, 1080, 200, 3), 0.01f);
+        assertEquals("too close for glass each", 0, GlassDrops.radius(new float[]{850, 900}, 1080, 200, 3), 0);
+    }
+}

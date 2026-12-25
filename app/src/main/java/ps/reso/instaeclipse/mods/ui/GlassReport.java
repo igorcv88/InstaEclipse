@@ -30,6 +30,7 @@ public final class GlassReport {
                 + "panes drawn: " + GlassPane.drawn() + '\n'
                 + "chat bubbles: " + GlassClassicBubbles.status() + '\n'
                 + "profile buttons: " + GlassPageButtons.status() + '\n'
+                + "top bars: " + GlassPinnedBar.status() + "; " + GlassTopBarHook.clock() + '\n'
                 + "bottom bar gap: " + GlassTabBarHook.bottomGap() + " px\n";
     }
 

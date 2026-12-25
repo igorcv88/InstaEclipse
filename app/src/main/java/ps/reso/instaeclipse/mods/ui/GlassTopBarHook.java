@@ -141,6 +141,10 @@ public final class GlassTopBarHook {
                 View carrier = bar.carrierRef.get();
                 if (carrier == null || bar.restored || !carrier.isAttachedToWindow()
                         || carrier.getBackground() != bar.glass || !inside(carrier, page)) continue;
+                if (bar.glass.coversClock) {             // the bar's own glass goes on up there
+                    bar.stripHost = new WeakReference<>(page);
+                    return true;
+                }
                 return bar.strip(c, page, b, strip, solid);
             }
             return PageBar.strip(c, page, b, strip, solid);
@@ -148,6 +152,56 @@ public final class GlassTopBarHook {
             ModuleLog.error(TAG + "⚠️ strip: " + t);
         }
         return false;
+    }
+
+    /** Puts a Home bar that Instagram slid away back, before anything measures where it is. */
+    static void holdHome() {
+        View title = lastTitle.get();
+        Bar b = title == null ? null : bars.get(title);
+        if (b != null) b.hold();
+    }
+
+    private static String clock = "not drawn yet";
+
+    /** For the report: whether the last bar with a soft end reached the top of the screen. */
+    static String clock() { return clock; }
+
+    /** What a bar's glass covers beyond the bar: the clock above it, a soft end below. */
+    static void reach(TopGlass g, View carrier, View frame, float scrolled, float underDp) {
+        int[] p = new int[2];
+        frame.getLocationInWindow(p);
+        int frameY = p[1];
+        carrier.getLocationInWindow(p);
+        g.over = over(p[1], frameY, g.density);
+        g.under = under(scrolled, underDp, g.density);
+        clock = "bar at " + p[1] + ", page at " + frameY + ", glass " + (g.coversClock ? "covers" : "does not cover") + " the clock";
+        // Instagram's page lets nothing draw outside its own box.
+        if (g.over > 0 || g.under > 0) open(g.opened, carrier, frame);
+    }
+
+    /** Up to the top of the screen, when the page itself starts there. */
+    static int over(int barY, int frameY, float d) {
+        return frameY <= 0 && barY > 0 && barY <= 96 * d ? barY : 0;
+    }
+
+    /** Nothing at the start of the page, so what rests right under the bar stays clear. */
+    static int under(float scrolled, float dp, float d) {
+        return Math.round(dp * d * Math.max(0f, Math.min(1f, scrolled / (24 * d))));
+    }
+
+    static void open(java.util.Set<ViewGroup> opened, View from, View last) {
+        for (Object q = from.getParent(); q instanceof ViewGroup v; q = v.getParent()) {
+            if (v.getClipChildren()) {
+                v.setClipChildren(false);
+                opened.add(v);
+            }
+            if (v == last) return;
+        }
+    }
+
+    static void close(java.util.Set<ViewGroup> opened) {
+        for (ViewGroup v : new java.util.ArrayList<>(opened)) if (v != null) v.setClipChildren(true);
+        opened.clear();
     }
 
     static boolean inside(View v, View parent) {
@@ -206,6 +260,7 @@ public final class GlassTopBarHook {
             dividerRef = new WeakReference<>(divider);
             this.original = original;
             glass = new TopGlass(carrier, top, title, color, original, density, GlassConfig.Surface.TOP_BAR);
+            glass.fades(title);
             GlassLive.register(carrier, this::invalidateNow);
         }
 
@@ -355,12 +410,20 @@ public final class GlassTopBarHook {
         }
 
         private final GlassLook.Damage damage = new GlassLook.Damage();
+        private final GlassPinnedBar pinned = new GlassPinnedBar();
+
+        void hold() {
+            View title = titleRef.get(), top = topRef.get();
+            if (restored || !homeOn() || title == null || top == null || !(top.getParent() instanceof View frame)) return;
+            pinned.hold(title, frame, true);
+        }
 
         private boolean beforeDraw() {
             try {
                 View carrier = carrierRef.get();
                 if (carrier == null) return true;
                 if (!homeOn()) { restore(carrier); return true; }
+                hold();
                 if (carrier.getBackground() != glass) {
                     if (!lostLogged) {
                         lostLogged = true;
@@ -388,6 +451,11 @@ public final class GlassTopBarHook {
                     titleY = at[1];
                 }
                 boolean changed = false;
+                View top = topRef.get();
+                if (top != null && top.getParent() instanceof View frame) {
+                    float scrolled = list == null || !list.canScrollVertically(-1) ? 0 : list.getPaddingTop() - firstTop;
+                    reach(glass, carrier, frame, scrolled, 14);
+                }
                 if (listY != sigListY || firstTop != sigFirstTop || count != sigCount || barY != sigBarY || titleY != sigTitleY) {
                     sigListY = listY;
                     sigFirstTop = firstTop;
@@ -424,6 +492,9 @@ public final class GlassTopBarHook {
                 if (dividerHidden && d != null && d.getVisibility() == View.INVISIBLE) d.setVisibility(dividerVisibility);
                 View top = topRef.get();
                 if (raised && top != null) top.setTranslationZ(topZ);
+                close(glass.opened);
+                View page = stripHost.get();
+                if (page != null && page.isAttachedToWindow()) page.invalidate();
                 bars.values().remove(this);
                 if (lastTitle.get() == titleRef.get()) lastTitle = new WeakReference<>(null);
                 ModuleLog.line(TAG + "off, top bar put back");
@@ -450,7 +521,7 @@ public final class GlassTopBarHook {
      */
     private static final class PageBar {
         static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2;
-        private static int exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId;
+        private static int exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId;
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
         private static final java.util.Set<View> skipped =
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -488,6 +559,7 @@ public final class GlassTopBarHook {
             profileHeaderId = r.getIdentifier("profile_header_container", "id", pkg);
             coordinatorId = r.getIdentifier("coordinator_root_layout", "id", pkg);
             appBarId = r.getIdentifier("tab_appbar", "id", pkg);
+            tabsId = r.getIdentifier("profile_tabs_container", "id", pkg);
             searchHintsId = r.getIdentifier("action_bar_search_hints_text_layout", "id", pkg);
             searchEditId = r.getIdentifier("action_bar_search_edit_text", "id", pkg);
             searchBarId = r.getIdentifier("action_bar_container", "id", pkg);
@@ -702,6 +774,7 @@ public final class GlassTopBarHook {
                 if (kind == PROFILE) {
                     // The header rests right under this bar: a bar that fades out at its foot or
                     // blurs what lies below it looks like the header slid up under it.
+                    g.fades(top);
                     g.fadeFraction = 0f;
                     g.backdropOwnRect = true;
                 }
@@ -822,11 +895,33 @@ public final class GlassTopBarHook {
         }
 
         private final GlassLook.Damage damage = new GlassLook.Damage();
+        private final GlassPinnedBar pinned = new GlassPinnedBar();
+
+        /** Profile: the bar stays, the tabs stop under it, and its glass fades out over what scrolls by. */
+        private void stay(View top) {
+            if (!(top.getParent() instanceof View frame) || glasses.isEmpty()) return;
+            pinned.hold(top, frame, false);
+            View appBar = watchRef.get(), host = hosts.get(0).get();
+            float scrolled = 0;
+            if (appBar instanceof ViewGroup g && appBar.getId() == appBarId
+                    && appBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp) {
+                View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
+                if (tabs != null) GlassPinnedBar.keepTabs(appBar, tabs, top, true);
+                scrolled = lp.topMargin - appBar.getTop();
+            }
+            if (host == null) return;
+            TopGlass g = glasses.get(0);
+            reach(g, host, frame, scrolled, 10);
+            boolean moving = scrolled > 0;
+            g.fadeFraction = moving ? TopGlass.SOFT_END : 0f;
+            g.backdropOwnRect = !moving;
+        }
 
         private boolean beforeDraw() {
             try {
                 if (!kindOn()) { restore(); return true; }
                 View top = topRef.get();
+                if (kind == PROFILE && top != null && top.isAttachedToWindow() && !restored) stay(top);
                 if (top == null || !top.isShown()) return true;
                 for (int i = 0; i < hosts.size(); i++) {
                     View h = hosts.get(i).get();
@@ -932,6 +1027,8 @@ public final class GlassTopBarHook {
                 for (Map.Entry<View, Drawable> e : new LinkedHashMap<>(cleared).entrySet())
                     if (e.getKey() != null && e.getKey().getBackground() == null) e.getKey().setBackground(e.getValue());
                 cleared.clear();
+                for (TopGlass g : glasses) close(g.opened);
+                if (kind == PROFILE && watchRef.get() != null) GlassPinnedBar.keepTabs(watchRef.get(), null, null, false);
                 View clip = clipRef.get();
                 if (clipped && clip instanceof ViewGroup g) g.setClipToPadding(true);
                 for (Map.Entry<View, Float> e : new LinkedHashMap<>(raisedZ).entrySet())
@@ -1018,7 +1115,25 @@ public final class GlassTopBarHook {
          * another node (RenderThread crash leaving the page).
          */
         boolean noPage;
+        /** Where the soft end of a bar starts, from its foot; the icons stay above it. */
+        static final float SOFT_END = 0.38f;
+        /** Drawn beyond the bar's own box: up behind the clock, and down over the page. */
+        int over, under;
+        /** The last frame drew the part behind the clock too. */
+        boolean coversClock;
+        /** Views that let it draw there. */
+        final java.util.Set<ViewGroup> opened = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        private GlassDrops drops;
+        private WeakReference<View> buttons = new WeakReference<>(null);
         private static int recording;
+
+        /** The look of the chat header: the blur runs out at the foot, the buttons are the glass. */
+        void fades(View buttonRow) {
+            lensEdge = false;
+            fadeFraction = SOFT_END;
+            drops = new GlassDrops(density);
+            buttons = new WeakReference<>(buttonRow);
+        }
 
         TopGlass(View host, View branch, View row, int color, Drawable original, float density,
                  GlassConfig.Surface surface) {
@@ -1034,6 +1149,7 @@ public final class GlassTopBarHook {
 
         void invalidateEffect() {
             effectKey = Integer.MIN_VALUE;
+            if (drops != null) drops.invalidateEffect();
         }
 
         @Override
@@ -1045,6 +1161,7 @@ public final class GlassTopBarHook {
         public void draw(Canvas c) {
             View v = host.get();
             Rect b = getBounds();
+            coversClock = false;
             if (hideWhenNested && recording > 0 && gate.getAsBoolean()) return;
             if (!gate.getAsBoolean() || v == null || b.isEmpty() || drawing || !c.isHardwareAccelerated()) {
                 if (original != null) original.draw(c);
@@ -1062,8 +1179,22 @@ public final class GlassTopBarHook {
                     rowAlpha *= q.getVisibility() == View.VISIBLE ? q.getAlpha() : 0f;
                 if (rowAlpha <= 0f) return;
             }
+            glassRect.top -= over;
+            if (GlassConfig.resolve(surface).style != GlassConfig.Style.SOLID) glassRect.bottom += under;
             int from = glassRect.bottom - Math.round(glassRect.height() * fadeFraction);
-            if (!paint(c, v, glassRect, from, rowAlpha) && original != null) original.draw(c);
+            boolean drawn = paint(c, v, glassRect, from, rowAlpha);
+            if (!drawn && original != null) original.draw(c);
+            coversClock = drawn && over > 0 && rowAlpha > 0.99f;
+            View row = buttons.get();
+            if (drawn && drops != null && row != null && row.isAttachedToWindow()) {
+                try {
+                    int base = themed(color) | 0xFF000000;
+                    drops.draw(c, v, row, base, GlassLook.luminance(base) < 0.5f, GlassConfig.resolve(surface));
+                } catch (Throwable t) {
+                    drops = null;
+                    ModuleLog.error(TAG + "⚠️ buttons: " + t);
+                }
+            }
         }
 
         private final GlassLook.Cache cache = new GlassLook.Cache();

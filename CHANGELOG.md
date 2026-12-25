@@ -23,6 +23,10 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
   keeps a small gap from the edge of the screen.
 - **Glass on profiles** (Following, Message, "Suggested for you"): the same clear glass as the message bubbles. It is drawn in
   place of Instagram's grey each time, so it no longer turns white or falls back to grey after a press.
+- **Glass bars at the top of Home and profiles** stay in place while the page scrolls, like the header of a conversation: one blur from
+  the clock down, fading out at its foot, and round glass behind the buttons. The tabs of a profile stop under the bar. This no
+  longer needs the edge-to-edge option. A page laid out in an unknown way keeps its bar below the clock.
+- **"Follows you" on profiles** is a small outlined box with a glyph, half see-through, in place of a line of green text.
 - **Glass controls** (Liquid glass, Customize glass, Advanced): refraction strength, rim width, dynamic light and bevel light join
   blur, refraction, depth, dispersion, tint and the others, for all glass or for one surface.
 - **Toasts** show a glyph for what they say (follows you, download, error, copy) in place of the module logo.

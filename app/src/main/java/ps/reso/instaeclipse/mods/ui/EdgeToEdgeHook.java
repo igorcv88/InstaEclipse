@@ -85,13 +85,17 @@ public final class EdgeToEdgeHook {
         return id + "(" + v.getClass().getSimpleName() + ")";
     }
 
+    /** The option itself. Without it, only the top of Home and profiles is changed, for their glass bars. */
+    private static boolean whole() { return FeatureFlags.edgeToEdge; }
+
     /** Called on every resume of the main activity (UIHookManager.setupHooks). */
     public static void watchActivity(Activity a) {
-        if (a == null || !FeatureFlags.edgeToEdge) return;
+        if (a == null || !whole() && !GlassTopBarHook.homeOn() && !GlassTopBarHook.profileOn()) return;
         try {
             View coordinator = a.findViewById(id(a, "layout_container_center_right_coordinator_layout"));
             View panel = a.findViewById(id(a, "layout_container_main_panel"));
             if (coordinator == null || panel == null) {
+                if (!whole()) return;
                 // Highlights and stories opened from a profile come in a modal activity.
                 if (ModalStory.watch(a)) return;
                 FeatureStatusTracker.setMissing("EdgeToEdge", "Main screen layout not found");
@@ -103,7 +107,11 @@ public final class EdgeToEdgeHook {
             panel.getViewTreeObserver().addOnGlobalLayoutListener(() -> s.dirty = true);
             panel.getViewTreeObserver().addOnPreDrawListener(s::beforeDraw);
             panel.requestLayout();
-            FeatureStatusTracker.setHooked("EdgeToEdge");
+            GlassLive.register(panel, () -> {
+                s.dirty = true;
+                panel.requestLayout();
+            });
+            if (whole()) FeatureStatusTracker.setHooked("EdgeToEdge");
             ModuleLog.line(TAG + "✅ on");
         } catch (Throwable t) {
             ModuleLog.error(TAG + "❌ " + t);
@@ -120,10 +128,12 @@ public final class EdgeToEdgeHook {
 
     /** True for a window whose bars must stay see-through (asked by the theme's colour hook). */
     public static boolean owns(Object window) {
-        if (!FeatureFlags.edgeToEdge) return false;
-        for (Screen s : screens.values()) if (s.window == window) return true;
+        for (Screen s : screens.values()) if (s.window == window) return whole() || s.clockCovered;
         return false;
     }
+
+    /** The same for the navigation bar, which only the option itself changes. */
+    public static boolean ownsNavigation(Object window) { return whole() && owns(window); }
 
     /**
      * Height of the camera cutout at the top, 0 without one. Instagram keeps the story picture a gap
@@ -338,6 +348,13 @@ public final class EdgeToEdgeHook {
         int navColor = Color.TRANSPARENT;
         boolean failed, dirty = true, moved;
         int held;
+        /** Without the whole option: a page with a glass bar is on screen, and lies under the clock. */
+        boolean clockCovered;
+        /** What Instagram painted behind the clock, for its other pages. */
+        int statusColor = Color.TRANSPARENT;
+        /** Without the whole option: Reels keeps its black strip behind the clock. */
+        final ColorDrawable reelsStrip = new ColorDrawable(Color.BLACK);
+        boolean reelsStripOn;
         /** Instagram's page colour, read once per {@link #layout}. */
         int pageColor = Color.BLACK;
 
@@ -374,7 +391,7 @@ public final class EdgeToEdgeHook {
                 WindowInsets in = window.getDecorView().getRootWindowInsets();
                 if (in == null) return;
                 top = in.getStableInsetTop();
-                bottom = in.getStableInsetBottom();
+                bottom = whole() ? in.getStableInsetBottom() : 0;
                 navHeight = bottom;
                 cutout = cutoutTop(window);
                 clearBars();
@@ -387,6 +404,11 @@ public final class EdgeToEdgeHook {
                 }
                 panel.getLocationInWindow(at);
                 int off = at[1] - Math.round(panel.getTranslationY());
+                if (!whole() && panel.isLaidOut() && off != 0 && off != top && off != -top) {
+                    failed = true;
+                    ModuleLog.line(TAG + "pages start at " + off + ", clock " + top + ": glass bars stay below the clock");
+                    return;
+                }
                 if (panel.isLaidOut() && (off == top || off == -top) && off != 0) {
                     // Within these limits, as the position can still be the one before the last change.
                     int to = Math.max(-top, Math.min(top, margin(panel).topMargin - off));
@@ -397,8 +419,10 @@ public final class EdgeToEdgeHook {
                 }
                 pageColor = color(a);
                 lightPage = Color.luminance(pageColor) > 0.5f;
-                sheet(a);
-                bar(a);
+                if (whole()) {
+                    sheet(a);
+                    bar(a);
+                }
                 View pager = a.findViewById(id(a, "swipeable_nav_view_pager_inner_recycler_view"));
                 if (pager instanceof ViewGroup list) {
                     for (int i = 0; i < list.getChildCount(); i++)
@@ -758,6 +782,7 @@ public final class EdgeToEdgeHook {
             }
             clearBars();
             for (Page p : pages.values()) p.follow(top);
+            if (!whole()) reelsStrip();
             icons();
             sheetStrip();
         }
@@ -797,7 +822,27 @@ public final class EdgeToEdgeHook {
             return pageColor;
         }
 
+        /** Reels starts below the clock here, on black like Instagram's own. */
+        void reelsStrip() {
+            boolean show = !failed && isReelsVisible();
+            if (show) reelsStrip.setBounds(0, 0, panel.getWidth(), top);
+            if (show == reelsStripOn) return;
+            if (show) panel.getOverlay().add(reelsStrip); else panel.getOverlay().remove(reelsStrip);
+            reelsStripOn = show;
+        }
+
         void clearBars() {
+            if (!whole()) {
+                boolean covered = false;
+                for (Page p : pages.values()) if (p.underClock() && onScreen(p.view)) covered = true;
+                clockCovered = covered;
+                int now = window.getStatusBarColor();
+                if (now != Color.TRANSPARENT) statusColor = now;
+                int want = covered ? Color.TRANSPARENT : statusColor;
+                if (now != want) window.setStatusBarColor(want);
+                if (covered && Build.VERSION.SDK_INT >= 29 && window.isStatusBarContrastEnforced()) window.setStatusBarContrastEnforced(false);
+                return;
+            }
             if (window.getStatusBarColor() != Color.TRANSPARENT) window.setStatusBarColor(Color.TRANSPARENT);
             if (window.getNavigationBarColor() != navColor) window.setNavigationBarColor(navColor);
             if (Build.VERSION.SDK_INT >= 29) {
@@ -828,6 +873,12 @@ public final class EdgeToEdgeHook {
         final java.util.Set<View> shifted = java.util.Collections.newSetFromMap(new WeakHashMap<>());
         final Scrim scrim = new Scrim();
         boolean scrimOn;
+        static boolean homeUsed;
+        /** The profile in this page, when there is one. */
+        ProfileTop under;
+
+        /** Its own glass bar covers the strip behind the clock. */
+        boolean underClock() { return bar != null && !reels || under != null && under.on; }
 
         Page(ViewGroup v) {
             view = v;
@@ -845,7 +896,13 @@ public final class EdgeToEdgeHook {
             bar = title = list = null;
             profile = view.findViewById(id(a, "profile_action_bar"));
             reels = story = false;
+            under = null;
             if (first == null) return;
+            View own = first.findViewById(id(a, "profile_action_bar"));
+            if (own != null) under = ProfileTop.of(first, own, first.findViewById(id(a, "coordinator_root_layout")),
+                    first.findViewById(id(a, "tab_appbar")),
+                    first.findViewById(id(a, "swipe_refresh_animated_progressbar_container")),
+                    first.findViewById(id(a, "swipe_refresh_animated_progressbar_container_background")));
             if (first.findViewById(id(a, "reel_viewer_root")) != null
                     || first.findViewById(id(a, "reel_viewer_media_container")) != null) {
                 // Stories run full screen by themselves, below a camera cutout (see cutoutTop).
@@ -855,11 +912,15 @@ public final class EdgeToEdgeHook {
             if (first.findViewById(id(a, "root_clips_layout")) != null) {
                 bar = first.findViewById(id(a, "clips_viewer_action_bar"));
                 reels = bar != null;
+                if (!whole()) bar = null;
             } else if (view.findViewById(id(a, "main_feed_action_bar")) != null) {
+                // Once set up it stays so for the session: with the glass off, the strip is the page colour.
+                homeUsed |= whole() || GlassTopBarHook.homeOn();
+                if (!homeUsed) return;
                 bar = view.findViewById(id(a, "action_bar_LinearLayout"));
                 title = view.findViewById(id(a, "main_feed_action_bar"));
                 list = view.findViewById(android.R.id.list);
-            } else if (view.findViewById(id(a, "explore_action_bar")) != null) {
+            } else if (whole() && view.findViewById(id(a, "explore_action_bar")) != null) {
                 bar = view.findViewById(id(a, "explore_action_bar"));
                 title = view.findViewById(id(a, "explore_action_bar_container"));
                 list = view.findViewById(id(a, "recycler_view"));
@@ -937,7 +998,13 @@ public final class EdgeToEdgeHook {
                 if (full) view.getOverlay().add(scrim); else view.getOverlay().remove(scrim);
                 scrimOn = full;
             }
-            if (!full) return moved;
+            if (!full) {
+                if (under != null && !story) {
+                    boolean fits = GlassTopBarHook.profileOn() && !ownGap && (under.on || view.getTop() == top && view.isLaidOut());
+                    moved |= under.set(view, top, fits);
+                }
+                return moved;
+            }
             moved |= setTop(bar, top);
             moved |= layers(top);
             scrim.set(view.getWidth(), top, reels ? Color.BLACK : color, reels);
@@ -998,6 +1065,7 @@ public final class EdgeToEdgeHook {
                 scrim.joined(bar.getTranslationY() == 0 ? seen : 0);
                 return;
             }
+            GlassTopBarHook.holdHome();
             if (toTop > 0 && list instanceof ViewGroup l && l.getChildCount() > 0 && !l.isLayoutRequested()) {
                 if (l.canScrollVertically(-1)) l.scrollBy(0, -top);
                 toTop--;
@@ -1017,6 +1085,91 @@ public final class EdgeToEdgeHook {
                 alpha *= v.getVisibility() == View.VISIBLE ? v.getAlpha() : 0;
             }
             scrim.solid(Math.min(alpha, 1f - Math.min(1f, Math.max(0, shift) / h)));
+        }
+    }
+
+    /**
+     * A profile with the glass bar starts at the top of the screen, behind the clock: the page itself
+     * gets that much taller, its bar and its header start as much lower inside it. The container it
+     * lies in stays where it is, so other pages sliding in or out beside it don't jump.
+     */
+    private static final class ProfileTop {
+        final View page, bar, content, appBar;
+        final View[] spinners;
+        final Map<View, Integer> placed = new WeakHashMap<>();
+        final java.util.Set<ViewGroup> opened = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+        int padding, given;
+        boolean on, refused;
+
+        ProfileTop(View page, View bar, View content, View appBar, View... spinners) {
+            this.page = page;
+            this.bar = bar;
+            this.content = content;
+            this.appBar = appBar;
+            this.spinners = spinners;
+        }
+
+        /** The same one for the same profile: a page is looked at again, and comes back from under others. */
+        static ProfileTop of(View page, View bar, View content, View appBar, View... spinners) {
+            if (page.getTag(ps.reso.instaeclipse.R.id.ie_profile_top) instanceof ProfileTop old && old.bar == bar && old.appBar == appBar
+                    && old.content == content) return old;
+            ProfileTop t = new ProfileTop(page, bar, content, appBar, spinners);
+            page.setTag(ps.reso.instaeclipse.R.id.ie_profile_top, t);
+            return t;
+        }
+
+        boolean set(ViewGroup container, int top, boolean want) {
+            if (refused || top <= 0) return false;
+            if (want && !on) {
+                // Laid out as expected: bar and content both at the page's top, nothing pushed down already.
+                if (content == null || appBar == null || !page.isLaidOut() || bar.getHeight() == 0) return false;
+                Integer shift = marginOf(page), own = marginOf(bar);
+                if (shift == null || own == null || shift != 0 || own != 0 || below(bar) != 0 || below(content) != 0) {
+                    refused = true;
+                    ModuleLog.line(TAG + "profile laid out another way, its bar stays below the clock: page " + shift + ", bar "
+                            + own + "/" + below(bar) + ", content " + below(content));
+                    return false;
+                }
+                on = true;
+                padding = appBar.getPaddingTop();
+            }
+            if (!on) return false;
+            int by = want ? top : 0;
+            boolean moved = setTop(page, -by);
+            moved |= setTop(bar, by);
+            // Instagram may set its own padding again: then ours comes on top of that one.
+            if (appBar.getPaddingTop() != padding + given) padding = appBar.getPaddingTop();
+            if (appBar.getPaddingTop() != padding + by && may(appBar, "top padding", appBar.getPaddingTop(), padding + by)) {
+                appBar.setPadding(appBar.getPaddingLeft(), padding + by, appBar.getPaddingRight(), appBar.getPaddingBottom());
+                given = by;
+                moved = true;
+            }
+            for (View s : spinners) {
+                Integer now = s == null ? null : marginOf(s);
+                if (now == null) continue;
+                Integer base = placed.get(s);                        // what Instagram set, ours is that plus the clock
+                if (base == null || now != base + top && now != base + 0) placed.put(s, base = now);
+                moved |= setTop(s, base + by);
+            }
+            if (want) {
+                GlassTopBarHook.open(opened, page, container.getRootView());
+            } else {
+                GlassTopBarHook.close(opened);
+                placed.clear();
+                on = false;
+            }
+            return moved;
+        }
+
+        private static Integer marginOf(View v) {
+            return v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams m ? m.topMargin : null;
+        }
+
+        /** How far {@code v} is laid out below the page's top. */
+        private int below(View v) {
+            int y = 0;
+            for (View p = v; p != null && p != page; p = p.getParent() instanceof View q ? q : null) y += p.getTop();
+            return y;
         }
     }
 

@@ -285,7 +285,7 @@ public class IgThemeHook {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                 if (IgThemeEngine.isActive() && !IgThemeEngine.isAccentOnlyMode())
-                    param.args[0] = ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.owns(param.thisObject)
+                    param.args[0] = ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.ownsNavigation(param.thisObject)
                             ? ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.navigationColor(param.thisObject) : IgThemeEngine.getActivePalette().navigation;
             }
         };

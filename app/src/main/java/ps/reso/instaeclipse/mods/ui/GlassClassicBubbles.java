@@ -35,7 +35,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /**
  * Glass messages in Instagram's View based chat list (a RecyclerView). {@link GlassBubbleHook} does
- * the same for the Compose list.
+ * the same for the Compose list, {@link GlassComposeRows} for the Compose rows inside this one.
  *
  * <p>There a bubble is the background of a message view: a LayerDrawable of ShapeDrawables that all
  * share one app-defined Shape (fill, outline, overlay). That structure is how a bubble is found, so
@@ -60,24 +60,30 @@ final class GlassClassicBubbles {
     private static Map<Drawable, Slot> byDrawable = new IdentityHashMap<>();
     private static Map<Shape, Slot> nextShape = new IdentityHashMap<>();
     private static Map<Drawable, Slot> nextDrawable = new IdentityHashMap<>();
-    private static GlassBubbleHook.Host host;
+    static GlassBubbleHook.Host host;
     private static WeakReference<ViewGroup> listRef = new WeakReference<>(null);
     private static String look = "";
     private static boolean measuring, broken, logged;
     static int drawn, left;
-    static String lastReason = "";
+    static String lastReason = "", seen = "";
 
     private GlassClassicBubbles() {}
 
-    /** One bubble on screen. */
-    private static final class Slot {
-        final WeakReference<View> view;
-        final Drawable bubble;
-        final ShapeDrawable[] parts;
+    /** The nodes one glass bubble is made of, and the colours it ended up with. */
+    static class Glass {
         final RenderNode lens = new RenderNode("ieClassicBubble"), align = new RenderNode("ieClassicBubbleBehind");
         final Paint fill = new Paint();
         Object shader;
         Path clip;
+        int deep, text;
+        float alpha;
+    }
+
+    /** One bubble on screen. */
+    private static final class Slot extends Glass {
+        final WeakReference<View> view;
+        final Drawable bubble;
+        final ShapeDrawable[] parts;
 
         Slot(View v, Drawable d, ShapeDrawable[] parts) {
             view = new WeakReference<>(v);
@@ -90,6 +96,17 @@ final class GlassClassicBubbles {
             for (int i = 0; i < parts.length - 1; i++) if (parts[i].getPaint() == p) return true;
             return false;
         }
+    }
+
+    static boolean isBroken() { return broken; }
+
+    /** The list {@code v} is a part of when it is the View based list with glass, or null. */
+    static ViewGroup listOf(View v) {
+        ViewGroup list = listRef.get();
+        if (list == null || host == null || broken) return null;
+        android.view.ViewParent p = v.getParent();
+        for (int i = 0; p != null && i < 14; i++, p = p.getParent()) if (p == list) return list;
+        return null;
     }
 
     // ------------------------------------------------------------------ finding bubbles
@@ -116,12 +133,17 @@ final class GlassClassicBubbles {
                         if (listRef.get() == v) release();
                     }
                 });
+                GlassBubbleHook.Fills.activate(host, true);
+                GlassComposeRows.start();
                 ModuleLog.line(TAG + "View based chat list found");
             }
             host.refresh(list);
             nextShape.clear();
             nextDrawable.clear();
+            GlassComposeRows.beginScan();
             for (int i = 0, n = list.getChildCount(); i < n; i++) scan(list.getChildAt(i), 0);
+            seen = list.getChildCount() + " rows: " + nextDrawable.size() + " View bubbles, "
+                    + GlassComposeRows.scanned() + " Compose";
             Map<Shape, Slot> s = byShape;
             byShape = nextShape;
             nextShape = s;
@@ -131,11 +153,14 @@ final class GlassClassicBubbles {
             nextShape.clear();
             nextDrawable.clear();
             for (Slot slot : byDrawable.values()) align(slot);
+            GlassComposeRows.align();
+            trace();
             String now = FeatureFlags.glassChatTint + FeatureFlags.glassChatTintColor + '/' + host.lastDark
                     + '/' + System.identityHashCode(GlassConfig.resolve(GlassConfig.Surface.CHATS));
             if (!now.equals(look)) {
                 look = now;
                 for (Slot slot : byDrawable.values()) redraw(slot);
+                GlassComposeRows.redraw();
             }
         } catch (Throwable t) {
             ModuleLog.errorOnce(TAG + "list: " + t);
@@ -145,6 +170,7 @@ final class GlassClassicBubbles {
 
     private static void scan(View v, int depth) {
         if (v == null || v.getVisibility() != View.VISIBLE) return;
+        if (GlassComposeRows.found(v)) return;
         ShapeDrawable[] parts = parts(v.getBackground());
         if (parts != null) {
             Drawable bg = v.getBackground();
@@ -307,61 +333,14 @@ final class GlassClassicBubbles {
             RectF box = probe.box;
             if (box.width() < 22 * d || box.height() < 18 * d) return stay("too small");
 
-            boolean dark = host.lastDark;
-            int own = fill.average(box);
-            boolean custom = "custom".equals(FeatureFlags.glassChatTint);
-            int tint = custom ? GlassBubbleHook.Fills.customTint(own) : own;
-            int text = GlassBubbleHook.textFor(tint, dark);
-            int deep = GlassBubbleHook.readableTint(tint, dark);
-            float alpha = GlassBubbleHook.alphaFor(deep, text, dark);
-            // the gradient stays: deepened the same amount by black (white under black text)
-            float toward = deepening(tint, deep, text);
-
-            int w = (int) Math.ceil(box.right), h = (int) Math.ceil(box.bottom);
             behind(slot, list);
             align(slot);
-            GlassConfig.Params p = GlassConfig.resolve(GlassConfig.Surface.CHATS);
-            boolean lens = GlassLook.lensAvailable();
-            slot.lens.setPosition(0, 0, w, h);
-            RecordingCanvas rc = slot.lens.beginRecording(w, h);
-            try {
-                rc.drawColor(host.base());
-                rc.drawRenderNode(slot.align);
-                IgColorRemapEngine.withBypass(() -> {
-                    slot.fill.set(paint);
-                    if (custom) {
-                        slot.fill.setShader(null);
-                        slot.fill.setColor(tint | 0xFF000000);
-                    }
-                    slot.fill.setAlpha(Math.round(255 * alpha));
-                });
-                rc.drawRect(box, slot.fill);
-                if (toward > 0.01f) {
-                    int over = text == Color.WHITE ? Color.BLACK : Color.WHITE;
-                    IgColorRemapEngine.withBypass(() -> {
-                        slot.fill.reset();
-                        slot.fill.setColor((Math.round(255 * alpha * toward) << 24) | (over & 0xFFFFFF));
-                    });
-                    rc.drawRect(box, slot.fill);
-                }
-            } finally {
-                slot.lens.endRecording();
-            }
-            if (lens) {
-                if (slot.shader == null) slot.shader = GlassLens.create();
-                if (GlassLens.set(slot.shader, box.left, box.top, box.width(), box.height(), radii,
-                        GlassLens.bubble(p, box.width(), box.height(), radii, d))) {
-                    slot.lens.setRenderEffect(RenderEffect.createRuntimeShaderEffect((RuntimeShader) slot.shader, "content"));
-                }
-                c.drawRenderNode(slot.lens);
-            } else {
-                clipped(slot, c, box, radii, d, dark);
-            }
+            int own = paint(slot, c, paint, fill, box, 0, 0, radii);
             drawn++;
             if (!logged) {
                 logged = true;
                 ModuleLog.line(TAG + String.format(java.util.Locale.ROOT, "first View bubble %dx%d fill #%08X a=%.2f lens=%b",
-                        Math.round(box.width()), Math.round(box.height()), own, alpha, lens));
+                        Math.round(box.width()), Math.round(box.height()), own, slot.alpha, GlassLook.lensAvailable()));
             }
             return true;
         } catch (Throwable t) {
@@ -370,6 +349,84 @@ final class GlassClassicBubbles {
             ModuleLog.error(TAG + "View bubble: " + t);
             return false;
         }
+    }
+
+    /** {@link #paint} for a fill met while drawing a Compose row; false when its colour is no bubble's. */
+    static boolean paintFill(Glass g, RecordingCanvas c, Paint paint, RectF box, float[] radii) {
+        FillColour fill = FillColour.of(paint);
+        ViewGroup list = listRef.get();
+        if (fill == null || list == null || host == null || !host.recorded) return false;
+        behind(g, list);
+        int save = c.save();
+        try {
+            c.translate(box.left, box.top);
+            paint(g, c, paint, fill, box, box.left, box.top, radii);
+        } finally {
+            c.restoreToCount(save);
+        }
+        return true;
+    }
+
+    /**
+     * Records the glass of one bubble and draws it on {@code c}, whose origin is at {@code ox, oy}
+     * of the coordinates {@code own} and the paint's shader are in. Returns the fill's own colour.
+     */
+    private static int paint(Glass g, RecordingCanvas c, Paint paint, FillColour fill, RectF own, float ox, float oy, float[] radii) {
+        float d = host.density;
+        boolean dark = host.lastDark;
+        int colour = fill.average(own);
+        boolean custom = "custom".equals(FeatureFlags.glassChatTint);
+        int tint = custom ? GlassBubbleHook.Fills.customTint(colour) : colour;
+        int text = GlassBubbleHook.textFor(tint, dark);
+        int deep = GlassBubbleHook.readableTint(tint, dark);
+        float alpha = GlassBubbleHook.alphaFor(deep, text, dark);
+        // the gradient stays: deepened the same amount by black (white under black text)
+        float toward = deepening(tint, deep, text);
+        g.text = text;
+        g.deep = deep;
+        g.alpha = alpha;
+
+        RectF box = new RectF(own);
+        box.offset(-ox, -oy);
+        int w = (int) Math.ceil(box.right), h = (int) Math.ceil(box.bottom);
+        GlassConfig.Params p = GlassConfig.resolve(GlassConfig.Surface.CHATS);
+        g.lens.setPosition(0, 0, w, h);
+        RecordingCanvas rc = g.lens.beginRecording(w, h);
+        try {
+            rc.drawColor(host.base());
+            rc.drawRenderNode(g.align);
+            IgColorRemapEngine.withBypass(() -> {
+                g.fill.set(paint);
+                if (custom) {
+                    g.fill.setShader(null);
+                    g.fill.setColor(tint | 0xFF000000);
+                }
+                g.fill.setAlpha(Math.round(255 * alpha));
+            });
+            rc.translate(-ox, -oy);
+            rc.drawRect(own, g.fill);
+            if (toward > 0.01f) {
+                int over = text == Color.WHITE ? Color.BLACK : Color.WHITE;
+                IgColorRemapEngine.withBypass(() -> {
+                    g.fill.reset();
+                    g.fill.setColor((Math.round(255 * alpha * toward) << 24) | (over & 0xFFFFFF));
+                });
+                rc.drawRect(own, g.fill);
+            }
+        } finally {
+            g.lens.endRecording();
+        }
+        if (GlassLook.lensAvailable()) {
+            if (g.shader == null) g.shader = GlassLens.create();
+            if (GlassLens.set(g.shader, box.left, box.top, box.width(), box.height(), radii,
+                    GlassLens.bubble(p, box.width(), box.height(), radii, d))) {
+                g.lens.setRenderEffect(RenderEffect.createRuntimeShaderEffect((RuntimeShader) g.shader, "content"));
+            }
+            c.drawRenderNode(g.lens);
+        } else {
+            clipped(g, c, box, radii, d, dark);
+        }
+        return colour;
     }
 
     /** How far {@code deep} is from {@code tint} toward black (or white): 0..1. */
@@ -386,7 +443,7 @@ final class GlassClassicBubbles {
     private static final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     /** Android 12: no lens there, a clipped fill with a thin edge. */
-    private static void clipped(Slot slot, RecordingCanvas c, RectF box, float[] r, float d, boolean dark) {
+    private static void clipped(Glass slot, RecordingCanvas c, RectF box, float[] r, float d, boolean dark) {
         if (slot.clip == null) slot.clip = new Path();
         slot.clip.rewind();
         slot.clip.addRoundRect(box, new float[]{r[0], r[0], r[1], r[1], r[2], r[2], r[3], r[3]}, Path.Direction.CW);
@@ -403,7 +460,7 @@ final class GlassClassicBubbles {
     }
 
     /** The chat background node inside a bubble. Dropped by Android when the bubble leaves the screen. */
-    private static void behind(Slot slot, ViewGroup list) {
+    private static void behind(Glass slot, ViewGroup list) {
         slot.align.setPosition(0, 0, list.getWidth(), list.getHeight());
         RecordingCanvas rc = slot.align.beginRecording(list.getWidth(), list.getHeight());
         try {
@@ -439,17 +496,35 @@ final class GlassClassicBubbles {
         byShape.clear();
         byDrawable.clear();
         for (Slot slot : slots) redraw(slot);
+        if (host != null) GlassBubbleHook.Fills.activate(host, false);
+        GlassComposeRows.stop();
         if (host != null) host.blur.discardDisplayList();
         host = null;
         look = "";
         listRef = new WeakReference<>(null);
     }
 
+    private static long tracedAt;
+    private static String traced = "";
+
+    /** Every other second at most, and only while the test trace is on. */
+    private static void trace() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - tracedAt < 2000) return;
+        tracedAt = now;
+        if (!ps.reso.instaeclipse.library.android.DirectTrace.enabled()) return;
+        String s = status();
+        if (s.equals(traced)) return;
+        traced = s;
+        ps.reso.instaeclipse.library.android.DirectTrace.glass(s);
+    }
+
     /** One line for the glass report. */
     static String status() {
         if (broken) return "off after an error (" + lastReason + ")";
         if (host == null && drawn == 0) return "no View based chat opened yet";
-        return drawn + " drawn, " + left + " left to Instagram" + (lastReason.isEmpty() ? "" : " (last: " + lastReason + ")");
+        return drawn + " drawn, " + left + " left to Instagram" + (lastReason.isEmpty() ? "" : " (last: " + lastReason + ")")
+                + "; " + GlassComposeRows.status() + "; on screen " + seen;
     }
 
     /** The colour of a fill, read by drawing it into a few pixels: a gradient's colours are not readable. */

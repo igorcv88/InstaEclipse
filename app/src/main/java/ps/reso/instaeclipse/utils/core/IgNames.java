@@ -68,7 +68,7 @@ public final class IgNames {
                 + " 01pO.A0B A0A 02Qx.Dpk() DiZ 04rC.A06() A07 04rC.A08 A06 09WC.Ccj() CN3 0B79.BrO() BXh 0B79.Brl() BYA"
                 + " 0B79.CpM() CbV 0BID.A0R() A0k 0CXS.A04 A03 0D7T.A02 A01 0D7T.A0H() A0K 0D8e.A0I() A0L 0DKm.A0T A0U"
                 + " 0DKm.A0V A0W 0QtM.A08() A07 0TiJ.A08 A07 0Trv.A07() A08 0Trv.A0y() A11 0Yza.BrX() BXt 0Zb2.DLm() DAp"
-                + " 05jn.A1b() A1Q 05jn.A1L() A0x row.AWs() AOk row.Hjg() I1k 0A5u.A01() Ece";
+                + " 05jn.A1b() A1Q 05jn.A1L() A0x row.AWs() AOk row.Hjg() I1k 0A5u.A01() Ece 04rC.A0E() A0F acv.A0D() A0F";
         String[] m = members.split(" ");
         for (int i = 0; i < m.length; i += 2) t.put(m[i], m[i + 1]);
         return t;

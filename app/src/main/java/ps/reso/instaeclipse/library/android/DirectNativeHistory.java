@@ -61,8 +61,9 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  *
  * <p>So an older-page request made without a connection is answered here, only from messages stored
  * for that exact account and thread and only older than the boundary Instagram holds. Nothing is
- * written to Instagram's database by this class and no request is sent. When the mirror has nothing,
- * or Instagram sent the request in the meantime, it is left alone. Everything but the names of the
+ * written to Instagram's database by this class and no request is sent. While it is being
+ * answered the manager may not send ({@link Hold}); it goes on as usual right after. When the mirror
+ * has nothing the request is left alone. Everything but the names of the
  * manager and message classes is found by its shape.</p>
  */
 public final class DirectNativeHistory {
@@ -102,7 +103,8 @@ public final class DirectNativeHistory {
 
     /** One line for the health report: whether it is installed and what the last request came to. */
     public static String status() {
-        return state + (gate ? "" : ", waiting requests NOT started offline") + ", " + opened + " conversations opened offline, "
+        return state + (gate ? "" : ", waiting requests NOT started offline")
+                + (scheduler != null ? "" : ", sending NOT held") + ", " + opened + " conversations opened offline, "
                 + asked + " offline requests, " + answered + " answered" + (last.isEmpty() ? "" : " (last: " + last + ")");
     }
 
@@ -133,24 +135,37 @@ public final class DirectNativeHistory {
             if (managerSession == null) throw new NoSuchFieldException("session");
             sessionUser = field(session, "userId", String.class);
             XposedBridge.hookMethod(request, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    if (!on()) return;
+                    try {
+                        // Instagram may send from inside this call: hold it before the call starts
+                        if (offline()) call.setObjectExtra(HELD, new Hold(call.thisObject));
+                    } catch (RuntimeException unknown) {
+                        note("error " + unknown.getClass().getSimpleName());
+                    }
+                }
+
                 @Override protected void afterHookedMethod(MethodHookParam call) {
                     JitGuard.tick(call.method);
-                    if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
-                    if (call.hasThrowable() || call.getResult() == null) return;
+                    if (!(call.getObjectExtra(HELD) instanceof Hold hold)) return;
+                    if (call.hasThrowable() || call.getResult() == null) { hold.end(); return; }
+                    boolean kept = false;
                     try {
-                        if (!offline()) return;
                         boolean first = Boolean.TRUE.equals(call.args[5]);
                         DirectTrace.summary("native_history", "request first=" + first + " reason=" + call.args[0]
                                 + " oldest=" + (call.args[3] != null) + " cursor=" + (call.args[4] != null));
-                        if (first) open(call.thisObject, call.getResult(), call.args);
-                        else offer(call.thisObject, call.getResult(), call.args);
+                        kept = first ? open(call.thisObject, call.getResult(), call.args, hold)
+                                : offer(call.thisObject, call.getResult(), call.args, hold);
                     } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
                         note("error " + mismatch.getClass().getSimpleName());
+                    } finally {
+                        if (!kept) hold.end();
                     }
                 }
             });
             state = "installed";
             startWaitingRequests(loader);
+            holdSending(manager);
             ModuleLog.line("(InstaEclipse | Mirror) native history: older-page requests watched");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             state = "unavailable: " + DirectTrace.reason(mismatch);
@@ -166,7 +181,7 @@ public final class DirectNativeHistory {
             XposedBridge.hookMethod(running, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam call) {
                     JitGuard.tick(call.method);
-                    if (!FeatureFlags.directMirrorNativeHistory || !FeatureFlags.directMessageMirror) return;
+                    if (!on()) return;
                     if (call.hasThrowable() || !Boolean.FALSE.equals(call.getResult())) return;
                     try {
                         if (offline()) call.setResult(true);
@@ -178,6 +193,85 @@ public final class DirectNativeHistory {
             gate = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             ModuleLog.error("(InstaEclipse | Mirror) native history, waiting requests: " + DirectTrace.reason(mismatch));
+        }
+    }
+
+    private static boolean on() {
+        return FeatureFlags.directMirrorNativeHistory && FeatureFlags.directMessageMirror;
+    }
+
+    /**
+     * {@code X.04rC.A0E()} ("Schedule snapshot") marks every waiting request as sent and posts it.
+     * {@code A0A} reaches it before it returns when the realtime client still counts as connected,
+     * which it does for a while after the network went away: seen on a phone, where the mirror had
+     * the page and the request was already gone. It waits while a {@link Hold} is open.
+     */
+    private static void holdSending(Class<?> manager) {
+        try {
+            Method send = manager.getDeclaredMethod(IgNames.m("04rC.A0E()"));
+            if (send.getReturnType() != void.class) throw new NoSuchMethodException("send method");
+            send.setAccessible(true);
+            XposedBridge.hookMethod(send, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam call) {
+                    JitGuard.tick(call.method);
+                    if (HOLDS.skip(call.thisObject)) call.setResult(null);
+                }
+            });
+            scheduler = send;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+            ModuleLog.error("(InstaEclipse | Mirror) native history, holding requests: " + DirectTrace.reason(mismatch));
+        }
+    }
+
+    /** Which managers must not send now, and which of them tried to. */
+    static final class Holds {
+        private final Map<Object, Integer> open = new java.util.IdentityHashMap<>();
+        private final Map<Object, Boolean> skipped = new java.util.IdentityHashMap<>();
+
+        synchronized void add(Object manager) { open.merge(manager, 1, Integer::sum); }
+
+        /** True when {@code manager} must not send now; remembers that it wanted to. */
+        synchronized boolean skip(Object manager) {
+            if (!open.containsKey(manager)) return false;
+            skipped.put(manager, Boolean.TRUE);
+            return true;
+        }
+
+        /** Ends one hold; true when it was the last one and sending was skipped meanwhile. */
+        synchronized boolean remove(Object manager) {
+            Integer n = open.get(manager);
+            if (n == null) return false;
+            if (n > 1) { open.put(manager, n - 1); return false; }
+            open.remove(manager);
+            return skipped.remove(manager) != null;
+        }
+    }
+
+    private static final Holds HOLDS = new Holds();
+    private static final String HELD = "ie_hold";
+    private static volatile Method scheduler;
+    /** A hold never lasts longer than this, whatever happens to the lookup. */
+    private static final long HOLD_MS = 6000;
+
+    /** Keeps a manager from sending while one request is being answered here; then it sends as usual. */
+    private static final class Hold {
+        private final Object manager;
+        private final java.util.concurrent.atomic.AtomicBoolean ended = new java.util.concurrent.atomic.AtomicBoolean();
+
+        Hold(Object manager) {
+            this.manager = manager;
+            HOLDS.add(manager);
+        }
+
+        void end() {
+            if (!ended.compareAndSet(false, true) || !HOLDS.remove(manager)) return;
+            Method send = scheduler;
+            if (send == null) return;
+            try {
+                send.invoke(manager);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                note("error resuming " + DirectTrace.reason(failure));
+            }
         }
     }
 
@@ -242,20 +336,22 @@ public final class DirectNativeHistory {
     }
 
     /** A conversation Instagram has stored was opened: end its wait for the first page, not the request. */
-    private static void open(Object manager, Object op, Object[] args) throws IllegalAccessException {
+    private static boolean open(Object manager, Object op, Object[] args, Hold hold) throws IllegalAccessException {
         FIRST.put(op, Boolean.TRUE);
-        if (args[3] == null) { note("opening: conversation not stored by Instagram"); return; }
-        if (!(valueOf(op, Handler.class) instanceof Handler back)) { note("skipped: no handler"); return; }
-        back.postDelayed(() -> {
+        if (args[3] == null) { note("opening: conversation not stored by Instagram"); return false; }
+        if (!(valueOf(op, Handler.class) instanceof Handler back)) { note("skipped: no handler"); return false; }
+        return back.postDelayed(() -> {
             try {
                 Snapshot q = Snapshot.of(op);
                 if (q == null) { note("opening: unknown request type"); return; }
-                if (!offline() || pendingWith(manager, op) == null || (boolean) q.sent.invoke(op)) return;
+                if (!offline()) { note("opening: connection is back"); return; }
                 q.finish.invoke(op, q.ok.invoke(null), true, false);
                 opened++;
                 note("opened without a connection");
             } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
                 note("error " + failure.getClass().getSimpleName());
+            } finally {
+                hold.end();
             }
         }, SETTLE_MS);
     }
@@ -267,20 +363,20 @@ public final class DirectNativeHistory {
         return null;
     }
 
-    private static void offer(Object manager, Object op, Object[] args) throws ReflectiveOperationException {
+    private static boolean offer(Object manager, Object op, Object[] args, Hold hold) throws ReflectiveOperationException {
         String thread = (String) args[2], cursor = boundary(args[3], args[4]);
         Object session = managerSession.get(manager);
         String account = session == null ? null : (String) sessionUser.get(session);
         if (!ImportRequest.validKey(account) || !ImportRequest.validKey(thread) || !ImportRequest.validKey(cursor)) {
             note("skipped: no account, thread or cursor");
-            return;
+            return false;
         }
         Object kept = valueOf(op, Handler.class);
         if (!(kept instanceof Handler back)) {
             note("skipped: no handler");
-            return;
+            return false;
         }
-        if (BUSY.put(op, Boolean.TRUE) != null) return;
+        if (BUSY.put(op, Boolean.TRUE) != null) return false;
         asked++;
         Object[] call = args.clone();
         try {
@@ -291,12 +387,16 @@ public final class DirectNativeHistory {
                         deliver(manager, op, call, session, account, thread, reply);
                     } finally {
                         BUSY.remove(op);
+                        hold.end();
                     }
                 }, SETTLE_MS);
             });
+            back.postDelayed(hold::end, HOLD_MS);
+            return true;
         } catch (RejectedExecutionException busy) {
             BUSY.remove(op);
             note("skipped: busy");
+            return false;
         }
     }
 
@@ -323,7 +423,10 @@ public final class DirectNativeHistory {
             Snapshot q = Snapshot.of(op);
             if (q == null) { note("left waiting: unknown request type"); return; }
             List<?> pending = pendingWith(manager, op);
-            if (pending == null || (boolean) q.sent.invoke(op)) { note("left waiting: Instagram sent it"); return; }
+            if (!offline()) { note("left waiting: connection is back"); return; }
+            // Without a connection a sent request can only fail, and one that failed left nothing: the
+            // stored page is merged all the same. A second end of the request is ignored by its listeners.
+            boolean sent = (boolean) q.sent.invoke(op);
             List<Object> messages = new ArrayList<>(items.size());
             for (String json : items) {
                 Object m = message(session, json);
@@ -331,8 +434,7 @@ public final class DirectNativeHistory {
             }
             if (messages.isEmpty()) { note("left waiting: stored messages unreadable"); return; }
             // Has it build its request, as before sending (this also starts its log marker); it is not sent.
-            Object built = q.build.invoke(op);
-            q.setSent.invoke(op, built);
+            if (!sent) q.setSent.invoke(op, q.build.invoke(op));
             Object core = holderOf(op, apply.getParameterTypes()[0]);
             Object marker = core == null ? null : valueOf(core, apply.getParameterTypes()[0]);
             Object id = core == null ? null : valueOf(core, String.class);
@@ -352,7 +454,7 @@ public final class DirectNativeHistory {
                 }
             });
             q.setSent.invoke(op, (Object) null);
-            if (!FIRST.containsKey(op)) pending.remove(op);
+            if (pending != null && !FIRST.containsKey(op)) pending.remove(op);
             ANSWERING.set(Boolean.TRUE);
             try {
                 apply.invoke(null, applyArgs(apply.getParameterTypes(), marker, args[0], manager, op, response,
@@ -361,7 +463,8 @@ public final class DirectNativeHistory {
                 ANSWERING.remove();
             }
             answered++;
-            last = "answered with " + messages.size() + " of " + items.size() + " messages";
+            last = "answered with " + messages.size() + " of " + items.size() + " messages"
+                    + (pending == null ? " (request had ended)" : sent ? " (request was sent)" : "");
             DirectTrace.event(account, thread, oldest, "native_history", last);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             Throwable cause = failure.getCause() != null ? failure.getCause() : failure;

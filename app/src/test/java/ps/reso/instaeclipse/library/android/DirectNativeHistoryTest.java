@@ -1,8 +1,10 @@
 package ps.reso.instaeclipse.library.android;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -90,5 +92,24 @@ public class DirectNativeHistoryTest {
         assertEquals("456", DirectNativeHistory.boundary(null, "456"));
         assertNull(DirectNativeHistory.boundary(null, "QVFEb3BhcXVl"));
         assertNull(DirectNativeHistory.boundary(null, "MINCURSOR"));
+    }
+
+    /** Sending waits while any request of that manager is being answered, and goes on after the last. */
+    @Test
+    public void holdsSendingUntilTheLastRequestIsAnswered() {
+        DirectNativeHistory.Holds holds = new DirectNativeHistory.Holds();
+        Object manager = new Object(), other = new Object();
+        assertFalse("nothing is held by default", holds.skip(manager));
+        holds.add(manager);
+        assertFalse("nothing was skipped: nothing to resume", holds.remove(manager));
+        holds.add(manager);
+        holds.add(manager);
+        assertTrue(holds.skip(manager));
+        assertFalse("another account's manager is not touched", holds.skip(other));
+        assertFalse(holds.remove(manager));
+        assertTrue("one request is still being answered", holds.skip(manager));
+        assertTrue("sending goes on", holds.remove(manager));
+        assertFalse(holds.skip(manager));
+        assertFalse("ended twice", holds.remove(manager));
     }
 }

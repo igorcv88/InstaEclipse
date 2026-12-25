@@ -105,8 +105,8 @@ public final class GlassBubbleHook {
                 lazyHostId = a.getResources().getIdentifier("direct_thread_lazy_column_host", "id", a.getPackageName());
                 idsResolved = true;
             }
-            if (lazyHostId == 0) return;
             install(a.getClassLoader());
+            if (lazyHostId == 0) return;
             View root = a.getWindow().getDecorView();
             if (watched.add(root)) root.getViewTreeObserver().addOnGlobalLayoutListener(() -> find(root));
             find(root);
@@ -157,9 +157,10 @@ public final class GlassBubbleHook {
         installed = true;
         try {
             Class<?> acv = cl.loadClass("androidx.compose.ui.platform.AndroidComposeView");
+            composeView = acv;
             XposedBridge.hookMethod(acv.getDeclaredMethod("dispatchDraw", Canvas.class), new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    Fills.enter((View) p.thisObject);
+                    Fills.enter((View) p.thisObject, p.args[0]);
                 }
 
                 @Override protected void afterHookedMethod(MethodHookParam p) {
@@ -173,8 +174,12 @@ public final class GlassBubbleHook {
         }
     }
 
-    /** The glass host of a chat list AndroidComposeView, or null. */
+    /** AndroidComposeView of the app; null until {@link #install}. */
+    static Class<?> composeView;
+
+    /** The glass host of a chat list AndroidComposeView (or of a Compose row in the View based list), or null. */
     static Host hostOfList(View list) {
+        if (GlassClassicBubbles.listOf(list) != null) return GlassClassicBubbles.host;
         ViewParent p = list.getParent();
         if (!(p instanceof View pv) || pv.getId() != lazyHostId || lazyHostId == 0) return null;
         Host h = hosts.get(pv);
@@ -338,21 +343,50 @@ public final class GlassBubbleHook {
         }
     }
 
-    private static Method invalidateDescendants;
+    /** The method that marks every layer of a Compose tree dirty; a static one takes (root, view). */
+    private static Method invalidateLayers, composeRoot;
     private static boolean invalidateLooked;
+    static String redrawState = "";
 
-    /** Makes Compose record every row again (fills are baked into each row's layer). */
+    /**
+     * Makes Compose record every row again (fills are baked into each row's layer). The public
+     * {@code invalidateDescendants} is gone from Instagram's build; {@code invalidateLayers(root)},
+     * which the view calls when it is attached, is still there under another name.
+     */
     static void redrawRows(View list) {
         try {
             if (!invalidateLooked) {
                 invalidateLooked = true;
-                invalidateDescendants = list.getClass().getMethod("invalidateDescendants");
+                invalidateLayers = layersMethod(list.getClass());
+                if (invalidateLayers.getParameterCount() == 2) composeRoot = list.getClass().getMethod("getRoot");
             }
-            if (invalidateDescendants != null) invalidateDescendants.invoke(list);
-        } catch (Throwable ignored) {
-            invalidateDescendants = null;
+            if (invalidateLayers != null) {
+                if (invalidateLayers.getParameterCount() == 0) invalidateLayers.invoke(list);
+                else invalidateLayers.invoke(null, composeRoot.invoke(list), list);
+            }
+        } catch (Throwable t) {
+            invalidateLayers = null;
+            redrawState = "drawn rows are not redrawn (" + t.getClass().getSimpleName() + ")";
+            ModuleLog.error(TAG + redrawState);
         }
         list.invalidate();
+    }
+
+    private static Method layersMethod(Class<?> view) throws NoSuchMethodException {
+        try {
+            return view.getMethod("invalidateDescendants");
+        } catch (NoSuchMethodException renamed) {
+            String name = ps.reso.instaeclipse.utils.core.IgNames.m("acv.A0D()");
+            for (Method m : view.getDeclaredMethods()) {
+                Class<?>[] in = m.getParameterTypes();
+                if (!m.getName().equals(name) || !java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                        || m.getReturnType() != void.class || in.length != 2 || in[1] != view
+                        || !in[0].getName().endsWith(".LayoutNode")) continue;
+                m.setAccessible(true);
+                return m;
+            }
+            throw renamed;
+        }
     }
 
     // ------------------------------------------------------------------ per chat: backdrop
@@ -687,14 +721,16 @@ public final class GlassBubbleHook {
             pending = null;
         }
 
-        static void enter(View v) {
+        static void enter(View v, Object canvas) {
             if (!on()) return;
             Host h = depth == 0 ? hostOfList(v) : current;
             if (h == null) return;
             if (depth == 0) {
                 density = v.getResources().getDisplayMetrics().density;
-                hostW = v.getWidth();
+                View row = h == GlassClassicBubbles.host ? h.hostRef.get() : v;   // a row can be as narrow as its bubble
+                hostW = row == null ? v.getWidth() : row.getWidth();
                 dark = IgThemeEngine.isNightNow();
+                if (h == GlassClassicBubbles.host) GlassComposeRows.enter(v, canvas);
             }
             stack.push(h);
             current = h;
@@ -709,8 +745,12 @@ public final class GlassBubbleHook {
             if (depth == 0) {
                 glassCanvas = null;
                 pending = null;
+                GlassComposeRows.exit();
             }
         }
+
+        /** True while this class or {@link GlassComposeRows} draws: nothing of that is a message. */
+        static boolean own() { return inOwn; }
 
         private static final List<XC_MethodHook.Unhook> canvasHooks = new ArrayList<>();
         private static final java.util.Set<Host> active = java.util.Collections.newSetFromMap(new WeakHashMap<>());
@@ -903,6 +943,24 @@ public final class GlassBubbleHook {
                     if (p.thisObject == glassCanvas && paint.getStyle() != Paint.Style.STROKE) glassCanvas = null;
                     return;
                 }
+                if (!rect && current != null && current == GlassClassicBubbles.host) {
+                    // no backdrop lies under these rows: the bubble is drawn whole, with its own
+                    GlassClassicBubbles.Glass g;
+                    inOwn = true;
+                    try {
+                        g = GlassComposeRows.draw(cv, paint, box, kind == SHAPE_PATH ? (Path) a[0] : null, Math.min(rx, ry));
+                    } finally {
+                        inOwn = false;
+                    }
+                    if (g == null) return;
+                    p.setResult(null);
+                    glassText = g.text;
+                    glassTint = g.deep;
+                    glassAlpha = g.alpha;
+                    glassOverAny = false;
+                    glassOn(cv);
+                    return;
+                }
                 int original = paint.getColor();
                 Shader shader = paint.getShader();
                 int base = original;
@@ -979,6 +1037,10 @@ public final class GlassBubbleHook {
             } finally {
                 inOwn = false;
             }
+            glassOn(c);
+        }
+
+        private static void glassOn(Canvas c) {
             glassCanvas = c;
             glassW = c.getWidth();
             glassH = c.getHeight();

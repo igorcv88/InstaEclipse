@@ -170,6 +170,7 @@ public final class GlassSheetHook {
                         clips = rootClipsId == 0 ? null : decor.findViewById(rootClipsId);
                     resetFill();
                     video = clips == null ? null : finder.findActiveVideoBox(clips, 0);
+                    if (video == null && clips != null) video = finder.findActiveReelMedia(clips);
                     if (video == null) { commentStatus = "no visible Reel"; return true; }
                     adjusted = false;
                 }
@@ -194,7 +195,7 @@ public final class GlassSheetHook {
                         break;
                     }
                 }
-                if (adjusted && video.getScaleX() == 1f && video.getScaleY() == 1f
+                if (video.getScaleX() == 1f && video.getScaleY() == 1f
                         && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
                     float scale = previewFill(video.getTop(), video.getHeight(), clips.getHeight());
                     if (scale > 1f) {
@@ -202,6 +203,7 @@ public final class GlassSheetHook {
                         appliedScale = scale;
                         video.setScaleX(scale);
                         video.setScaleY(scale);
+                        adjusted = true;
                     }
                 }
                 if (!adjusted) commentStatus = "no full-size scaled layer";
@@ -223,12 +225,16 @@ public final class GlassSheetHook {
 
     static boolean expandPreview(View v, int width, int height) {
         if (v instanceof SurfaceView || width <= 0 || height <= width
-                || v.getWidth() < width * .88f || v.getHeight() < height * .65f
+                || v.getWidth() < width * .85f || v.getHeight() < height * .50f
                 || v.getRotation() != 0f || Math.abs(v.getTranslationX()) > width * .20f) return false;
         float sx = v.getScaleX(), sy = v.getScaleY();
-        if (sx < .25f || sx >= .9999f || Math.abs(sx - sy) > .025f) return false;
-        v.setScaleX(1f);
-        v.setScaleY(1f);
+        boolean scaledDown = sx >= .25f && sx < .9999f && Math.abs(sx - sy) <= .025f;
+        boolean pushedUp = sx >= .9999f && sy >= .9999f && v.getTranslationY() < -12f;
+        if (!scaledDown && !pushedUp) return false;
+        if (scaledDown) {
+            v.setScaleX(1f);
+            v.setScaleY(1f);
+        }
         v.setTranslationX(0f);
         v.setTranslationY(0f);
         return true;
@@ -402,7 +408,8 @@ public final class GlassSheetHook {
                 try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
             }
             clearInner(carrier, color, remapped, carrier.getWidth(), 0);
-            if (storyMenu) clearStoryCards(carrier, carrier.getWidth(), 0);
+            boolean compactSheet = sheet.getHeight() > 0 && sheet.getHeight() < sheet.getRootView().getHeight() * .82f;
+            if (storyMenu || compactSheet) clearStoryCards(carrier, carrier.getWidth(), 0);
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
                 dumps++;
@@ -416,17 +423,37 @@ public final class GlassSheetHook {
     }
 
     private static void clearStoryCards(View parent, int width, int depth) {
-        if (!(parent instanceof ViewGroup group) || width <= 0 || depth > 10) return;
+        if (!(parent instanceof ViewGroup group) || width <= 0 || depth > 12) return;
         float density = parent.getResources().getDisplayMetrics().density;
         for (int i = 0; i < group.getChildCount(); i++) {
             View item = group.getChildAt(i);
-            if (item.getWidth() < .78f * width || item.getHeight() < 44 * density) continue;
-            Drawable bg = item.getBackground();
-            int fill = fillColor(bg);
-            if (item instanceof ViewGroup && Color.alpha(fill) >= 220 && neutralNear(fill, ANY_NEUTRAL)
-                    && item.getBackgroundTintList() == null) {
-                if (!clearedInner.containsKey(item)) clearedInner.put(item, bg);
-                item.setBackground(null);
+            if (item.getVisibility() != View.VISIBLE) continue;
+            if (item.getWidth() >= .72f * width && item.getHeight() >= 40 * density) {
+                Drawable bg = item.getBackground();
+                if (bg != null && !(bg instanceof SheetGlass)) {
+                    Drawable shape = shapeOf(bg);
+                    int fill = fillColor(shape);
+                    android.content.res.ColorStateList tint = item.getBackgroundTintList();
+                    if (fill == 0 && tint != null) fill = tint.getDefaultColor();
+                    if (Color.alpha(fill) >= 200 && neutralNear(fill, ANY_NEUTRAL)) {
+                        boolean dark = GlassLook.luminance(fill | 0xFF000000) < 0.5f;
+                        int glassFill = dark ? 0x22FFFFFF : 0x14000000;
+                        int rimColor = dark ? 0x33FFFFFF : 0x24000000;
+                        if (shape instanceof GradientDrawable gd) {
+                            bg.mutate();
+                            Drawable mutated = shapeOf(bg);
+                            if (mutated instanceof GradientDrawable mgd) {
+                                if (!bubbleOriginal.containsKey(mgd)) bubbleOriginal.put(mgd, fill);
+                                mgd.setColor(glassFill);
+                                mgd.setStroke(Math.max(1, Math.round(density)), rimColor);
+                                if (tint != null) item.setBackgroundTintList(null);
+                            }
+                        } else if (item instanceof ViewGroup) {
+                            if (!clearedInner.containsKey(item)) clearedInner.put(item, bg);
+                            item.setBackground(null);
+                        }
+                    }
+                }
             }
             clearStoryCards(item, width, depth + 1);
         }
@@ -1073,7 +1100,11 @@ public final class GlassSheetHook {
      *  - when a full-screen Reel or feed video plays on a skipped SurfaceView with its cover hidden,
      *    paints the sibling cover drawable so the sheet still has real content to blur.
      */
-    private static final class SheetBackdrop implements GlassLook.BackdropIntercept {
+    static GlassLook.BackdropIntercept videoCoverIntercept() {
+        return new SheetBackdrop();
+    }
+
+    static final class SheetBackdrop implements GlassLook.BackdropIntercept {
         private final Rect tmpRect = new Rect();
 
         @Override
@@ -1100,7 +1131,7 @@ public final class GlassSheetHook {
                 return false;
             }
             int count = g.getChildCount();
-            if (count >= 2 && count <= 8) {
+            if (count >= 2 && count <= 24) {
                 View vidChild = findDirectVideoChild(g);
                 if (vidChild != null) {
                     ImageView cover = findCoverImageView(g, vidChild);
@@ -1115,6 +1146,45 @@ public final class GlassSheetHook {
                 }
             }
             return false;
+        }
+
+        private View findActiveReelMedia(View clips) {
+            if (!(clips instanceof ViewGroup g)) return null;
+            View transformed = findTransformedDescendant(g, clips.getWidth(), clips.getHeight(), 0);
+            if (transformed != null) return transformed;
+            View best = null;
+            long bestArea = 0;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View ch = g.getChildAt(i);
+                if (ch.getVisibility() != View.VISIBLE || ch.getAlpha() <= 0.01f
+                        || ch.getWidth() < clips.getWidth() * .85f || ch.getHeight() < clips.getHeight() * .50f) continue;
+                if (ch.getGlobalVisibleRect(tmpRect)) {
+                    long area = (long) tmpRect.width() * tmpRect.height();
+                    if (area > bestArea) {
+                        bestArea = area;
+                        best = ch;
+                    }
+                }
+            }
+            return best;
+        }
+
+        private View findTransformedDescendant(View v, int w, int h, int depth) {
+            if (depth > 14 || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f
+                    || v.getWidth() < w * .85f || v.getHeight() < h * .50f) return null;
+            if (depth > 0 && !(v instanceof SurfaceView)) {
+                float sx = v.getScaleX(), sy = v.getScaleY();
+                if ((sx >= .25f && sx < .9999f && Math.abs(sx - sy) <= .025f)
+                        || (v.getTranslationY() < -12f && Math.abs(v.getTranslationX()) <= w * .20f)) {
+                    return v;
+                }
+            }
+            if (!(v instanceof ViewGroup g)) return null;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findTransformedDescendant(g.getChildAt(i), w, h, depth + 1);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         private View findActiveVideoBox(View v, int depth) {
@@ -1152,17 +1222,17 @@ public final class GlassSheetHook {
             for (int i = 0; i < g.getChildCount(); i++) {
                 View c = g.getChildAt(i);
                 if (c.getVisibility() != View.VISIBLE || c.getWidth() <= 0 || c.getHeight() <= 0) continue;
-                if ((clipsVideoId != 0 && c.getId() == clipsVideoId) || hasDirectSurfaceChild(c)) return c;
+                if ((clipsVideoId != 0 && c.getId() == clipsVideoId) || hasSurfaceChild(c, 0)) return c;
             }
             return null;
         }
 
-        private static boolean hasDirectSurfaceChild(View v) {
+        private static boolean hasSurfaceChild(View v, int depth) {
             if (v instanceof SurfaceView) return true;
-            if (!(v instanceof ViewGroup g)) return false;
+            if (depth >= 2 || !(v instanceof ViewGroup g)) return false;
             for (int i = 0; i < g.getChildCount(); i++) {
                 View ch = g.getChildAt(i);
-                if (ch instanceof SurfaceView && ch.getVisibility() == View.VISIBLE) return true;
+                if (ch.getVisibility() == View.VISIBLE && hasSurfaceChild(ch, depth + 1)) return true;
             }
             return false;
         }

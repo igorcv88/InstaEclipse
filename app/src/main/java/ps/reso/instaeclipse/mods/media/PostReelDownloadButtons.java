@@ -137,27 +137,51 @@ public final class PostReelDownloadButtons {
         }
     }
 
-    private static boolean compactActions(ViewGroup host) {
+    /** Returns {saveCenterX, saveCenterY} when host draws a feed action bar row, else null. */
+    private static int[] saveAnchor(ViewGroup host) {
         float d = host.getResources().getDisplayMetrics().density;
         int w = host.getWidth(), h = host.getHeight();
-        if (w < 240 * d || h < 36 * d || h > 88 * d) return false;
+        if (w < 240 * d || h < 36 * d || h > 128 * d) return null;
         int[] pixels = drawBar(host, host.findViewWithTag(POST_TAG), 0, 0, w, h);
-        if (pixels == null) return false;
+        if (pixels == null) return null;
         int bg = dominant(pixels);
-        // Require multiple separate left controls and an isolated Save glyph at the trailing edge.
-        int groups = 0, gap = w, last = -1, first = w;
+        // Locate the isolated Save glyph near the right edge first so carousel dots above
+        // or "Liked by..." below in taller IG 460 LithoViews never pollute the horizontal scan.
+        int edge = Math.max(0, w - Math.round(52 * d));
+        int saveTop = -1, saveBottom = -1;
+        for (int y = 0; y < h; y++) {
+            int rowInk = 0;
+            for (int x = edge; x < w; x++) if (pixels[y * w + x] != bg) rowInk++;
+            if (rowInk >= 2) {
+                if (saveTop < 0) saveTop = y;
+                saveBottom = y;
+            } else if (saveTop >= 0 && saveBottom - saveTop >= Math.round(12 * d)) {
+                break;
+            } else {
+                saveTop = saveBottom = -1;
+            }
+        }
+        int bandH = saveBottom - saveTop + 1;
+        if (saveTop < 0 || bandH < Math.round(12 * d) || bandH > Math.round(44 * d)) return null;
+        int groups = 0, gap = w, saveLeft = -1, saveRight = -1, first = w;
         for (int x = 0; x < w; x++) {
             int ink = 0;
-            for (int y = h / 5; y < h * 4 / 5; y++) if (pixels[y*w+x] != bg) ink++;
+            for (int y = saveTop; y <= saveBottom; y++) if (pixels[y * w + x] != bg) ink++;
             if (ink < 2) { gap++; continue; }
-            if (gap >= 6*d) {
+            if (gap >= 5 * d) {
                 groups++;
-                if (x > w - 54*d && gap >= 42*d && groups >= 4 && first < 36*d) last = x;
+                if (x > w - 60 * d && gap >= 36 * d && groups >= 3 && first < 42 * d) saveLeft = x;
             }
+            if (saveLeft >= 0) saveRight = x;
             first = Math.min(first, x);
             gap = 0;
         }
-        return last >= 0 && gap >= 2*d && gap < 36*d;
+        if (saveLeft < 0 || saveRight < saveLeft || gap < 2 * d || gap >= 40 * d) return null;
+        return new int[]{(saveLeft + saveRight) / 2, (saveTop + saveBottom) / 2};
+    }
+
+    private static boolean compactActions(ViewGroup host) {
+        return saveAnchor(host) != null;
     }
 
     private static boolean litho(View v) {
@@ -176,6 +200,13 @@ public final class PostReelDownloadButtons {
         if (action == null) return;
         float density = host.getResources().getDisplayMetrics().density;
         int size = Math.round(44*density);
+        int[] savePos = saveAnchor(host);
+        final int offsetX = savePos != null
+                ? savePos[0] - Math.round(46 * density) - size / 2
+                : host.getWidth() - Math.round(74 * density) - size / 2;
+        final int offsetY = savePos != null
+                ? savePos[1] - size / 2
+                : (host.getHeight() - size) / 2;
         action.setImageTintList(ColorStateList.valueOf(themeColor(ctx, "igds_color_primary_icon")));
         action.setVisibility(View.INVISIBLE);
         frame.addView(action, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
@@ -196,10 +227,10 @@ public final class PostReelDownloadButtons {
                 if (!action.hasOnClickListeners() || action.getParent() != frame || !host.isAttachedToWindow()) { release(); return true; }
                 host.getLocationInWindow(anchor);
                 frame.getLocationInWindow(origin);
-                int x = host.getWidth() - Math.round(74*density) - size/2;
-                int y = (host.getHeight()-size)/2;
+                int x = Math.max(0, Math.min(offsetX, host.getWidth() - size));
+                int y = Math.max(0, Math.min(offsetY, host.getHeight() - size));
                 boolean show = postsOn() && host.isShown() && host.getLocalVisibleRect(visible)
-                        && visible.contains(x,y,x+size,y+size) && current.get() != null;
+                        && visible.contains(x, y, x + size, y + size) && current.get() != null;
                 action.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
                 action.setX(anchor[0]-origin[0]+x);
                 action.setY(anchor[1]-origin[1]+y);
@@ -728,9 +759,16 @@ public final class PostReelDownloadButtons {
     private static final java.util.Set<View> unclippedColumns = Collections.newSetFromMap(new WeakHashMap<>());
 
     static ViewGroup controls(ViewGroup outer) {
-        if (outer.getChildCount() == 1 && outer.getChildAt(0) instanceof ViewGroup inner
-                && inner.getHeight() >= outer.getHeight() * .8f) return inner;
-        return outer;
+        ViewGroup cur = outer;
+        for (int depth = 0; depth < 6; depth++) {
+            if (cur.getChildCount() == 1 && cur.getChildAt(0) instanceof ViewGroup inner
+                    && inner.getHeight() >= cur.getHeight() * .8f) {
+                cur = inner;
+            } else {
+                break;
+            }
+        }
+        return cur;
     }
 
     static View menuItem(ViewGroup column, float d) {
@@ -742,7 +780,19 @@ public final class PostReelDownloadButtons {
         }
         int saveId = ResIds.id(column.getContext(), "clips_action_bar_save_button");
         View save = saveId == 0 ? null : column.findViewById(saveId);
-        return nextAction(column, save, d);
+        View next = nextAction(column, save, d);
+        if (next != null) return next;
+        // Fallback: on IG 460 Litho columns without a named menu id, the "..." action sits at the
+        // bottom of the column (e.g. top=975, h=132 in a 1107px column).
+        View bottom = null;
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View ch = column.getChildAt(i);
+            if (ch.getVisibility() != View.VISIBLE || ch.getWidth() < 16 * d) continue;
+            if (ch.getHeight() < 24 * d || ch.getHeight() > 88 * d) continue;
+            if (ch.getTop() <= column.getHeight() * 0.5f) continue;
+            if (bottom == null || ch.getTop() > bottom.getTop()) bottom = ch;
+        }
+        return bottom;
     }
 
     static View nextAction(ViewGroup column, View save, float d) {

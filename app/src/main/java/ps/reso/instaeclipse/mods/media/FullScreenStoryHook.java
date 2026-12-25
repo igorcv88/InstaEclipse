@@ -105,16 +105,45 @@ public final class FullScreenStoryHook {
     }
 
     private static final Map<View, Float> lifted = new WeakHashMap<>();
+    private static final Map<View, Float> raisedZ = new WeakHashMap<>();
 
     static int toolbarOffset(int mediaBottom, int barBottom, int inset) {
         return Math.min(0, mediaBottom - inset - barBottom);
     }
 
-    private static void overlayToolbar(View page, View media) {
+    private static boolean containsDescendant(View ancestor, View target) {
+        for (View v = target; v != null; v = v.getParent() instanceof View p ? p : null) {
+            if (v == ancestor) return true;
+        }
+        return false;
+    }
+
+    private static View toolbarHost(View controls, View page, View media) {
+        int groupId = ResIds.id(controls.getContext(), "reel_view_group");
+        View host = controls;
+        for (View p = controls.getParent() instanceof View parent ? parent : null;
+             p != null && p != page;
+             p = p.getParent() instanceof View parent ? parent : null) {
+            if (groupId != 0 && p.getId() == groupId) break;
+            if (containsDescendant(p, media)) break;
+            host = p;
+        }
+        return host;
+    }
+
+    private static void overlayToolbar(View page, View media, View box) {
         View controls = find(page, "viewer_reel_item_toolbar_container");
+        if (controls == null || !controls.isShown() || controls.getHeight() <= 0) {
+            controls = find(page, "self_reel_item_toolbar_container");
+        }
         if (controls == null || !controls.isShown() || controls.getHeight() <= 0) return;
-        View bar = find(page, "layout_reel_item_toolbar");
-        if (bar == null) bar = controls;
+        View bar = toolbarHost(controls, page, media);
+        for (ViewGroup g = bar.getParent() instanceof ViewGroup p ? p : null;
+             g != null;
+             g = g.getParent() instanceof ViewGroup p ? p : null) {
+            unclip(g);
+            if (g == page) break;
+        }
         android.view.WindowInsets insets = bar.getRootWindowInsets();
         boolean typing = android.os.Build.VERSION.SDK_INT >= 30 && insets != null
                 && insets.isVisible(android.view.WindowInsets.Type.ime());
@@ -127,6 +156,13 @@ public final class FullScreenStoryHook {
         if (offset != previous || bar.getTranslationY() != offset) {
             bar.setTranslationY(offset);
             lifted.put(bar, (float) offset);
+        }
+        if (offset < 0 && box != null) {
+            float wantZ = box.getZ() + 1f;
+            if (bar.getZ() < wantZ) {
+                raisedZ.putIfAbsent(bar, bar.getTranslationZ());
+                bar.setTranslationZ(bar.getTranslationZ() + (wantZ - bar.getZ()));
+            }
         }
     }
 
@@ -158,7 +194,7 @@ public final class FullScreenStoryHook {
             page.setClipBounds(clip);
             clippedPages.put(page, true);
         }
-        overlayToolbar(page, media);
+        overlayToolbar(page, media, box);
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
@@ -243,6 +279,8 @@ public final class FullScreenStoryHook {
         for (Map.Entry<View, Float> e : lifted.entrySet())
             if (e.getKey().getTranslationY() == e.getValue()) e.getKey().setTranslationY(0f);
         lifted.clear();
+        for (Map.Entry<View, Float> e : raisedZ.entrySet()) e.getKey().setTranslationZ(e.getValue());
+        raisedZ.clear();
         scaled.clear();
         for (View v : views) {
             v.setScaleX(1f);

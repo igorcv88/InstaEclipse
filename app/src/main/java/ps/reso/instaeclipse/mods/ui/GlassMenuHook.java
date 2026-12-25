@@ -153,15 +153,8 @@ public final class GlassMenuHook {
             remember(pw, g);
             return;
         }
-        View carrier = null;
-        int color = 0;
-        View v = content;
-        for (int depth = 0; depth < 3 && v != null; depth++) {
-            int c = fillColor(v.getBackground());
-            if (c != 0 && Color.alpha(c) > 0) { carrier = v; color = c; break; }
-            if (v instanceof ViewGroup g && g.getChildCount() == 1) v = g.getChildAt(0);
-            else v = null;
-        }
+        View carrier = findCarrier(content, 0);
+        int color = carrier == null ? 0 : fillColor(carrier.getBackground());
         if (carrier == null && !pw.getClass().getName().startsWith("android.")
                 && content.getBackground() != null) {
             // Instagram's own context menu (IgdsContextMenu) paints its fill with a custom
@@ -192,6 +185,19 @@ public final class GlassMenuHook {
             if (on() && view.getBackground() == g) clearInner(box, base, box.getWidth(), 0);
         });
         remember(pw, g);
+    }
+
+    private static View findCarrier(View v, int depth) {
+        if (v == null || depth > 4) return null;
+        int c = fillColor(v.getBackground());
+        if (c != 0 && Color.alpha(c) > 0) return v;
+        if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findCarrier(g.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private static void remember(PopupWindow pw, MenuGlass g) {
@@ -245,6 +251,14 @@ public final class GlassMenuHook {
         View root = content.getRootView();
         Object vri = root != null ? root.getParent() : null;
         if (vri == null) return;
+        if (root.getLayoutParams() instanceof WindowManager.LayoutParams lp) {
+            try {
+                if ((lp.flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0) {
+                    lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+                    wm.updateViewLayout(root, lp);
+                }
+            } catch (Throwable ignored) {}
+        }
         Drawable bbd = null;
         if (!createBlurFailed) {
             try {
@@ -427,7 +441,7 @@ public final class GlassMenuHook {
                 rect.set(b);
                 float a = Math.min(solid ? 1f : 0.95f, p.tintAlpha(dark, blurred || solid) + GlassLook.textLift(p));
                 lastBlur = solid ? "solid" : blurred ? "window blur drawn" : "tint fallback";
-                if (!solid) a = Math.max(a, blurred ? .46f : (dark ? .86f : .90f));
+                if (!solid) a = Math.max(a, blurred ? .42f : (dark ? .62f : .72f));
                 fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * a) << 24));
                 c.drawRoundRect(rect, radius, radius, fill);
                 if (p.glassGlow > 0 && !solid) GlassLook.glow(c, rect, Math.max(radius, 1f), density, dark, p);

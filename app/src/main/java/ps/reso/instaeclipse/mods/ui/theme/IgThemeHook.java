@@ -329,12 +329,22 @@ public class IgThemeHook {
         return high <= 91 && high - Math.min(red, Math.min(green, blue)) <= 30;
     }
 
+    /** Neutral very-dark page canvas (e.g. #0C1014 in Compose DM inbox), never cards or text. */
+    public static boolean darkCanvasBackground(int color) {
+        if (color >>> 24 != 255 || color == 0xff000000) return false;
+        int red = (color >>> 16) & 255, green = (color >>> 8) & 255, blue = color & 255;
+        int high = Math.max(red, Math.max(green, blue));
+        return high <= 30 && high - Math.min(red, Math.min(green, blue)) <= 16;
+    }
+
     /** Stock dark mode, independent of custom palette hooks. Mutate only plain window surfaces. */
     private static final class OledPass implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
         private final View root;
         private final java.util.Map<android.graphics.drawable.Drawable, Integer> saved = new java.util.WeakHashMap<>();
         private boolean scheduled;
         private long last;
+        private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
+        private boolean idsLoaded;
         OledPass(View root) { this.root = root; }
         @Override public void onGlobalLayout() {
             if (scheduled || !root.isShown()) return;
@@ -346,6 +356,15 @@ public class IgThemeHook {
             if (!root.isAttachedToWindow()) return;
             last = android.os.SystemClock.uptimeMillis();
             try {
+                if (!idsLoaded) {
+                    android.content.res.Resources r = root.getResources();
+                    String pkg = root.getContext().getPackageName();
+                    sheetOuterId = r.getIdentifier("bottom_sheet_container", "id", pkg);
+                    sheetInnerId = r.getIdentifier("layout_container_bottom_sheet", "id", pkg);
+                    profileTabsId = r.getIdentifier("profile_tabs_container", "id", pkg);
+                    profileBarId = r.getIdentifier("profile_action_bar", "id", pkg);
+                    idsLoaded = true;
+                }
                 if (!IgThemeEngine.isNightNow()) {
                     for (java.util.Map.Entry<android.graphics.drawable.Drawable,Integer> e : saved.entrySet()) {
                         if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d && d.getColor() == Color.BLACK)
@@ -363,9 +382,14 @@ public class IgThemeHook {
             if (depth > 48 || v.getVisibility() != View.VISIBLE || Boolean.TRUE.equals(v.getTag(R.id.tag_module_dialog_root))
                     || v instanceof android.view.SurfaceView || v instanceof android.view.TextureView
                     || v instanceof android.widget.ImageView || v.getClass().getName().startsWith("ps.reso.")) return;
+            int id = v.getId();
+            if (id != View.NO_ID && (id == sheetOuterId || id == sheetInnerId || id == profileTabsId || id == profileBarId)) {
+                return;
+            }
+            android.graphics.drawable.Drawable bg = v.getBackground();
+            if (bg != null && bg.getClass().getName().startsWith("ps.reso.")) return;
             if ((v instanceof android.view.ViewGroup || v.getWidth() >= root.getWidth() * .8f)
                     && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp && v.getBackgroundTintList() == null) {
-                android.graphics.drawable.Drawable bg = v.getBackground();
                 if (bg instanceof android.graphics.drawable.ColorDrawable d && darkSurface(d.getColor())) {
                     saved.put(d, d.getColor());
                     d.mutate();

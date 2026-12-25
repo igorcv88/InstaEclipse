@@ -226,8 +226,20 @@ final class DirectInlinePreview {
                     if (activity == null) return;
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
                     if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
-                    if (foreground == null || !foreground.accountId.equals(account)
-                            || !foreground.threadId.equals(thread)) {
+                    if (foreground == null) {
+                        DirectTrace.event(account, thread, key, "inline_compose", "result=scope_wait");
+                        final String targetThread = thread;
+                        final ImportRequest pending = ImportRequest.forMessage(DirectStoreScanner.HOST, account, targetThread, key, fromMe);
+                        row.postDelayed(() -> {
+                            if (!row.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
+                            CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
+                            if (later == null || !later.accountId.equals(account) || !later.threadId.equals(targetThread)) return;
+                            DirectScreen.note(activity, later.accountId, later.threadId);
+                            requestCompose(row, activity, later, pending);
+                        }, 220);
+                        return;
+                    }
+                    if (!foreground.accountId.equals(account) || !foreground.threadId.equals(thread)) {
                         DirectTrace.event(account, thread, key, "inline_compose", "result=scope_unavailable");
                         return;
                     }
@@ -667,11 +679,34 @@ final class DirectInlinePreview {
                     }
                     CurrentConversation.Snapshot foreground = CurrentConversation.resolve(activity);
                     if (foreground != null) DirectScreen.note(activity, foreground.accountId, foreground.threadId);
-                    if (foreground == null || !foreground.accountId.equals(account)
-                            || !foreground.threadId.equals(thread)) {
-                        DirectTrace.event(account, thread, key, stage, "result=scope_unavailable foreground="
-                                + (foreground != null) + " account_match=" + (foreground != null && foreground.accountId.equals(account))
-                                + " thread_match=" + (foreground != null && foreground.threadId.equals(thread)));
+                    if (foreground == null) {
+                        DirectTrace.event(account, thread, key, stage, "result=scope_wait");
+                        final boolean isFromMe = direction.getBoolean(props);
+                        final List<View> waitingNatives = new ArrayList<>();
+                        for (Field hidden : hiddenFields) {
+                            if (hidden.get(call.args[0]) instanceof View view) waitingNatives.add(view);
+                        }
+                        container.postDelayed(() -> {
+                            if (!container.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
+                            CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
+                            if (later == null || !later.accountId.equals(account) || !later.threadId.equals(thread)) return;
+                            DirectScreen.note(activity, later.accountId, later.threadId);
+                            ImportRequest sel = ImportRequest.forMessage(DirectStoreScanner.HOST, account, thread, key, isFromMe);
+                            if (!sel.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                            noteBound(container, account, thread);
+                            Binding b = request(container, activity, later, sel);
+                            b.visual = resize;
+                            b.ephemeral = true;
+                            b.hidden = waitingNatives.toArray(new View[0]);
+                            b.hiddenVisibility = new int[b.hidden.length];
+                            start(container, activity, later, sel, b);
+                        }, 220);
+                        return;
+                    }
+                    if (!foreground.accountId.equals(account) || !foreground.threadId.equals(thread)) {
+                        DirectTrace.event(account, thread, key, stage, "result=scope_unavailable foreground=true"
+                                + " account_match=" + foreground.accountId.equals(account)
+                                + " thread_match=" + foreground.threadId.equals(thread));
                         return;
                     }
                     Object type = kind.invoke(row);

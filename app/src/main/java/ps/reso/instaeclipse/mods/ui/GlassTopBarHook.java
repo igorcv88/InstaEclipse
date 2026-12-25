@@ -99,7 +99,7 @@ public final class GlassTopBarHook {
 
     private static void find(ViewGroup root) {
         if (homeOn() && titleId != 0 && root.getId() == panelId) findHome(root);
-        if (exploreOn() || profileOn()) PageBar.find(root);
+        if (homeOn() || exploreOn() || profileOn()) PageBar.find(root);
     }
 
     private static void findHome(ViewGroup panel) {
@@ -520,8 +520,8 @@ public final class GlassTopBarHook {
      * blurs only what is behind the bar itself, so the header resting under it stays out of it.
      */
     private static final class PageBar {
-        static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2;
-        private static int exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId;
+        static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2, INBOX = 3;
+        private static int exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId, inboxBarId, inboxListId;
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
         private static final java.util.Set<View> skipped =
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -565,6 +565,8 @@ public final class GlassTopBarHook {
             searchBarId = r.getIdentifier("action_bar_container", "id", pkg);
             searchWrapperId = r.getIdentifier("action_bar_wrapper", "id", pkg);
             searchActionBarId = r.getIdentifier("action_bar", "id", pkg);
+            inboxBarId = r.getIdentifier("direct_inbox_action_bar", "id", pkg);
+            inboxListId = r.getIdentifier("inbox_refreshable_thread_list_recyclerview", "id", pkg);
         }
 
         /** The search page (Explore search field tapped): Instagram's shared bar holding a search field. */
@@ -573,7 +575,13 @@ public final class GlassTopBarHook {
             return edit != null && edit.isShown() && edit.getWidth() > 0;
         }
 
-        String what() { return kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : "Profile"; }
+        private static boolean inboxContainer(View bar) {
+            if (inboxListId == 0 || !(bar.getParent() instanceof ViewGroup parent)) return false;
+            View list = parent.findViewById(inboxListId);
+            return list != null && list.isShown();
+        }
+
+        String what() { return kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : kind == INBOX ? "Inbox" : "Profile"; }
 
         private PageBar(int kind, View top, View watch, View clip, int color, float density) {
             this.kind = kind;
@@ -585,7 +593,7 @@ public final class GlassTopBarHook {
             GlassLive.register(top, this::invalidateNow);
         }
 
-        boolean kindOn() { return kind == PROFILE ? profileOn() : exploreOn(); }
+        boolean kindOn() { return kind == PROFILE ? profileOn() : kind == INBOX ? homeOn() : exploreOn(); }
 
         /** On every layout of the watched root: look for new bars (at most every 250 ms). */
         static void find(ViewGroup root) {
@@ -598,7 +606,7 @@ public final class GlassTopBarHook {
                     scanPending = true;
                     root.postDelayed(() -> {
                         scanPending = false;
-                        if (exploreOn() || profileOn()) find(root);
+                        if (homeOn() || exploreOn() || profileOn()) find(root);
                     }, 260);
                 }
                 return;
@@ -619,8 +627,10 @@ public final class GlassTopBarHook {
                 if (id != View.NO_ID) {
                     if (id == exploreBarId) { if (exploreOn()) attach(c, EXPLORE); continue; }
                     if (id == profileBarId) { if (profileOn()) attach(c, PROFILE); continue; }
+                    if (id == inboxBarId && inboxBarId != 0) { if (homeOn()) attach(c, INBOX); continue; }
                     if (id == searchBarId && searchBarId != 0) {
                         if (exploreOn() && searchShown(c)) attach(c, SEARCH);
+                        else if (homeOn() && inboxContainer(c)) attach(c, INBOX);
                         continue;
                     }
                     // Header buttons (Edit profile, Share profile, Follow/Message...) as glass bubbles.
@@ -644,10 +654,10 @@ public final class GlassTopBarHook {
 
         static PageBar create(View top, int kind) {
             if (!(top.getParent() instanceof ViewGroup frame)) return null;
-            String what = kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : "Profile";
-            int rowId = kind == EXPLORE ? exploreRowId : kind == SEARCH ? searchWrapperId : profileRowId;
+            String what = kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : kind == INBOX ? "Inbox" : "Profile";
+            int rowId = kind == EXPLORE ? exploreRowId : (kind == SEARCH || kind == INBOX) ? searchWrapperId : profileRowId;
             View row = rowId != 0 ? top.findViewById(rowId) : null;
-            View inner = kind == SEARCH && searchActionBarId != 0 ? top.findViewById(searchActionBarId) : null;
+            View inner = (kind == SEARCH || kind == INBOX) && searchActionBarId != 0 ? top.findViewById(searchActionBarId) : null;
             View[] chain = {top, row, inner};
             View carrier = null;
             int color = 0;
@@ -697,6 +707,12 @@ public final class GlassTopBarHook {
                 View list = gridId != 0 ? frame.findViewById(gridId) : null;
                 watch = list;
                 clip = list;
+            } else if (kind == INBOX) {
+                View list = inboxListId != 0 ? frame.findViewById(inboxListId) : null;
+                if (list == null && gridId != 0) list = frame.findViewById(gridId);
+                if (list == null) list = frame.findViewById(android.R.id.list);
+                watch = list;
+                clip = list;
             } else {
                 View coordinator = coordinatorId != 0 ? frame.findViewById(coordinatorId) : null;
                 View appBar = appBarId != 0 ? frame.findViewById(appBarId) : null;
@@ -730,7 +746,7 @@ public final class GlassTopBarHook {
 
         private TopGlass glassOn(View host, View branch) {
             TopGlass g = new TopGlass(host, branch, null, color, host.getBackground(), density, GlassConfig.Surface.TOP_BAR);
-            g.gate = kind == PROFILE ? GlassTopBarHook::profileOn : GlassTopBarHook::exploreOn;
+            g.gate = kind == PROFILE ? GlassTopBarHook::profileOn : kind == INBOX ? GlassTopBarHook::homeOn : GlassTopBarHook::exploreOn;
             g.hideWhenNested = true;
             hosts.add(new WeakReference<>(host));
             originals.add(host.getBackground());
@@ -776,6 +792,10 @@ public final class GlassTopBarHook {
                     g.fadeFraction = 1f;
                     g.profileGradient = true;
                     g.backdropOwnRect = true;
+                } else if (kind == INBOX) {
+                    g.fades(top);
+                    g.fadeFraction = 1f;
+                    g.backdropOwnRect = false;
                 }
             }
             boolean past = false;
@@ -791,7 +811,7 @@ public final class GlassTopBarHook {
                 g.setClipToPadding(false);
                 clipped = true;
             }
-            if (kind == EXPLORE) {
+            if (kind == EXPLORE || kind == INBOX) {
                 raise(frame, top);
                 if (pillTop != null) raise(frame, pillTop);
             }
@@ -916,25 +936,27 @@ public final class GlassTopBarHook {
                                 break;
                             }
                         }
-                        if (pane == null) pane = glassOn(tabs, tabs);
+                        if (pane == null) pane = glassOn(tabs, appBar);
                         pane.fadeFraction = 0f;
                         pane.backdropOwnRect = true;
                         pane.profileGradient = true;
-                        if (tabs instanceof ViewGroup row) {
-                            for (int j = 0; j < row.getChildCount(); j++) {
-                                View child = row.getChildAt(j);
-                                if (child.getWidth() >= tabs.getWidth() * .9f && child.getHeight() > tabs.getHeight() * .8f
-                                        && fillColor(child.getBackground()) != 0)
-                                    clear(child);
-                            }
+                    }
+                    if (tabs instanceof ViewGroup row) {
+                        for (int j = 0; j < row.getChildCount(); j++) {
+                            View child = row.getChildAt(j);
+                            if (child.getWidth() >= tabs.getWidth() * .9f
+                                    && solidFill(child.getBackground()) != 0)
+                                clear(child);
                         }
                     }
-                    // The tab strip and its full-width wrapper can each paint a second solid band.
-                    for (View strip = tabs; strip != null && strip != appBar;
+                    // Clear solid bands on every wrapper up through profile_header_container and tab_appbar
+                    // so the grid/content behind appBar is never hidden by an opaque black strip.
+                    for (View strip = tabs.getParent() instanceof View p ? p : null; strip != null;
                          strip = strip.getParent() instanceof View parent ? parent : null) {
-                        if (strip.getHeight() > tabs.getHeight() + 1 || strip.getWidth() < top.getWidth() * .8f) break;
-                        if (strip.getBackground() instanceof ColorDrawable && Color.alpha(fillColor(strip.getBackground())) > 0)
+                        if (!(strip.getBackground() instanceof TopGlass) && solidFill(strip.getBackground()) != 0) {
                             clear(strip);
+                        }
+                        if (strip == appBar) break;
                     }
                 }
                 scrolled = lp.topMargin - appBar.getTop();
@@ -946,11 +968,30 @@ public final class GlassTopBarHook {
             g.backdropOwnRect = true;
         }
 
+        private static int solidFill(Drawable bg) {
+            if (bg == null) return 0;
+            int c = fillColor(bg);
+            if (c == 0 && bg instanceof android.graphics.drawable.StateListDrawable sl) c = fillColor(sl.getCurrent());
+            return Color.alpha(c) > 0 ? c : 0;
+        }
+
         private boolean beforeDraw() {
             try {
                 if (!kindOn()) { restore(); return true; }
                 View top = topRef.get();
                 if (kind == PROFILE && top != null && top.isAttachedToWindow() && !restored) stay(top);
+                if (kind == INBOX && top != null && top.isAttachedToWindow() && !restored
+                        && top.getParent() instanceof View frame && !glasses.isEmpty()) {
+                    View host = hosts.get(0).get();
+                    View list = watchRef.get();
+                    if (host != null) {
+                        float scrolled = 0f;
+                        if (list != null && list.canScrollVertically(-1)) {
+                            scrolled = 24f * density;
+                        }
+                        reach(glasses.get(0), host, frame, scrolled, 14);
+                    }
+                }
                 if (top == null || !top.isShown()) return true;
                 for (int i = 0; i < hosts.size(); i++) {
                     View h = hosts.get(i).get();
@@ -1419,6 +1460,8 @@ public final class GlassTopBarHook {
             }
         }
 
+        private final GlassLook.BackdropIntercept coverIntercept = GlassSheetHook.videoCoverIntercept();
+
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {
             if (branch == null || !(branch.getParent() instanceof ViewGroup parent)) return;
             int idx = parent.indexOfChild(branch);
@@ -1437,7 +1480,7 @@ public final class GlassTopBarHook {
                 if (dx >= bw || dy >= bh || dx + s.getWidth() <= 0 || dy + s.getHeight() <= 0) continue;
                 int save = rc.save();
                 rc.translate(dx - s.getScrollX(), dy - s.getScrollY());
-                GlassLook.drawSkippingVideo(rc, s);
+                GlassLook.drawSkippingVideo(rc, s, coverIntercept);
                 rc.restoreToCount(save);
             }
         }

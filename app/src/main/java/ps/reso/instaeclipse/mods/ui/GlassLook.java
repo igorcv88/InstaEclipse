@@ -1160,6 +1160,11 @@ public final class GlassLook {
     }
 
     @android.annotation.TargetApi(31)
+    static void drawSkippingVideo(Canvas rc, View v, BackdropIntercept intercept) {
+        drawSkippingVideo(rc, v, 0, intercept);
+    }
+
+    @android.annotation.TargetApi(31)
     private static void drawSkippingVideo(Canvas rc, View v, int depth, BackdropIntercept intercept) {
         if (v instanceof android.view.SurfaceView) return;
         if (v instanceof android.view.TextureView) sawTextureVideo = true;

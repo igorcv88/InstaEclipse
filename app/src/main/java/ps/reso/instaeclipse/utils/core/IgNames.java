@@ -32,8 +32,8 @@ public final class IgNames {
     }
 
     public static void select(String versionName, long versionCode) {
-        table = "454.0.0.0.55".equals(versionName) && versionCode == V454 ? new HashMap<>()
-                : "460.0.0.30.74".equals(versionName) && versionCode == V460 ? names460() : null;
+        table = "454.0.0.0.55".equals(versionName) && Math.abs(versionCode - V454) <= 64 ? new HashMap<>()
+                : "460.0.0.30.74".equals(versionName) && Math.abs(versionCode - V460) <= 64 ? names460() : null;
     }
 
     /** True when the names of the running Instagram are known. */

@@ -435,26 +435,33 @@ public final class UnsentMarkerHook {
             return;
         }
         Badge badge = new Badge(row, false);
-        View.OnLayoutChangeListener layout = (v, l, t, r, b, ol, ot, or, ob) ->
-                badge.setBounds(0, 0, r - l, b - t);
+        Mark[] holder = new Mark[1];
+        View.OnLayoutChangeListener layout = (v, l, t, r, b, ol, ot, or, ob) -> {
+            badge.setBounds(0, 0, r - l, b - t);
+            if (holder[0] != null && v instanceof ViewGroup vg) fadeChildren(vg, holder[0]);
+        };
         Mark m = new Mark(badge, layout);
+        holder[0] = m;
         badge.setBounds(0, 0, row.getWidth(), row.getHeight());
         row.getOverlay().add(badge);
         row.addOnLayoutChangeListener(layout);
-        if (row instanceof ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) {
-                View c = g.getChildAt(i);
-                m.faded.add(c);
-                m.alphas.add(c.getAlpha());
-                c.setAlpha(c.getAlpha() * FADE);
-            }
-        }
+        if (row instanceof ViewGroup g) fadeChildren(g, m);
         MARKS.put(row, m);
         Bound identity = DIRECT.get(row);
         ps.reso.instaeclipse.library.android.DirectTrace.event(identity == null ? null : identity.account,
                 identity == null ? null : identity.thread, identity == null ? null : identity.item, "unsent_marker",
                 DIRECT.containsKey(row) ? "result=direct" : "result=holder");
         row.invalidate();
+    }
+
+    private static void fadeChildren(ViewGroup g, Mark m) {
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View c = g.getChildAt(i);
+            if (m.faded.contains(c)) continue;
+            m.faded.add(c);
+            m.alphas.add(c.getAlpha());
+            c.setAlpha(c.getAlpha() * FADE);
+        }
     }
 
     private static void clear(View row) {
@@ -495,11 +502,15 @@ public final class UnsentMarkerHook {
             implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
         private final View host;
         private final Badge badge;
+        private final Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private List<ComposeChatRows.Row> rows = Collections.emptyList();
 
         ComposeMarks(View host) {
             this.host = host;
             badge = new Badge(host, true);
+            boolean dark = (host.getResources().getConfiguration().uiMode
+                    & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+            dim.setColor(dark ? 0x60000000 : 0x55FFFFFF);
             host.getOverlay().add(this);
             host.addOnAttachStateChangeListener(this);
             if (host.isAttachedToWindow()) onViewAttachedToWindow(host);
@@ -523,6 +534,8 @@ public final class UnsentMarkerHook {
         @Override
         public void draw(Canvas canvas) {
             for (ComposeChatRows.Row row : rows) {
+                // Dim the unsent row like a disabled bubble, then draw the Unsent pill over it.
+                canvas.drawRect(0f, row.top, host.getWidth(), row.bottom, dim);
                 // not on a row that is nearly scrolled out
                 if (row.bottom - row.top >= badge.height()) badge.draw(canvas, host.getWidth(), row.top, row.bottom);
             }

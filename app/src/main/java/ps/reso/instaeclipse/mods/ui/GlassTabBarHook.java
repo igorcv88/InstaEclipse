@@ -200,21 +200,27 @@ public final class GlassTabBarHook {
     private static synchronized void installFeedTexture(DexKitBridge bridge, ClassLoader cl) {
         if (Build.VERSION.SDK_INT < 31 || feedHooked || !feedGlass()) return;
         try {
+            int hooked = 0;
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
                     MethodMatcher.create().name("getEnforceTextureView").paramCount(0).returnType("boolean")))) {
-                if (!md.isMethod() || !md.getClassName().endsWith(".MediaFrameLayout")) continue;
-                Method method = md.getMethodInstance(cl);
-                if (!ViewGroup.class.isAssignableFrom(method.getDeclaringClass())) continue;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override protected void beforeHookedMethod(MethodHookParam param) {
-                        JitGuard.tick(param.method);
-                        if (!feedGlass()) return;
-                        feedRequested = true;
-                        param.setResult(true);
-                    }
-                });
+                if (!md.isMethod()) continue;
+                try {
+                    Method method = md.getMethodInstance(cl);
+                    if (!ViewGroup.class.isAssignableFrom(method.getDeclaringClass())) continue;
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void beforeHookedMethod(MethodHookParam param) {
+                            JitGuard.tick(param.method);
+                            if (!feedGlass()) return;
+                            feedRequested = true;
+                            param.setResult(true);
+                        }
+                    });
+                    hooked++;
+                } catch (Throwable ignored) {}
+            }
+            if (hooked > 0) {
                 feedHooked = true;
-                break;
+                ModuleLog.line(TAG + "✅ feed texture playback hooks: " + hooked);
             }
         } catch (Throwable t) {
             ModuleLog.error(TAG + "feed texture: " + t.getClass().getSimpleName());

@@ -47,6 +47,8 @@ final class CatalogEntries {
                         bool("download_button_reels", S_DOWNLOADS, R.string.dl_button_reels, R.string.dl_button_reels_sub, R.drawable.ic_download)),
                 hook("ViewOnceDownloadButton",
                         bool("download_button_view_once", S_DOWNLOADS, R.string.dl_button_view_once, R.string.dl_button_view_once_sub, R.drawable.ic_download)),
+                hook("FullScreenStories",
+                        boolOn("full_screen_stories", S_STORIES, R.string.story_full_screen, R.string.story_full_screen_sub, R.drawable.ic_story_ring)),
                 hook("ProfileSelect",
                         bool("profile_select", S_DOWNLOADS, R.string.dl_profile_select, R.string.dl_profile_select_sub, R.drawable.ic_download)),
                 hook("HdrBrightness",

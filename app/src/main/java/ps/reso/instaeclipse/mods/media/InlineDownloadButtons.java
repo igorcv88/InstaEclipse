@@ -35,15 +35,10 @@ import ps.reso.instaeclipse.utils.ui.ResIds;
  * Download buttons right on the screen, next to Instagram's own buttons (setting
  * {@link #KEY}).
  *
- * <p><b>Stories:</b> the story footer is plain Views. After {@code ReelViewerItemBinder.bindView}
- * (a static method taking the {@code ReelItem} and the item's view holder; X.0Ic1.A02 on 459) a
- * download icon goes into the footer row right before the like button
- * ({@code toolbar_like_container}). The holder is reused for the next story, so the button
- * always downloads the item it was bound to last.
- *
- * <p>Not on your own story: its footer (Activity, Share to, Mention, More) has no room for it,
- * and the button got squeezed between Mention and More. Your own story still has Download under
- * More, which the story menu hook adds there.
+ * <p><b>Stories:</b> after {@code ReelViewerItemBinder.bindView} (a static method taking the
+ * {@code ReelItem} and the item's view holder; X.0Ic1.A02 on 459) a download icon goes into the
+ * story's header, left of its "..." menu ({@code header_menu_button}). The holder is reused for
+ * the next story, so the button always downloads the item it was bound to last.
  *
  * <p>The approach (where the buttons go, which icons) follows what MyInsta does; the code is ours.
  */
@@ -112,9 +107,30 @@ public final class InlineDownloadButtons {
         else FeatureStatusTracker.setMissing("InlineDownloadButtons", "the story viewer was not found in this Instagram version");
     }
 
+    /** Holders bound without a menu yet, and the story each one shows. */
+    private static final java.util.Map<Object, java.lang.ref.WeakReference<Object>> WAITING = new java.util.WeakHashMap<>();
+
     private static void bindStory(Object[] args, int itemArg) {
+        if (args[itemArg] == null) return;
+        for (Object a : args) if (a != null) WAITING.remove(a); // the holder shows another story now
+        if (placedStory(args, itemArg)) return;
+        // The header's menu comes from a stub, which some cards fill after this bind.
+        Object[] later = args.clone();
+        for (int i = 0; i < args.length; i++) {
+            Object holder = args[i];
+            if (i == itemArg || holder == null || viewFields(holder.getClass()).isEmpty()) continue;
+            WAITING.put(holder, new java.lang.ref.WeakReference<>(args[itemArg]));
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                java.lang.ref.WeakReference<Object> now = WAITING.remove(holder);
+                if (now != null && now.get() == later[itemArg]) placedStory(later, itemArg);
+            });
+            return;
+        }
+    }
+
+    /** False when no menu was found in the item's header. */
+    private static boolean placedStory(Object[] args, int itemArg) {
         Object item = args[itemArg];
-        if (item == null) return;
         for (int i = 0; i < args.length; i++) {
             if (i == itemArg || args[i] == null) continue;
             for (Field f : viewFields(args[i].getClass())) {
@@ -125,14 +141,15 @@ public final class InlineDownloadButtons {
                     continue;
                 }
                 if (root == null) continue;
-                int likeId = ResIds.id(root.getContext(), "toolbar_like_container");
-                if (likeId == 0) return;
-                View like = root.findViewById(likeId);
-                if (like == null) continue;
-                placeStoryButton(like, item, isOwnStory(item, args));
-                return;
+                int menuId = ResIds.id(root.getContext(), "header_menu_button");
+                if (menuId == 0) return true;
+                View menu = root.findViewById(menuId);
+                if (menu == null) continue;
+                placeStoryButton(menu, item);
+                return true;
             }
         }
+        return false;
     }
 
     /** View fields of a holder class (own and inherited), cached. */
@@ -154,17 +171,16 @@ public final class InlineDownloadButtons {
         return out;
     }
 
-    private static void placeStoryButton(View like, Object item, boolean own) {
-        if (!(like.getParent() instanceof LinearLayout row)
-                || row.getOrientation() != LinearLayout.HORIZONTAL) return;
-        Context ctx = like.getContext();
-        ImageView button = row.findViewWithTag(STORY_TAG);
-        // The holder is reused between your story and others': hide it again, never just skip.
-        if (own) {
-            if (button != null) button.setVisibility(View.GONE);
-            return;
+    private static void placeStoryButton(View menu, Object item) {
+        // The menu is one of the header's row of icons; some story cards wrap it once more.
+        View at = menu;
+        while (!(at.getParent() instanceof LinearLayout l && l.getOrientation() == LinearLayout.HORIZONTAL)) {
+            if (!(at.getParent() instanceof ViewGroup g) || g.getChildCount() != 1) return;
+            at = g;
         }
-        if (button != null) button.setVisibility(View.VISIBLE);
+        LinearLayout row = (LinearLayout) at.getParent();
+        Context ctx = row.getContext();
+        ImageView button = row.findViewWithTag(STORY_TAG);
         if (button == null) {
             int icon = ResIds.drawable(ctx, "instagram_download_pano_outline_24");
             if (icon == 0) icon = ResIds.drawable(ctx, "instagram_download_outline_24");
@@ -173,55 +189,17 @@ public final class InlineDownloadButtons {
             button.setTag(STORY_TAG);
             button.setImageResource(icon);
             button.setScaleType(ImageView.ScaleType.CENTER);
-            button.setImageTintList(ColorStateList.valueOf(likeTint(like)));
+            button.setImageTintList(ColorStateList.valueOf(Color.WHITE));
             button.setContentDescription(I18n.t(ctx, R.string.ig_dl_title));
-            ViewGroup.LayoutParams lp = like.getLayoutParams();
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                    lp != null && lp.width > 0 ? lp.width : like.getWidth() > 0 ? like.getWidth() : ViewGroup.LayoutParams.WRAP_CONTENT,
-                    lp != null && lp.height > 0 ? lp.height : ViewGroup.LayoutParams.MATCH_PARENT);
+            int size = Math.round(48 * ctx.getResources().getDisplayMetrics().density);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(size, size);
             p.gravity = android.view.Gravity.CENTER_VERTICAL;
-            if (lp instanceof ViewGroup.MarginLayoutParams m) {
-                p.setMarginStart(m.getMarginStart());
-                p.setMarginEnd(m.getMarginEnd());
-            }
-            row.addView(button, row.indexOfChild(like), p);
+            row.addView(button, row.indexOfChild(at), p);
             ModuleLog.line(TAG + "story button added");
         }
+        button.setVisibility(View.VISIBLE);
         final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(item);
         button.setOnClickListener(v -> downloadStory(activityOf(v), current.get()));
-    }
-
-    /** The story is one of the signed-in account's own: its Media's owner is the account in use. */
-    private static boolean isOwnStory(Object item, Object[] args) {
-        try {
-            String self = sessionUserId(args);
-            if (self == null) self = ps.reso.instaeclipse.mods.ui.ProfileSpoofHook.selfId();
-            if (self == null) return false; // can't tell: keep the button as before
-            Object media = SelectedMediaAdapter.mediaOfReelItem(item);
-            if (media == null) return false;
-            // Media id is "<media pk>_<owner pk>".
-            String id = SelectedMediaAdapter.idOf(media);
-            if (id != null) {
-                int cut = id.lastIndexOf('_');
-                if (cut > 0 && cut < id.length() - 1) return self.equals(id.substring(cut + 1));
-            }
-            Object user = ps.reso.instaeclipse.utils.core.IgModels.read(media, "user");
-            return user != null && self.equals(ps.reso.instaeclipse.mods.misc.FollowListExportHook.idOf(user));
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    /** The account in use, from a UserSession among the binder's arguments. */
-    private static String sessionUserId(Object[] args) {
-        for (Object a : args) {
-            if (a == null || !a.getClass().getName().equals("com.instagram.common.session.UserSession")) continue;
-            try {
-                Object id = a.getClass().getMethod("getUserId").invoke(a);
-                if (id instanceof String s && !s.isEmpty()) return s;
-            } catch (Throwable ignored) {}
-        }
-        return null;
     }
 
     /** The Activity behind a view; story views can carry a plain themed context. */
@@ -234,23 +212,6 @@ public final class InlineDownloadButtons {
         }
         android.app.Activity a = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
         return a != null ? a : v.getContext();
-    }
-
-    private static int likeTint(View like) {
-        ImageView icon = firstImage(like);
-        if (icon != null && icon.getImageTintList() != null) return icon.getImageTintList().getDefaultColor();
-        return Color.WHITE;
-    }
-
-    private static ImageView firstImage(View v) {
-        if (v instanceof ImageView iv) return iv;
-        if (v instanceof ViewGroup g) {
-            for (int i = 0; i < g.getChildCount(); i++) {
-                ImageView found = firstImage(g.getChildAt(i));
-                if (found != null) return found;
-            }
-        }
-        return null;
     }
 
     private static void downloadStory(Context ctx, Object item) {

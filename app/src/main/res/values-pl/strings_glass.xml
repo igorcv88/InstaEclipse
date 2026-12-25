@@ -91,7 +91,6 @@
     <string name="ig_glass_override_reset">Użyj wspólnych ustawień</string>
     <string name="ig_glass_lens_api_note">Załamanie optyczne i aberracja chromatyczna działają na Androidzie 13 lub nowszym. Rozmycie, zabarwienie, blask, cienie i animacje działają także tutaj.</string>
     <string name="ig_glass_percent">%1$d%%</string>
-    <string name="ig_glass_reels_buttons">Szkło na przyciskach Rolek</string>
     <string name="ig_glass_explore_bar">Szklany pasek wyszukiwania w Eksploruj</string>
     <string name="ig_glass_profile_bar">Szklany górny pasek w profilu</string>
     <string name="ig_glass_story_bar">Szklany pasek odpowiedzi w relacjach</string>
@@ -100,5 +99,4 @@
     <string name="ig_glass_section_top_bars">Górne paski</string>
     <string name="ig_glass_section_stories">Czaty i relacje</string>
     <string name="ig_glass_section_sheets">Panele i menu</string>
-    <string name="ig_glass_section_reels">Rolki</string>
 </resources>

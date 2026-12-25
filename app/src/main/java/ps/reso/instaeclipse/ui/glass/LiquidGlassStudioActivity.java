@@ -390,7 +390,6 @@ public final class LiquidGlassStudioActivity extends AppCompatActivity
                 || prefs.getBoolean("glassTopBar", false)
                 || prefs.getBoolean("glassSheets", false)
                 || prefs.getBoolean("glassChats", false)
-                || prefs.getBoolean("glassReelsButtons", false)
                 || prefs.getBoolean("glassExploreBar", false)
                 || prefs.getBoolean("glassProfileBar", false)
                 || prefs.getBoolean("glassStoryBar", false)

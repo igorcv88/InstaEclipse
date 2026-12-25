@@ -35,7 +35,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * A0d on 452, A0h on 451) the viewed User is read from the fragment's UserDetailViewModel and its
  * followed_by getter (User ()Boolean using "followed_by"; null = unknown/own profile → no label).
  * The label ("You follow each other", "Follows you", "You follow this account", "Doesn't follow
- * you") goes on its own coloured line above the bio; when the header has no bio view it is
+ * you") goes on its own line below the bio; when the header has no bio view it is
  * appended to the profile name (profile_header_full_name_above_vanity / profile_header_full_name)
  * and re-applied when IG rebinds the text.
  */
@@ -167,7 +167,7 @@ public class ProfileFollowsYouHook {
                     ? (followsMe ? R.string.ig_profile_follow_each_other : R.string.ig_profile_you_follow_them)
                     : (followsMe ? R.string.ig_profile_follows_you : R.string.ig_profile_not_following_you));
             final int color = followsMe ? 0xFF34C759 : Boolean.TRUE.equals(iFollow) ? 0xFFF28B82 : 0xFFFF453A;
-            // Own line above the bio, like Instagram's own context lines.
+            // Own line below the bio, like Instagram's own context lines.
             if (placeLine(root, text, followsMe, Boolean.TRUE.equals(iFollow))) return;
             for (String idName : new String[]{"profile_header_full_name_above_vanity", "profile_header_full_name"}) {
                 @SuppressWarnings("DiscouragedApi")
@@ -236,6 +236,8 @@ public class ProfileFollowsYouHook {
                 parent.addView(line, parent.indexOfChild(bio), copy);
                 final FollowBadge l = line;
                 bio.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> w.post(() -> pushBio(w, l)));
+                final View about = bio;
+                line.addOnLayoutChangeListener((w, a, b, c, d, oa, ob, oc, od) -> w.setTranslationY(about.getBottom() - (d - b) - b));
             }
             line.show(text, followsMe, iFollow, GlassTabBarHook.darkMode(bio));
             pushBio(bio, line);
@@ -246,9 +248,9 @@ public class ProfileFollowsYouHook {
         }
     }
 
-    /** Gives the bio a top padding of our line's height (Instagram re-applies its margins on
-     *  every bind through a ConstraintSet, padding stays), so the line sits in that space. */
-    private static void pushBio(View bio, View line) {
+    /** Gives the bio a bottom padding of our line's height (Instagram re-applies its margins on
+     *  every bind through a ConstraintSet, padding stays) and moves the line into that space. */
+    static void pushBio(View bio, View line) {
         View parent = (View) bio.getParent();
         if (parent == null || line.getParent() != parent) return;
         boolean show = bio.getVisibility() == View.VISIBLE && FeatureFlags.profileFollowsYouLabel;
@@ -257,18 +259,19 @@ public class ProfileFollowsYouHook {
         line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int h = show ? line.getMeasuredHeight() : 0;
+        line.setTranslationY(bio.getBottom() - h - line.getTop());
         Object o = bio.getTag(R.id.ie_follows_you_tag);
-        int[] st = o instanceof int[] a ? a : null; // {Instagram's top padding, our extra}
+        int[] st = o instanceof int[] a ? a : null; // {Instagram's bottom padding, our extra}
         if (st == null) {
-            st = new int[]{bio.getPaddingTop(), 0};
+            st = new int[]{bio.getPaddingBottom(), 0};
             bio.setTag(R.id.ie_follows_you_tag, st);
-        } else if (bio.getPaddingTop() != st[0] + st[1]) {
-            st[0] = bio.getPaddingTop(); // Instagram set its own padding again
+        } else if (bio.getPaddingBottom() != st[0] + st[1]) {
+            st[0] = bio.getPaddingBottom(); // Instagram set its own padding again
             st[1] = 0;
         }
         if (st[1] == h) return;
         st[1] = h;
-        bio.setPaddingRelative(bio.getPaddingStart(), st[0] + h, bio.getPaddingEnd(), bio.getPaddingBottom());
+        bio.setPaddingRelative(bio.getPaddingStart(), bio.getPaddingTop(), bio.getPaddingEnd(), st[0] + h);
     }
 
     /** A copy of ConstraintLayout params through their copy constructor (keeps the constraints). */

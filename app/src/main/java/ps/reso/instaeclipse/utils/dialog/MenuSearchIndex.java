@@ -252,7 +252,6 @@ final class MenuSearchIndex {
         {R.string.ig_glass_calls, "glassCalls", "showGlassOptions"},
         {R.string.ig_glass_sheets, "glassSheets", "showGlassOptions"},
         {R.string.ig_glass_menus, "glassMenus", "showGlassOptions"},
-        {R.string.ig_glass_reels_buttons, "glassReelsButtons", "showGlassOptions"},
         {R.string.ig_free_app_icons, "freeAppIcons", "showThemeOptions"},
         {R.string.ig_edge_to_edge, "edgeToEdge", "showThemeOptions"},
         {R.string.theme_enable, "customThemeEnabled", "showThemeOptions"},

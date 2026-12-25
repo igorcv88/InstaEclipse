@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">以正常亮度顯示 HDR 相片和影片，不讓螢幕為其調亮</string>
     <string name="dl_hold_reels_next">套用到下一部開始播放的影片</string>
     <string name="dl_buttons">限時動態下載按鈕</string>
-    <string name="dl_buttons_sub">在限時動態上直接顯示下載按鈕，位於按讚按鈕旁</string>
+    <string name="dl_buttons_sub">在限時動態上直接顯示下載按鈕</string>
     <string name="dl_select_posts">選取貼文</string>
     <string name="dl_select_count">已選取 %1$d 則</string>
     <string name="dl_select_all">全選</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">請輸入不含 / 或 \\ 的名稱</string>
     <string name="dl_button_view_once">限看一次下載按鈕</string>
     <string name="dl_button_view_once_sub">在限看一次照片與影片檢視器頂端顯示下載按鈕</string>
+    <string name="story_full_screen">全螢幕限時動態</string>
+    <string name="story_full_screen_sub">限時動態填滿整個螢幕，位於回覆列後方。兩側會略微裁切</string>
 </resources>

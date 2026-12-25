@@ -19,8 +19,9 @@ import ps.reso.instaeclipse.utils.i18n.I18n;
  * view around it takes the bio's width, because the constraints copied from the bio would centre it.
  */
 final class FollowBadge extends FrameLayout {
-    /** Colours of the box; only the glyph says with its colour how you stand to each other. */
-    record Look(int glyph, int tint, int text, int fill, int line) {}
+    /** Colours of the box. The fill is the solid grey of Instagram's own buttons, which is what
+     * {@link GlassPageButtons} looks for and draws the profile's glass over; only the glyph says with its colour how you stand to each other. */
+    record Look(int glyph, int tint, int text, int fill) {}
 
     private final TextView box;
 
@@ -34,10 +35,11 @@ final class FollowBadge extends FrameLayout {
         box.setEllipsize(TextUtils.TruncateAt.END);
         box.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         box.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-        box.setPaddingRelative(dp(8), dp(5), dp(10), dp(5));
+        box.setPaddingRelative(dp(10), dp(6), dp(12), dp(6));
         box.setCompoundDrawablePadding(dp(5));
+        box.setMinHeight(dp(28)); // GlassPageButtons takes boxes from 24dp
         addView(box, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
-        setPadding(0, dp(4), 0, dp(8));
+        setPadding(0, dp(8), 0, dp(4));
         box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
@@ -45,8 +47,8 @@ final class FollowBadge extends FrameLayout {
         int glyph = followsMe ? R.drawable.m3_user_check : iFollow ? R.drawable.m3_user : R.drawable.m3_user_x;
         int tint = followsMe ? (dark ? 0xFF6DD58C : 0xFF146C2E)
                 : iFollow ? (dark ? 0xFFA8A8A8 : 0xFF737373) : (dark ? 0xFFFFB4AB : 0xFFB3261E);
-        return dark ? new Look(glyph, tint, 0xFFE6E8EB, 0x1AFFFFFF, 0x52FFFFFF)
-                : new Look(glyph, tint, 0xFF262626, 0x0D000000, 0x3D000000);
+        return dark ? new Look(glyph, tint, 0xFFF5F5F5, 0xFF25282D)
+                : new Look(glyph, tint, 0xFF0C1014, 0xFFEFEFEF);
     }
 
     void show(String text, boolean followsMe, boolean iFollow, boolean dark) {
@@ -54,7 +56,6 @@ final class FollowBadge extends FrameLayout {
         GradientDrawable shape = new GradientDrawable();
         shape.setCornerRadius(dp(8));
         shape.setColor(l.fill);
-        shape.setStroke(Math.max(1, dp(1)), l.line);
         box.setBackground(shape);
         box.setText(text);
         box.setTextColor(l.text);

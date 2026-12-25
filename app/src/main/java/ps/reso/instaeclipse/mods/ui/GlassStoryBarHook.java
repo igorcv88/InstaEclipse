@@ -35,8 +35,8 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * <p>The bar on IG 460 is {@code reel_item_toolbar_footer_container} &gt;
  * {@code viewer_reel_item_toolbar_container} with {@code message_composer_container} (the pill)
  * and {@code toolbar_buttons_container} (the buttons). It sits below the story media on the dark
- * page, so nothing is sampled (a blur of black is black, and a story video's SurfaceView must
- * never go into a blur): the glass is the {@link GlassLook#chatDrop} material with the Chats
+ * page, or over the picture with full-screen stories. Nothing is sampled (a story video's
+ * SurfaceView must never go into a blur): the glass is the {@link GlassLook#chatDrop} material with the Chats
  * surface's tint, glow, rim and shadow. Both are plain backgrounds, so they follow the bar's own
  * fades and slides and cost nothing per video frame. The row gets {@code clipChildren=false} so
  * the shadows aren't cut at the pill's edge. Everything is put back when the switch goes off.
@@ -51,6 +51,22 @@ public final class GlassStoryBarHook {
     private static final Map<View, ColorStateList> originalTints = new WeakHashMap<>();
     /** Rows set to clipChildren=false, with their old value. */
     private static final Map<ViewGroup, Boolean> unclipped = new WeakHashMap<>();
+
+    /** Space kept between the bar's glass and the sides of the screen. */
+    private static final int SIDE_DP = 16;
+    /** The outer margin Instagram gave the pill (start) and the buttons (end). */
+    private static final Map<View, Integer> sides = new WeakHashMap<>();
+
+    /** The glass reaches the edge of its row, a good 8dp nearer to the screen's edge than the bare icons were. */
+    private static void keepSide(View v, boolean start) {
+        if (!(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
+        int now = start ? lp.getMarginStart() : lp.getMarginEnd();
+        int want = Math.round(SIDE_DP * v.getResources().getDisplayMetrics().density);
+        if (now >= want) return;
+        sides.put(v, now);
+        if (start) lp.setMarginStart(want); else lp.setMarginEnd(want);
+        v.setLayoutParams(lp);
+    }
 
     private static int rootId, pagerId, composerId, buttonsId, selfBarId;
     private static boolean idsResolved, loggedWatch, loggedMissing, loggedAttach;
@@ -193,10 +209,12 @@ public final class GlassStoryBarHook {
         View pill = page.findViewById(composerId);
         if (pill != null && pill.getVisibility() == View.VISIBLE && pill.getWidth() > 0 && pill.getHeight() > 0) {
             attach(pill, true);
+            keepSide(pill, true);
         }
         View buttons = buttonsId == 0 ? null : page.findViewById(buttonsId);
         if (buttons instanceof ViewGroup && buttons.getVisibility() == View.VISIBLE && buttons.getWidth() > 0) {
             attach(buttons, false);
+            keepSide(buttons, false);
         }
         // Your own story: Activity / Share / Highlight / Mention / More, each on a glass drop.
         View self = selfBarId == 0 ? null : page.findViewById(selfBarId);
@@ -265,6 +283,13 @@ public final class GlassStoryBarHook {
             if (bg instanceof PillGlass || bg instanceof ButtonsGlass || bg instanceof IconsGlass) v.setBackground(e.getValue());
         }
         originals.clear();
+        for (Map.Entry<View, Integer> e : new ArrayList<>(sides.entrySet())) {
+            View v = e.getKey();
+            if (v == null || !(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) continue;
+            if (v.getId() == composerId) lp.setMarginStart(e.getValue()); else lp.setMarginEnd(e.getValue());
+            v.setLayoutParams(lp);
+        }
+        sides.clear();
         for (Map.Entry<View, ColorStateList> e : new ArrayList<>(originalTints.entrySet())) {
             View v = e.getKey();
             if (v != null && v.getBackgroundTintList() == null) v.setBackgroundTintList(e.getValue());

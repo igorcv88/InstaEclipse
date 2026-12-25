@@ -1,7 +1,6 @@
 package ps.reso.instaeclipse.mods.ui;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -21,12 +20,11 @@ import ps.reso.instaeclipse.R;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, application = Application.class)
 public class FollowBadgeTest {
-    @Test public void theBoxIsSeeThroughWithAClearLine() {
+    @Test public void theBoxGetsTheGlassOfTheProfileButtons() {
         for (boolean dark : new boolean[]{true, false}) {
             FollowBadge.Look l = FollowBadge.look(true, true, dark);
-            assertTrue(Color.alpha(l.fill()) < 0x30);
-            assertTrue(Color.alpha(l.line()) >= 2 * Color.alpha(l.fill()));
-            assertFalse("the profile's button glass must leave it alone",
+            assertEquals(255, Color.alpha(l.fill()));
+            assertTrue("the profile's button glass must take it",
                     GlassPageButtons.grey(l.fill(), dark ? Color.BLACK : Color.WHITE));
         }
         assertEquals(R.drawable.m3_user_check, FollowBadge.look(true, false, true).glyph());
@@ -42,7 +40,9 @@ public class FollowBadgeTest {
         b.layout(0, 0, b.getMeasuredWidth(), b.getMeasuredHeight());
         assertTrue(b.box().getWidth() < 900);
         assertEquals(0, b.box().getLeft());
-        assertTrue("space before the bio", b.getHeight() > b.box().getHeight());
+        float density = b.getResources().getDisplayMetrics().density;
+        assertTrue("tall enough for the button glass", b.box().getHeight() >= 24 * density);
+        assertTrue("space after the bio", b.getHeight() > b.box().getHeight());
         assertTrue(b.box().getBackground() instanceof GradientDrawable);
         assertEquals("Follows you", b.box().getText().toString());
     }

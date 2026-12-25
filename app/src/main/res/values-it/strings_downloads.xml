@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">Mostra foto e video HDR con luminosità normale invece di far schiarire lo schermo</string>
     <string name="dl_hold_reels_next">Vale per il prossimo video che parte</string>
     <string name="dl_buttons">Pulsante di download nelle storie</string>
-    <string name="dl_buttons_sub">Un pulsante di download direttamente nelle storie, accanto al mi piace</string>
+    <string name="dl_buttons_sub">Un pulsante di download direttamente nelle storie</string>
     <string name="dl_select_posts">Seleziona post</string>
     <string name="dl_select_count">%1$d selezionati</string>
     <string name="dl_select_all">Seleziona tutto</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">Scrivi un nome senza / o \\</string>
     <string name="dl_button_view_once">Pulsante di download in Visualizza una volta</string>
     <string name="dl_button_view_once_sub">Un pulsante di download in alto nel visualizzatore di foto e video «Visualizza una volta»</string>
+    <string name="story_full_screen">Storie a schermo intero</string>
+    <string name="story_full_screen_sub">La storia riempie lo schermo, dietro la barra di risposta. I lati vengono tagliati un po’</string>
 </resources>

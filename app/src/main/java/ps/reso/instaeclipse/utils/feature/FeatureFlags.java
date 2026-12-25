@@ -462,7 +462,6 @@ public class FeatureFlags {
     public static volatile int glassChatBlur = 60; // glass chat: blur strength 0..100
     public static volatile String glassChatTint = "theme"; // glass chat tint: "theme" (follow the theme) or "custom"
     public static volatile int glassChatTintColor = 0xFF7B4DFF; // glass chat custom tint colour
-    public static volatile boolean glassReelsButtons = false; // Reels: round glass drops behind the side buttons
     public static volatile boolean glassTopBar = false; // Home: the feed scrolls under a glass top action bar
     public static volatile boolean glassExploreBar = false; // Explore: the grid scrolls under a glass search bar
     public static volatile boolean glassProfileBar = false; // Profile: glass top bar (username row)

@@ -11,7 +11,7 @@ import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 /** The glass part of the health report: what is on and what it really drew in this session. */
 public final class GlassReport {
     private static final String[] SWITCHES = {"glassTabBar", "floatingTabBar", "glassReelsBehind", "glassSheets", "glassChats",
-            "glassChatBubbles", "glassReelsButtons", "glassTopBar", "glassExploreBar", "glassProfileBar", "glassStoryBar",
+            "glassChatBubbles", "glassTopBar", "glassExploreBar", "glassProfileBar", "glassStoryBar",
             "glassMenus", "glassCalls"};
 
     private GlassReport() {}

@@ -91,7 +91,6 @@
     <string name="ig_glass_override_reset">Dùng cài đặt chung</string>
     <string name="ig_glass_lens_api_note">Khúc xạ quang học và quang sai màu chạy trên Android 13 trở lên. Độ mờ, màu phủ, ánh sáng, đổ bóng và hiệu ứng vẫn hoạt động tại đây.</string>
     <string name="ig_glass_percent">%1$d%%</string>
-    <string name="ig_glass_reels_buttons">Kính trên các nút Reels</string>
     <string name="ig_glass_explore_bar">Thanh tìm kiếm kính ở Khám phá</string>
     <string name="ig_glass_profile_bar">Thanh trên cùng kính ở Trang cá nhân</string>
     <string name="ig_glass_story_bar">Thanh trả lời kính trong tin</string>
@@ -100,5 +99,4 @@
     <string name="ig_glass_section_top_bars">Thanh trên cùng</string>
     <string name="ig_glass_section_stories">Đoạn chat và tin</string>
     <string name="ig_glass_section_sheets">Bảng và menu</string>
-    <string name="ig_glass_section_reels">Reels</string>
 </resources>

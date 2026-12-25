@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">Show HDR photos and videos at normal brightness instead of letting the screen brighten for them</string>
     <string name="dl_hold_reels_next">Applies to the next video that starts</string>
     <string name="dl_buttons">Download button on Stories</string>
-    <string name="dl_buttons_sub">A download button right on Stories, next to the like button</string>
+    <string name="dl_buttons_sub">A download button at the top of Stories, left of the menu</string>
     <string name="dl_select_posts">Select posts</string>
     <string name="dl_select_count">%1$d selected</string>
     <string name="dl_select_all">Select all</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">Type a name without / or \\</string>
     <string name="dl_button_view_once">Download button in View Once</string>
     <string name="dl_button_view_once_sub">A download button at the top of the View Once photo and video viewer</string>
+    <string name="story_full_screen">Full-screen stories</string>
+    <string name="story_full_screen_sub">The story fills the screen, behind the reply bar. The sides are cropped a little</string>
 </resources>

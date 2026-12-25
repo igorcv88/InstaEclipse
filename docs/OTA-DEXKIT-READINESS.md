@@ -178,7 +178,6 @@ the install (fixed in the runner, those installs now run).
 | GlassCallHook | (glassCalls) | rt call view ids via CallScan | no | n/a | partial | yes | n/a | n/a | called from UIHookManager/GlassLive |
 | GlassChatHook | (glassChats) | rt ids + RecyclerView/AndroidComposeView; **HeaderTint: HARD-CODED X.0awq/X.04pZ/X.0YYd/X.0tP0/X.15cz** | none for HeaderTint | none | "no colour helper" line | yes | runtime | **HeaderTint dead** | see Fragile #1 |
 | GlassMenuHook | (glass menus) | Framework PopupWindow.showAsDropDown/showAtLocation | n/a | n/a | yes | yes | n/a | n/a | |
-| GlassReelsButtonsHook | (glassReels) | rt ids clips_ufi_* | no | n/a | partial | yes | n/a | n/a | view-only |
 | GlassSheetHook | (glassSheets) | rt ids bottom_sheet_* ; field scan by "X." prefix | type scan | n/a | yes | yes | n/a | n/a | view-only |
 | GlassStoryBarHook | (glassStories) | rt ids reel_viewer_root, toolbar_buttons_container | no | n/a | partial | yes | n/a | n/a | view-only |
 | GlassTabBarHook | GlassTabBar | DK string "MainTabUtil.applyTabBarStyle" + callers in InstagramMainActivity using the style field | candidates scan | DC (gate/apply) | yes | yes | OK | OK | installEarly ERROR is harness gap (context arg) |

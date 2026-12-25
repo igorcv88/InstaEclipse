@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">Mostrar fotos y videos HDR con brillo normal en vez de que la pantalla se ilumine más</string>
     <string name="dl_hold_reels_next">Se aplica al siguiente video que empiece</string>
     <string name="dl_buttons">Botón de descarga en historias</string>
-    <string name="dl_buttons_sub">Un botón de descarga directamente en las historias, junto al me gusta</string>
+    <string name="dl_buttons_sub">Un botón de descarga directamente en las historias</string>
     <string name="dl_select_posts">Seleccionar publicaciones</string>
     <string name="dl_select_count">%1$d seleccionadas</string>
     <string name="dl_select_all">Seleccionar todo</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">Escribe un nombre sin / ni \\</string>
     <string name="dl_button_view_once">Botón de descarga en Ver una vez</string>
     <string name="dl_button_view_once_sub">Un botón de descarga en la parte superior del visor de fotos y vídeos de una sola visualización</string>
+    <string name="story_full_screen">Historias a pantalla completa</string>
+    <string name="story_full_screen_sub">La historia ocupa toda la pantalla, detrás de la barra de respuesta. Los lados se recortan un poco</string>
 </resources>

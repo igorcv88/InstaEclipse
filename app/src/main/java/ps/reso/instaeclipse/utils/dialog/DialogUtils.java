@@ -993,6 +993,7 @@ public class DialogUtils {
             case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_FEED: return "showFeedOptions";
             case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_PERSONAL: return "showThemeOptions";
             case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_REELS: return "showReelsOptions";
+            case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_STORIES: return "showStoriesOptions";
             case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_LIKES: return "showLikesCommentsOptions";
             case ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_PRIVACY: return "showAdOptions";
             default: return null;
@@ -1309,7 +1310,7 @@ public class DialogUtils {
         appearance.addView(menuRow(context, R.drawable.m3_sparkle, R.string.cos_title, "cosmetics", () -> showCosmeticsOptions(context),
                 sectionCount(context, "cosmetics", "likeFollowsCharacters", "customLikeAnimation", "reelSeekBarTint", "customFontEnabled", "customEmojiEnabled")));
         appearance.addView(menuRow(context, R.drawable.m3_sliders, R.string.ig_glass_liquid, "glass", () -> showGlassOptions(context),
-                sectionCount(context, "glass", "glassTabBar", "floatingTabBar", "glassReelsBehind", "glassSheets", "glassTopBar", "glassChats", "glassChatBubbles", "glassReelsButtons", "glassExploreBar", "glassProfileBar", "glassStoryBar", "glassCalls", "glassMenus")));
+                sectionCount(context, "glass", "glassTabBar", "floatingTabBar", "glassReelsBehind", "glassSheets", "glassTopBar", "glassChats", "glassChatBubbles", "glassExploreBar", "glassProfileBar", "glassStoryBar", "glassCalls", "glassMenus")));
         list.addView(sectionHeader(context, I18n.t(context, R.string.feat_group_appearance)));
         list.addView(appearance);
 
@@ -1321,7 +1322,7 @@ public class DialogUtils {
                 sectionCount(context, "reels", catalogOn(ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_REELS), "reelsLimitByCount", "reelsLimitByTime", "reelsAutoScroll", "reelsLockScroll", "forceReelScrubber", "holdLeftSlowMotion", "disableRepost", "keepVideoPlayingBackground", "videoPictureInPicture", "reelsBlurBars", "roundReelCorners", "resumeReels", "hideSuggestionsInReels", "reelsHideFollow", "hideReelsFollowButton", "reelsHideMetaAi", "reelsHidePills", "reelsHideCommentBar", "hideReelsByCaption", "hideReelsByLanguage", "hideLowViewReels")),
                 sectionHasNew(ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_REELS)));
         browsing.addView(menuRow(context, R.drawable.m3_story, R.string.menu_stories, "stories", () -> showStoriesOptions(context),
-                sectionCount(context, "stories", "disableStoryFlipping", "enableStoryMentions", "storyLinks", "storyInfo", "storyViewerSearch", "hideStorySuggestions", "hideStoryFollowButton", "hideStoriesTray", "filterStoryTray", "customStoryRingSize")));
+                sectionCount(context, "stories", catalogOn(ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_STORIES), "disableStoryFlipping", "enableStoryMentions", "storyLinks", "storyInfo", "storyViewerSearch", "hideStorySuggestions", "hideStoryFollowButton", "hideStoriesTray", "filterStoryTray", "customStoryRingSize")));
         browsing.addView(menuRow(context, R.drawable.m3_home, R.string.menu_navigation, "navigation", () -> showNavigationOptions(context),
                 navCount(context)));
         browsing.addView(withNew(context, menuRow(context, R.drawable.m3_heart, R.string.menu_likes_comments, "interactions", () -> showLikesCommentsOptions(context),
@@ -4053,6 +4054,7 @@ public class DialogUtils {
                 flagSwitch(context, R.drawable.ic_story_ring, A_APPEARANCE, R.string.ig_feat_story_ring_size, "customStoryRingSize", syncTray),
                 ringSize));
         syncTray.run();
+        addCatalogCard(context, layout, ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_STORIES, A_APPEARANCE);
 
         registerSectionToggleRows("stories", layout);
         showSectionDialog(context, I18n.t(context, R.string.menu_stories), layout, () -> {});
@@ -5064,10 +5066,6 @@ public class DialogUtils {
         layout.addView(cardOf(context,
                 glassSurface(context, R.string.ig_glass_sheets, "glassSheets"),
                 glassSurface(context, R.string.ig_glass_menus, "glassMenus")));
-
-        layout.addView(sectionHeader(context, I18n.t(context, R.string.ig_glass_section_reels)));
-        layout.addView(cardOf(context,
-                flagSwitch(context, R.drawable.ic_tune, A_THEME, R.string.ig_glass_reels_buttons, "glassReelsButtons")));
 
         registerSectionToggleRows("glass", layout);
         showSectionDialog(context, I18n.t(context, R.string.ig_glass_liquid), layout, () -> {});

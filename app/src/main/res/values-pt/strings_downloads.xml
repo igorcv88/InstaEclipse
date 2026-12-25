@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">Mostrar fotos e vídeos HDR com brilho normal em vez de deixar a tela clarear para eles</string>
     <string name="dl_hold_reels_next">Vale para o próximo vídeo que começar</string>
     <string name="dl_buttons">Botão de download nos Stories</string>
-    <string name="dl_buttons_sub">Um botão de download direto nos Stories, ao lado do curtir</string>
+    <string name="dl_buttons_sub">Um botão de download no topo dos Stories, à esquerda do menu</string>
     <string name="dl_select_posts">Selecionar publicações</string>
     <string name="dl_select_count">%1$d selecionadas</string>
     <string name="dl_select_all">Selecionar tudo</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">Digite um nome sem / ou \\</string>
     <string name="dl_button_view_once">Botão de download em Visualização única</string>
     <string name="dl_button_view_once_sub">Um botão de download no topo do visualizador de fotos e vídeos de visualização única</string>
+    <string name="story_full_screen">Stories em tela cheia</string>
+    <string name="story_full_screen_sub">O story ocupa a tela inteira, atrás da barra de resposta. As laterais são um pouco cortadas</string>
 </resources>

@@ -3309,10 +3309,6 @@ public class FeaturesFragment extends Fragment {
                 glassSurfaceSwitch(R.string.ig_glass_sheets, "glassSheets"),
                 glassSurfaceSwitch(R.string.ig_glass_menus, "glassMenus")));
 
-        defs.add(getString(R.string.ig_glass_section_reels));
-        defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_tune, getString(R.string.ig_glass_reels_buttons), "glassReelsButtons")));
-
         return defs;
     }
 
@@ -3680,6 +3676,7 @@ public class FeaturesFragment extends Fragment {
                 createSwitch(R.drawable.ic_story_ring, getString(R.string.ig_feat_story_ring_size), "customStoryRingSize"),
                 ringSize
         ));
+        addCatalog(defs, ps.reso.instaeclipse.utils.feature.FeatureCatalog.S_STORIES);
 
         return defs;
     }

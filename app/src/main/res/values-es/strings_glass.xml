@@ -91,7 +91,6 @@
     <string name="ig_glass_override_reset">Usar ajustes compartidos</string>
     <string name="ig_glass_lens_api_note">La refracción óptica y la aberración cromática requieren Android 13 o superior. El desenfoque, tinte, brillo, sombras y animaciones siguen funcionando aquí.</string>
     <string name="ig_glass_percent">%1$d%%</string>
-    <string name="ig_glass_reels_buttons">Cristal en los botones de Reels</string>
     <string name="ig_glass_explore_bar">Barra de búsqueda de cristal en Explorar</string>
     <string name="ig_glass_profile_bar">Barra superior de cristal en el perfil</string>
     <string name="ig_glass_story_bar">Barra de respuesta de cristal en historias</string>
@@ -100,5 +99,4 @@
     <string name="ig_glass_section_top_bars">Barras superiores</string>
     <string name="ig_glass_section_stories">Chats e historias</string>
     <string name="ig_glass_section_sheets">Paneles y menús</string>
-    <string name="ig_glass_section_reels">Reels</string>
 </resources>

@@ -642,8 +642,8 @@ public class StoryDownloadHook {
 
     /**
      * Whether the story menu offers Download: with story download on, or, on your own story,
-     * with the download buttons on too. Your own story gets no footer button (its footer has
-     * no room), so its menu keeps a way to download. Own-story menus are built and dispatched
+     * with the download buttons on too. Its menu had it before the button moved to
+     * the header, where your own story has one too. Own-story menus are built and dispatched
      * by static helpers; others' stories by instance methods.
      */
     private static boolean storyMenuDownload(java.lang.reflect.Member method) {

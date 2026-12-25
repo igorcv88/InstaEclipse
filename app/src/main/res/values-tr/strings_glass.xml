@@ -91,7 +91,6 @@
     <string name="ig_glass_override_reset">Ortak ayarları kullan</string>
     <string name="ig_glass_lens_api_note">Optik kırılma ve renk sapması Android 13 ve üzeri sürümlerde çalışır. Bulanıklık, ton, parıltı, gölge ve animasyonlar burada da çalışır.</string>
     <string name="ig_glass_percent">%1$d%%</string>
-    <string name="ig_glass_reels_buttons">Reels düğmelerinde cam</string>
     <string name="ig_glass_explore_bar">Keşfet\'te cam arama çubuğu</string>
     <string name="ig_glass_profile_bar">Profilde cam üst çubuk</string>
     <string name="ig_glass_story_bar">Hikâyelerde cam yanıt çubuğu</string>
@@ -100,5 +99,4 @@
     <string name="ig_glass_section_top_bars">Üst çubuklar</string>
     <string name="ig_glass_section_stories">Sohbetler ve hikâyeler</string>
     <string name="ig_glass_section_sheets">Paneller ve menüler</string>
-    <string name="ig_glass_section_reels">Reels</string>
 </resources>

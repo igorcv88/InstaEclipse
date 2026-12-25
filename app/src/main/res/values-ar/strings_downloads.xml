@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">عرض صور وفيديوهات HDR بسطوع عادي بدل أن تزيد الشاشة سطوعها من أجلها</string>
     <string name="dl_hold_reels_next">يُطبَّق على الفيديو التالي الذي يبدأ</string>
     <string name="dl_buttons">زر التنزيل في القصص</string>
-    <string name="dl_buttons_sub">زر تنزيل مباشرة على القصص، بجانب زر الإعجاب</string>
+    <string name="dl_buttons_sub">زر تنزيل مباشرة على القصص</string>
     <string name="dl_select_posts">تحديد منشورات</string>
     <string name="dl_select_count">تم تحديد %1$d</string>
     <string name="dl_select_all">تحديد الكل</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">اكتب اسمًا بدون / أو \\</string>
     <string name="dl_button_view_once">زر التنزيل في العرض لمرة واحدة</string>
     <string name="dl_button_view_once_sub">زر تنزيل أعلى عارض صور وفيديوهات العرض لمرة واحدة</string>
+    <string name="story_full_screen">القصص بملء الشاشة</string>
+    <string name="story_full_screen_sub">تملأ القصة الشاشة خلف شريط الرد. يتم قص الجانبين قليلاً</string>
 </resources>

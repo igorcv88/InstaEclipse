@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">以正常亮度显示 HDR 照片和视频，不让屏幕为其调亮</string>
     <string name="dl_hold_reels_next">对下一个开始播放的视频生效</string>
     <string name="dl_buttons">快拍下载按钮</string>
-    <string name="dl_buttons_sub">在快拍上直接显示下载按钮，位于点赞按钮旁</string>
+    <string name="dl_buttons_sub">在快拍上直接显示下载按钮</string>
     <string name="dl_select_posts">选择帖子</string>
     <string name="dl_select_count">已选择 %1$d 个</string>
     <string name="dl_select_all">全选</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">请输入不含 / 或 \\ 的名称</string>
     <string name="dl_button_view_once">查看一次下载按钮</string>
     <string name="dl_button_view_once_sub">在查看一次照片和视频查看器顶部显示下载按钮</string>
+    <string name="story_full_screen">全屏快拍</string>
+    <string name="story_full_screen_sub">快拍铺满整个屏幕，位于回复栏后面。两侧会略微裁剪</string>
 </resources>

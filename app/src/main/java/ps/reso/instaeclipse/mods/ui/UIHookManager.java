@@ -217,8 +217,8 @@ public class UIHookManager {
         if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassBubbleHook")) ps.reso.instaeclipse.mods.ui.GlassBubbleHook.watchActivity(activity);
         // Living chat background: slow colours behind DMs that react when you send.
         if (!ps.reso.instaeclipse.Xposed.Module.skip("ChatBackdropHook")) ps.reso.instaeclipse.mods.extras.ChatBackdropHook.watchActivity(activity);
-        // Glass Reels buttons: round glass drops behind the Reels side buttons.
-        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassReelsButtonsHook")) ps.reso.instaeclipse.mods.ui.GlassReelsButtonsHook.watchActivity(activity);
+        // Stories over the whole screen, behind the header and the reply bar.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("FullScreenStoryHook")) ps.reso.instaeclipse.mods.media.FullScreenStoryHook.watchActivity(activity);
         // Glass story reply bar: the reply pill and buttons under a story.
         if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassStoryBarHook")) ps.reso.instaeclipse.mods.ui.GlassStoryBarHook.watchActivity(activity);
         // Glass pop-up menus: small menus that open next to a button.

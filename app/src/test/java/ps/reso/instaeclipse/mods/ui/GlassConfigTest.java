@@ -182,7 +182,6 @@ public class GlassConfigTest {
         assertTrue(GlassLive.isGlassKey("glassSheets"));
         assertTrue(GlassLive.isGlassKey("glassTopBar"));
         assertTrue(GlassLive.isGlassKey("glassChats"));
-        assertTrue(GlassLive.isGlassKey("glassReelsButtons"));
         assertTrue(GlassLive.isGlassKey("glassExploreBar"));
         assertTrue(GlassLive.isGlassKey("glassProfileBar"));
         assertTrue(GlassLive.isGlassKey("glassStoryBar"));

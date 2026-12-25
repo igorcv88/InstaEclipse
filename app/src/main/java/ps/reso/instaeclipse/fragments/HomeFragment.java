@@ -121,7 +121,7 @@ public class HomeFragment extends Fragment {
             "groupNotifications", "groupNotificationsByType", "hideProfileHighlights", "hideProfileBioLinks", "copyProfileUsername", "hideProfileBanners", "freeAppIcons",
             "hideStoryFollowButton", "filterStoryTray", "customStoryRingSize", "hideReelsFollowButton", "resumeReels",
             "disableDisappearingSwipe", "hideHiddenRequests",
-            "glassTabBar", "floatingTabBar", "glassSheets", "glassTopBar", "glassChats", "glassChatBubbles", "glassReelsButtons", "glassExploreBar", "glassProfileBar", "glassStoryBar", "glassMenus", "edgeToEdge", "themeDynamicAccent", "themeOledSurfaces", "themeAccentOnly", "keepInstantHistory"
+            "glassTabBar", "floatingTabBar", "glassSheets", "glassTopBar", "glassChats", "glassChatBubbles", "glassExploreBar", "glassProfileBar", "glassStoryBar", "glassMenus", "edgeToEdge", "themeDynamicAccent", "themeOledSurfaces", "themeAccentOnly", "keepInstantHistory"
     };
 
     /** Locked while Extreme Mode is on, as in the Features tab. */

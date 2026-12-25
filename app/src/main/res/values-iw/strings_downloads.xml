@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">הצגת תמונות וסרטוני HDR בבהירות רגילה במקום שהמסך יתבהר בשבילם</string>
     <string name="dl_hold_reels_next">חל על הסרטון הבא שמתחיל</string>
     <string name="dl_buttons">כפתור הורדה בסטוריז</string>
-    <string name="dl_buttons_sub">כפתור הורדה ישירות בסטוריז, ליד כפתור הלייק</string>
+    <string name="dl_buttons_sub">כפתור הורדה ישירות בסטוריז</string>
     <string name="dl_select_posts">בחירת פוסטים</string>
     <string name="dl_select_count">%1$d נבחרו</string>
     <string name="dl_select_all">בחר הכול</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">הקלד שם בלי / או \\</string>
     <string name="dl_button_view_once">כפתור הורדה במדיה חד-פעמית</string>
     <string name="dl_button_view_once_sub">כפתור הורדה בראש מציג התמונות והסרטונים החד-פעמיים</string>
+    <string name="story_full_screen">סטוריז במסך מלא</string>
+    <string name="story_full_screen_sub">הסטורי ממלא את המסך, מאחורי שורת התגובה. הצדדים נחתכים מעט</string>
 </resources>

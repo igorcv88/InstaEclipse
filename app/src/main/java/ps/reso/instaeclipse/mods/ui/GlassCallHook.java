@@ -50,7 +50,7 @@ public final class GlassCallHook {
     /** On while the switch is on and at least one other glass surface is on. */
     static boolean on() {
         return FeatureFlags.glassCalls && (FeatureFlags.glassTabBar || FeatureFlags.glassTopBar
-                || FeatureFlags.glassSheets || FeatureFlags.glassChats || FeatureFlags.glassReelsButtons
+                || FeatureFlags.glassSheets || FeatureFlags.glassChats
                 || FeatureFlags.glassExploreBar || FeatureFlags.glassProfileBar
                 || FeatureFlags.glassStoryBar || FeatureFlags.glassMenus);
     }

@@ -1,0 +1,18 @@
+package ps.reso.instaeclipse.mods.media;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+public class FullScreenStoryHookTest {
+    @Test public void aTallScreenIsCoveredByItsHeight() {
+        assertEquals(2340 / 1920f, FullScreenStoryHook.cover(1080, 1920, 1080, 2340), 0.0001f);
+    }
+
+    @Test public void otherScreensAreLeftAlone() {
+        assertEquals("already full", 1f, FullScreenStoryHook.cover(1080, 1920, 1080, 1920), 0f);
+        assertEquals("on its side", 1f, FullScreenStoryHook.cover(1080, 1920, 2340, 1080), 0f);
+        assertEquals("not laid out", 1f, FullScreenStoryHook.cover(0, 0, 1080, 2340), 0f);
+        assertEquals("too much would be cut", 1f, FullScreenStoryHook.cover(600, 1066, 1600, 2560), 0f);
+    }
+}

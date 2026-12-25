@@ -45,16 +45,21 @@ import ps.reso.instaeclipse.utils.ui.ResIds;
  * Download buttons right on feed posts and on Reels, each behind its own switch. The Download
  * rows in the post and Reel menus are not touched by these switches.
  *
- * <p><b>Posts:</b> on IG 459 the post action bar (like, comment, share ... save) is a Compose
+ * <p><b>Posts:</b> the feed's binders tell which row is an action bar and which post it shows
+ * ({@code bindView(int, View, Object, Object)}, row type "compose_media_ufi" or "litho_media_ufi").
+ * Instagram 460 builds that row in one of three ways, picked by its servers: the host below, its
+ * own Compose view or a plain ComposeView. On IG 459 the post action bar (like, comment, share ... save) is a Compose
  * view inside a "standalone composition host" FrameLayout (X.055c on 459, found by its
  * "only accepts AndroidComposeView children" message), and that host is its own row in the feed
  * list. Our icon goes into that host, just left of Save. The host's addView refuses other views,
  * so it is added with addViewInLayout. The post is the Media found in the row's view holder, or
  * in the row above it (the media row of the same post).
  *
- * <p><b>Reels:</b> the button sits above the right-hand column ({@code clips_ufi_component}) of
- * each reel page, in the page's own FrameLayout, and follows that column when it moves. The reel
- * is the Media of the page's view holder.
+ * <p><b>Reels:</b> the button sits between Save and the "..." menu of the right-hand column
+ * ({@code clips_ufi_component}): the column moves up by one place and what starts at the menu stays.
+ * Counts are drawn by Litho without a view of their own, so only whole items can be moved. In a column
+ * laid out another way it sits above it. The button is in the page's own FrameLayout and follows the
+ * column. The reel is the Media of the page's view holder.
  */
 public final class PostReelDownloadButtons {
 
@@ -94,7 +99,88 @@ public final class PostReelDownloadButtons {
 
     // ---- Posts --------------------------------------------------------------
 
+    /** Action bars bound by the feed, and the post each one shows now. */
+    private static final Map<View, java.lang.ref.WeakReference<Object>> BOUND = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<String, Boolean> BAR_ROWS = new ConcurrentHashMap<>();
+    private static volatile Class<?> composeBase;
+    private static int binders, bound, shown;
+    private static String lastPost = "";
+
+    /** One line for the health report: why the button is or isn't there. */
+    public static String status() {
+        return "posts " + (postsOn() ? "on" : "off") + ", " + binders + " binders, " + bound + " bars bound, " + shown + " placed"
+                + (lastPost.isEmpty() ? "" : ", last: " + lastPost) + "; reels " + (reelsOn() ? "on" : "off")
+                + (lastReel.isEmpty() ? "" : ", last: " + lastReel);
+    }
+
+    /** A feed binder's row type name is an action bar's ("FeedItem[compose_media_ufi]"). */
+    static boolean isBar(String typeName) {
+        return typeName != null && typeName.toLowerCase(java.util.Locale.ROOT).contains("media_ufi");
+    }
+
+    private static boolean isBar(Object binder, int type) {
+        return BAR_ROWS.computeIfAbsent(binder.getClass().getName() + type, k -> {
+            try {
+                return isBar(String.valueOf(binder.getClass().getMethod("getViewTypeName", int.class).invoke(binder, type)));
+            } catch (Throwable t) {
+                return false;
+            }
+        });
+    }
+
+    private static void installBinders(DexKitBridge bridge, ClassLoader cl) {
+        try {
+            composeBase = cl.loadClass("androidx.compose.ui.platform.ComposeView").getSuperclass();
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "compose view: " + t);
+        }
+        for (String name : new String[]{"FeedItemBinderGroup.bindView: ", "FeedFullHeightMediaBinderGroup.bindView: "}) {
+            try {
+                for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
+                        MethodMatcher.create().usingEqStrings(List.of(name)).paramCount(4)))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (m.getParameterTypes()[0] != int.class || m.getParameterTypes()[1] != View.class) continue;
+                    XposedBridge.hookMethod(m, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                            if (!postsOn() || !(param.args[1] instanceof View row) || !isBar(param.thisObject, (int) param.args[0])) return;
+                            bound++;
+                            Object media = mediaIn(param.args[2], 2);
+                            if (media == null) media = mediaIn(param.args[3], 2);
+                            if (media == null) { lastPost = "no post in the row"; return; }
+                            ViewGroup host = hostOf(row, 0);
+                            if (host == null) { lastPost = "unknown bar " + row.getClass().getName(); return; }
+                            BOUND.put(host, new java.lang.ref.WeakReference<>(media));
+                            if (WATCHED.put(host, Boolean.TRUE) == null) {
+                                host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
+                            }
+                            host.post(() -> bindPost(host));
+                        }
+                    });
+                    binders++;
+                }
+            } catch (Throwable t) {
+                ModuleLog.error(TAG + "❌ binder: " + t);
+            }
+        }
+        if (binders > 0) FeatureStatusTracker.setHooked("PostDownloadButton");
+    }
+
+    private static volatile Class<?> hostClass;
+
+    /** The view that draws the bar and can hold our button: a Compose host, itself or in a wrapper. */
+    private static ViewGroup hostOf(View v, int depth) {
+        if (!(v instanceof ViewGroup g)) return null;
+        if (hostClass != null && hostClass.isInstance(v) || composeBase != null && composeBase.isInstance(v)) return g;
+        for (int i = 0; depth < 3 && i < g.getChildCount(); i++) {
+            ViewGroup h = hostOf(g.getChildAt(i), depth + 1);
+            if (h != null) return h;
+        }
+        return null;
+    }
+
     private static void installPosts(DexKitBridge bridge, ClassLoader cl) {
+        installBinders(bridge, cl);
         try {
             Class<?> host = null;
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
@@ -102,9 +188,10 @@ public final class PostReelDownloadButtons {
                 Class<?> c = md.getMethodInstance(cl).getDeclaringClass();
                 if (FrameLayout.class.isAssignableFrom(c)) { host = c; break; }
             }
+            hostClass = host;
             if (host == null) {
                 ModuleLog.line(TAG + "❌ post bar host not found");
-                FeatureStatusTracker.setMissing("PostDownloadButton", "the post action bar was not found in this Instagram version");
+                if (binders == 0) FeatureStatusTracker.setMissing("PostDownloadButton", "the post action bar was not found in this Instagram version");
                 return;
             }
             // onLayout, not the constructor: the first feed rows can be made before our hooks are in
@@ -132,14 +219,16 @@ public final class PostReelDownloadButtons {
         }
     }
 
-    private static void bindPost(FrameLayout host) {
+    private static void bindPost(ViewGroup host) {
         try {
             View existing = host.findViewWithTag(POST_TAG);
             if (!postsOn()) {
                 if (existing != null) existing.setVisibility(View.GONE);
                 return;
             }
-            if (!(host.getParent() instanceof ViewGroup list) || !isRecycler(list)) {
+            java.lang.ref.WeakReference<Object> known = BOUND.get(host);
+            ViewGroup list = host.getParent() instanceof ViewGroup g ? g : null;
+            if (known == null && (list == null || !isRecycler(list))) {
                 once("post-parent", "post bar parent " + (host.getParent() == null ? "null" : host.getParent().getClass().getName()));
                 return;
             }
@@ -147,12 +236,13 @@ public final class PostReelDownloadButtons {
             float d = res.getDisplayMetrics().density;
             int h = host.getHeight();
             // The action bar row only (about 44-80dp); other Compose rows in the feed are taller
-            if (h < 36 * d || h > 96 * d) {
+            if (h == 0 || host.getWidth() == 0) return;
+            if (known == null && (h < 36 * d || h > 96 * d)) {
                 once("post-h" + h, "post bar height " + h);
                 if (existing != null) existing.setVisibility(View.GONE);
                 return;
             }
-            Object media = postMedia(host, list);
+            Object media = known != null ? known.get() : postMedia(host, list);
             if (media == null) {
                 if (existing != null) existing.setVisibility(View.GONE);
                 once("nomedia-post", "no post found for the action bar");
@@ -168,12 +258,23 @@ public final class PostReelDownloadButtons {
                 lp.topMargin = (h - size) / 2;
                 // Save sits at the right edge (its icon about 27dp from it): leave its slot free
                 lp.setMarginEnd(Math.round(50 * d));
-                if (!addInLayout(host, button, lp)) return;
-                host.requestLayout();
+                if (!addTo(host, button, lp)) { lastPost = host.getClass().getName() + " refused the button"; return; }
+                if (host instanceof FrameLayout) host.requestLayout();
                 once("post-added", "post button added");
             }
             // Next to Save, in the free space the counts leave; no room at all: step aside
-            button.setVisibility(placeBySave(host, button) ? View.VISIBLE : View.GONE);
+            boolean room = placeBySave(host, button);
+            button.setVisibility(room ? View.VISIBLE : View.GONE);
+            if (room) shown++;
+            lastPost = (room ? "placed in " : "no room in ") + host.getClass().getName() + " " + Math.round(h / d) + "dp";
+            if (!(host instanceof FrameLayout)) {   // a Compose view lays out its own child only
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
+                button.measure(View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY));
+                int left = host.getWidth() - lp.getMarginEnd() - lp.width;
+                button.layout(left, lp.topMargin, left + lp.width, lp.topMargin + lp.height);
+                host.invalidate();
+            }
             final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(media);
             button.setOnClickListener(v -> {
                 Object m = current.get();
@@ -189,8 +290,32 @@ public final class PostReelDownloadButtons {
         }
     }
 
+    /**
+     * A Compose view takes other views only while a flag of its own says it is adding its content.
+     * The flag has no fixed name, so each boolean is tried and put back.
+     */
+    private static boolean addTo(ViewGroup host, View child, FrameLayout.LayoutParams lp) {
+        if (host instanceof FrameLayout) return addInLayout(host, child, lp);
+        for (Field f : composeBase.getDeclaredFields()) {
+            if (f.getType() != boolean.class || Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                f.setAccessible(true);
+                boolean was = f.getBoolean(host);
+                if (was) continue;
+                f.setBoolean(host, true);
+                try {
+                    host.addView(child, lp);
+                } finally {
+                    f.setBoolean(host, false);
+                }
+                if (child.getParent() == host) return true;
+            } catch (Throwable notThisOne) { /* the next one */ }
+        }
+        return false;
+    }
+
     /** Bitmap of a part of the bar (x, y, w, h in host coordinates), or null. */
-    private static int[] drawBar(FrameLayout host, View button, int x, int y, int w, int h) {
+    private static int[] drawBar(ViewGroup host, View button, int x, int y, int w, int h) {
         View bar = null;
         for (int i = 0; i < host.getChildCount(); i++) {
             if (host.getChildAt(i) != button) { bar = host.getChildAt(i); break; }
@@ -227,7 +352,7 @@ public final class PostReelDownloadButtons {
      * Save is the last thing on the right, the counts end at the next thing to its left.
      * Returns false when there is no room.
      */
-    private static boolean placeBySave(FrameLayout host, View button) {
+    private static boolean placeBySave(ViewGroup host, View button) {
         float d = host.getResources().getDisplayMetrics().density;
         int W = host.getWidth(), H = host.getHeight();
         int[] px = drawBar(host, button, 0, 0, W, H);
@@ -244,7 +369,7 @@ public final class PostReelDownloadButtons {
                 }
             }
         }
-        if (top < 0) return false;
+        if (top < 0) return true; // nothing could be read: stay where it was put
         // Columns with content in Save's rows, scanned from the right
         int saveLeft = -1, saveRight = -1, leftEnd = 0, gap = 0, minGap = Math.round(4 * d);
         for (int x = W - 1; x >= 0; x--) {
@@ -327,7 +452,10 @@ public final class PostReelDownloadButtons {
     private static void hideReel(View inner) {
         FrameLayout page = reelPage(inner);
         View b = page == null ? null : page.findViewWithTag(REEL_TAG);
-        if (b != null) b.setVisibility(View.GONE);
+        if (b == null) return;
+        b.setVisibility(View.GONE);
+        View ufi = page.findViewById(ResIds.id(page.getContext(), "clips_ufi_component"));
+        if (ufi != null) closeGap(ufi);
     }
 
     private static void bindReel(View inner) {
@@ -340,6 +468,7 @@ public final class PostReelDownloadButtons {
             ImageView button = page.findViewWithTag(REEL_TAG);
             if (ufi == null || ufi.getWidth() == 0) {
                 if (button != null) button.setVisibility(View.GONE);
+                if (ufi != null) closeGap(ufi);
                 return;
             }
             float d = page.getResources().getDisplayMetrics().density;
@@ -357,6 +486,10 @@ public final class PostReelDownloadButtons {
                 ufi.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
                     if (reelsOn()) place(page, v, btn);
                 });
+                ufi.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {}
+                    @Override public void onViewDetachedFromWindow(View v) { closeGap(v); } // Litho reuses the items elsewhere
+                });
             }
             place(page, ufi, btn);
             btn.setVisibility(View.VISIBLE);
@@ -373,13 +506,21 @@ public final class PostReelDownloadButtons {
         }
     }
 
-    /** Centre the button over the column, a little above its first button. */
+    /** Columns opened for the button, and the items moved back down in each. */
+    private static final Map<View, List<View>> GAPS = new WeakHashMap<>();
+    private static String lastReel = "";
+
+    /** Between Save and the menu; above the column when its items can't be told apart. */
     private static void place(FrameLayout page, View ufi, View btn) {
+        int w = btn.getLayoutParams().width;
+        float d = page.getResources().getDisplayMetrics().density;
+        View menu = ufi instanceof ViewGroup column ? menuItem(column, d) : null;
+        if (menu != null) openGap((ViewGroup) ufi, menu, w);
+        else closeGap(ufi);
+        lastReel = menu != null ? "above the menu" : "above the column";
         int[] p = new int[2], u = new int[2];
         page.getLocationInWindow(p);
         ufi.getLocationInWindow(u);
-        int w = btn.getLayoutParams().width;
-        float d = page.getResources().getDisplayMetrics().density;
         // Centre on the like button when it is there (the column is a bit wider than its icons)
         int likeId = ResIds.id(page.getContext(), "like_button");
         View like = likeId == 0 ? null : ufi.findViewById(likeId);
@@ -390,7 +531,42 @@ public final class PostReelDownloadButtons {
             cx = l[0] - p[0] + like.getWidth() / 2f;
         }
         btn.setTranslationX(cx - w / 2f);
-        btn.setTranslationY(u[1] - p[1] - w - 4 * d);
+        btn.setTranslationY(menu != null ? u[1] - p[1] + menu.getTop() : u[1] - p[1] - w - 4 * d);
+    }
+
+    /** The column's own child holding the "..." menu and nothing above it, or null. */
+    static View menuItem(ViewGroup column, float d) {
+        for (String name : new String[]{"clips_ufi_more_button_component", "clips_ufi_more_button"}) {
+            int id = ResIds.id(column.getContext(), name);
+            View v = id == 0 ? null : column.findViewById(id);
+            while (v != null && v.getParent() != column) v = v.getParent() instanceof View p && p != column ? p : null;
+            if (v != null && v.getHeight() > 0 && v.getHeight() <= 96 * d && v.getTop() > 0) return v;
+        }
+        return null;
+    }
+
+    /** Moves the column up by {@code room} and what starts at the menu back down. */
+    static void openGap(ViewGroup column, View menu, int room) {
+        List<View> now = new ArrayList<>();
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View c = column.getChildAt(i);
+            if (c.getTop() >= menu.getTop()) now.add(c);
+        }
+        List<View> was = GAPS.put(column, now);
+        if (was != null) for (View v : was) if (!now.contains(v)) v.setTranslationY(0);
+        for (View v : now) v.setTranslationY(room);
+        column.setTranslationY(-room);
+        // They now end below the column's own edge, where it would neither draw nor be touched.
+        int bottom = column.getTop() + column.getMeasuredHeight() + room;
+        if (column.getBottom() != bottom) column.setBottom(bottom);
+    }
+
+    static void closeGap(View column) {
+        List<View> was = GAPS.remove(column);
+        if (was == null) return;
+        for (View v : was) v.setTranslationY(0);
+        column.setTranslationY(0);
+        column.setBottom(column.getTop() + column.getMeasuredHeight());
     }
 
     /** The reel of a page: the Media in the page's view holder. */
@@ -460,6 +636,15 @@ public final class PostReelDownloadButtons {
         List<Object> start = new ArrayList<>();
         start.add(row);
         if (row.getLayoutParams() != null) start.add(row.getLayoutParams());
+        return nearest(start, row, maxDepth);
+    }
+
+    /** The Media a binder was given, itself or inside the row's model. */
+    static Object mediaIn(Object model, int maxDepth) {
+        return model == null ? null : nearest(List.of(model), null, maxDepth);
+    }
+
+    private static Object nearest(List<Object> start, View row, int maxDepth) {
         IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
         ArrayDeque<Object> level = new ArrayDeque<>(start);
         for (Object o : start) seen.put(o, Boolean.TRUE);

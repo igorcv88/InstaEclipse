@@ -14,7 +14,7 @@
     <string name="dl_hdr_sub">Εμφάνιση φωτογραφιών και βίντεο HDR με κανονική φωτεινότητα, χωρίς να φωτίζει η οθόνη γι’ αυτά</string>
     <string name="dl_hold_reels_next">Ισχύει για το επόμενο βίντεο που ξεκινά</string>
     <string name="dl_buttons">Κουμπί λήψης στις ιστορίες</string>
-    <string name="dl_buttons_sub">Κουμπί λήψης απευθείας στις ιστορίες, δίπλα στο κουμπί μου αρέσει</string>
+    <string name="dl_buttons_sub">Κουμπί λήψης απευθείας στις ιστορίες</string>
     <string name="dl_select_posts">Επιλογή δημοσιεύσεων</string>
     <string name="dl_select_count">%1$d επιλεγμένες</string>
     <string name="dl_select_all">Επιλογή όλων</string>
@@ -35,4 +35,6 @@
     <string name="dl_coll_bad_name">Γράψτε όνομα χωρίς / ή \\</string>
     <string name="dl_button_view_once">Κουμπί λήψης σε μηνύματα μιας προβολής</string>
     <string name="dl_button_view_once_sub">Κουμπί λήψης στο επάνω μέρος της προβολής φωτογραφιών και βίντεο μιας προβολής</string>
+    <string name="story_full_screen">Ιστορίες σε πλήρη οθόνη</string>
+    <string name="story_full_screen_sub">Η ιστορία γεμίζει την οθόνη, πίσω από τη γραμμή απάντησης. Τα πλαϊνά κόβονται λίγο</string>
 </resources>

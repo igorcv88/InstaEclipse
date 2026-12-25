@@ -683,6 +683,7 @@ public class Module {
                         UIHookManager.registerSettingsRestoreReceiver(context);
                         UIHookManager.registerToastRelayReceiver(context);
                         ps.reso.instaeclipse.mods.media.DataBackup.registerRestoreReceiver(context);
+                        ps.reso.instaeclipse.fullbackup.InstagramSide.register(context);
                     } catch (Throwable e) {
                         ModuleLog.error("(InstaEclipse | RestoreReceiver): ❌ " + e.getMessage());
                     }

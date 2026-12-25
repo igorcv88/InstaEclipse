@@ -112,6 +112,8 @@ public class BrokerPayloadTest {
         assertTrue(BrokerPayload.activity(BrokerPayload.GLASS, Collections.emptyMap()).isEmpty());
         rejects(() -> BrokerPayload.activity(BrokerPayload.GLASS, entry("x", "y")));
         assertTrue(BrokerPayload.activity(BrokerPayload.PATCHER, Collections.emptyMap()).isEmpty());
+        assertTrue(BrokerPayload.activity(BrokerPayload.FULL_BACKUP, Collections.emptyMap()).isEmpty());
+        rejects(() -> BrokerPayload.activity(BrokerPayload.FULL_BACKUP, entry("password", "x")));
         rejects(() -> BrokerPayload.activity(BrokerPayload.PATCHER, entry("package", BrokerPayload.HOST)));
     }
     @Test public void locationRequiresFiniteBoundedCoordinates() {

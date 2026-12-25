@@ -1628,7 +1628,11 @@ public class FeaturesFragment extends Fragment {
         backup.subtitle = getString(R.string.tool_backup_sub);
         FeatureItem restore = createNav(getString(R.string.ig_dialog_restore_settings), this::restoreSettings);
         restore.subtitle = getString(R.string.tool_restore_sub);
+        FeatureItem full = createNav(getString(R.string.fb_title), () -> startActivity(
+                new Intent(requireContext(), ps.reso.instaeclipse.fullbackup.FullBackupActivity.class)));
+        full.subtitle = getString(R.string.fb_sub);
         List<Object> defs = new ArrayList<>();
+        defs.add(Arrays.asList(full));
         defs.add(Arrays.asList(backup, restore));
         showMenu("backup", getString(R.string.ig_dialog_section_backup_restore), defs);
     }

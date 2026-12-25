@@ -161,6 +161,9 @@ public final class HistoryStore {
 
     // ---- data backup ----
 
+    /** The table itself, for the full backup. */
+    public SQLiteDatabase database() { return db; }
+
     /** Every entry of every account, for the data backup. Pictures are left out: they come back on their own. */
     public synchronized org.json.JSONArray exportRows() throws org.json.JSONException {
         org.json.JSONArray out = new org.json.JSONArray();

@@ -27,6 +27,12 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
 - **Older messages offline** (experimental) are now shown in the conversation. Without a connection Instagram did not even make the
   request for them: it waited for the sync, and for the first page of the conversation, which never ended. Right after the
   connection is lost it also gave the request away before the saved messages were read; that now waits.
+- **Full backup and restore** (Backup & restore, in the app and in the menu inside Instagram): one compressed file, encrypted
+  with your password (AES-256), with everything InstaEclipse keeps in its app and inside Instagram: unsent messages and their
+  media, offline conversations, the media library, histories, kept Stories, the locked folder, lists and settings. It warns first,
+  asks for the phone's screen lock, and reads the finished file back to check it. A restore checks the whole file before it changes
+  anything, then puts everything back where it was; nothing is added twice. Not included: the Instagram login, the passcode of the
+  locks, files already in your gallery and the patcher's key. Without the password the file can't be opened by anyone.
 - **Kept:** the Direct media library and offline mirror, seen after keep, sorting story viewers and the story diagnostics. These
   texts are only in English and Portuguese.
 

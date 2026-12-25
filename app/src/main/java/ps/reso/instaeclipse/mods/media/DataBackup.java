@@ -103,7 +103,7 @@ public final class DataBackup {
     static String prefEntry(String file) { return PREFS + file + ".json"; }
 
     /** A settings file as JSON: key -> {"t": type, "v": value}. */
-    static JSONObject prefsToJson(SharedPreferences p) throws Exception {
+    public static JSONObject prefsToJson(SharedPreferences p) throws Exception {
         JSONObject out = new JSONObject();
         for (Map.Entry<String, ?> e : p.getAll().entrySet()) {
             Object v = e.getValue();
@@ -124,7 +124,7 @@ public final class DataBackup {
     }
 
     /** Puts backed-up keys back; keys the backup doesn't have stay as they are. */
-    static int jsonToPrefs(JSONObject in, SharedPreferences p) {
+    public static int jsonToPrefs(JSONObject in, SharedPreferences p) {
         SharedPreferences.Editor ed = p.edit();
         int n = 0;
         for (Iterator<String> it = in.keys(); it.hasNext(); ) {

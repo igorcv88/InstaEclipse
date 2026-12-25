@@ -149,6 +149,19 @@
         <!-- Companion-app service: receives downloaded file (via ParcelFileDescriptor) from the
              Xposed module (running in Instagram's process) and writes it to the SAF folder
              whose permission belongs to the companion app. -->
+        <!-- Full backup: a private screen and service, and the pipe Instagram's half crosses in. The
+             provider answers only the one Instagram a running backup or restore asked (its uid,
+             signer and the secret of that run). -->
+        <activity android:name=".fullbackup.FullBackupActivity" android:exported="false" android:launchMode="singleTop" />
+        <service
+            android:name=".fullbackup.FullBackupService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <provider
+            android:name=".fullbackup.FullBackupProvider"
+            android:authorities="${applicationId}.fullbackup"
+            android:exported="true" />
+
         <service
             android:name=".mods.media.DownloadSaveService"
             android:exported="false"

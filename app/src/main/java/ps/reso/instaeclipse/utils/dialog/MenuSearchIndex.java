@@ -290,6 +290,7 @@ final class MenuSearchIndex {
         {R.string.ig_dialog_backup_settings, "", "showBackupRestoreOptions"},
         {R.string.ig_dialog_restore_settings, "", "showBackupRestoreOptions"},
         {R.string.ig_data_backup, "", "showBackupRestoreOptions"},
+        {R.string.fb_title, "", "showBackupRestoreOptions"},
         {R.string.ig_data_restore, "", "showBackupRestoreOptions"},
         {R.string.menu_health_title, "", "showAboutDialog"},
         {R.string.about_source, "", "showAboutDialog"},

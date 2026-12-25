@@ -322,6 +322,7 @@ All chat tools live in one InstaEclipse button in the chat header, next to the b
 | Notification fix | Repair notifications that stopped arriving |
 | Auto clear cache | Clear Instagram's media cache once it gets too big |
 | Backup and restore | All settings to a file and back |
+| Full backup | Chats, media, unsent messages, histories and settings in one password-protected file, and back |
 | Back up data | Deleted messages, analyzed profiles, followers history, hidden chats and edited post counts in one file, restored in one tap after reinstalling |
 | Feature toasts | See which features loaded when Instagram starts |
 

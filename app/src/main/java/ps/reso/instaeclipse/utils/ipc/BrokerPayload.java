@@ -30,6 +30,8 @@ public final class BrokerPayload {
     public static final String ANALYZER = "ps.reso.instaeclipse.ui.analyzer.AnalyzerActivity";
     /** The no-root patcher; it takes nothing from the caller. */
     public static final String PATCHER = "ps.reso.instaeclipse.patcher.PatchInstagramActivity";
+    /** The full backup; it asks for everything itself, on its own screen. */
+    public static final String FULL_BACKUP = "ps.reso.instaeclipse.fullbackup.FullBackupActivity";
     public static final String FRAME_REQUEST = "selectedDownloadRequest";
     public static final int MAX_PARCEL_BYTES = 600 * 1024;
     public static final int MAX_CONFIG_CHARS = 200_000;
@@ -81,7 +83,7 @@ public final class BrokerPayload {
         else if (DATA_IMPORT.equals(target)) allowed = set("target_package");
         else if (EXPORT.equals(target)) allowed = set("json_content", "file_name");
         else if (LOCATION.equals(target)) allowed = set("lat", "lng");
-        else if (THEME.equals(target) || GLASS.equals(target) || SEEK_BAR.equals(target) || PROFILE_PHOTO.equals(target) || PATCHER.equals(target)) allowed = Collections.emptySet();
+        else if (THEME.equals(target) || GLASS.equals(target) || SEEK_BAR.equals(target) || PROFILE_PHOTO.equals(target) || PATCHER.equals(target) || FULL_BACKUP.equals(target)) allowed = Collections.emptySet();
         else if (FRAME.equals(target)) allowed = set(FRAME_REQUEST);
         else if (MEDIA_CENTER.equals(target)) allowed = set("account");
         else if (ANALYZER.equals(target)) allowed = set("account", "person", "person_name");

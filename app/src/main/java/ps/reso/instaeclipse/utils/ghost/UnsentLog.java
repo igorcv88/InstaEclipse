@@ -403,6 +403,39 @@ public class UnsentLog {
         return added;
     }
 
+    /** The table itself, for the full backup. */
+    public static synchronized android.database.sqlite.SQLiteDatabase forBackup() { return database(); }
+
+    /**
+     * Rows of a backup were added behind the phone's own: puts all of them back in the order they
+     * were unsent, which is how the list is shown and which end of it the limit takes from.
+     */
+    public static synchronized void restored() {
+        var local = database();
+        local.beginTransaction();
+        try {
+            java.util.List<Long> order = new java.util.ArrayList<>();
+            try (var c = local.rawQuery("SELECT n FROM history ORDER BY event,n", null)) {
+                while (c.moveToNext()) order.add(c.getLong(0));
+            }
+            boolean sorted = true;
+            for (int i = 1; i < order.size() && sorted; i++) sorted = order.get(i) > order.get(i - 1);
+            if (!sorted) {
+                // Through negative numbers: a new number may still belong to another row.
+                try (var move = local.compileStatement("UPDATE history SET n=? WHERE n=?")) {
+                    for (int i = 0; i < order.size(); i++) {
+                        move.bindLong(1, -(i + 1L));
+                        move.bindLong(2, order.get(i));
+                        move.executeUpdateDelete();
+                    }
+                }
+                local.execSQL("UPDATE history SET n=-n");
+            }
+            local.setTransactionSuccessful();
+        } finally { local.endTransaction(); }
+        index.clear();
+    }
+
     private static long scalar(String query, String... args) {
         try (var cursor = database().rawQuery(query, args)) {
             return cursor.moveToFirst() ? cursor.getLong(0) : 0;

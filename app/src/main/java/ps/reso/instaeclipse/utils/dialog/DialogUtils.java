@@ -6002,6 +6002,14 @@ public class DialogUtils {
     private static void showBackupRestoreOptions(Context context) {
         LinearLayout layout = createSwitchLayout(context);
 
+        // Everything in one file with a password: made and opened by the app, which has the other half.
+        layout.addView(createActionRow(context, R.drawable.ic_save, I18n.t(context, R.string.fb_title), A_SUCCESS, v -> {
+            Activity a = UIHookManager.getCurrentActivity();
+            if (a == null || a.isFinishing()) return;
+            ps.reso.instaeclipse.utils.ipc.CompanionBridge.launchActivity(a, new Intent().setComponent(new ComponentName(
+                    "ps.reso.instaeclipse", ps.reso.instaeclipse.utils.ipc.BrokerPayload.FULL_BACKUP)));
+        }));
+
         layout.addView(createActionRow(context, R.drawable.ic_save, I18n.t(context, R.string.ig_dialog_backup_settings), A_SUCCESS, v -> {
             try {
                 String json = ps.reso.instaeclipse.utils.backup.SettingsBackupManager.toJson();

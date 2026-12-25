@@ -21,6 +21,9 @@ public final class AndroidSql implements Sql, AutoCloseable {
         this.db = db;
     }
 
+    /** Over a database another class opened and keeps open. */
+    public static AndroidSql over(SQLiteDatabase db) { return new AndroidSql(db); }
+
     public static AndroidSql open(File file) {
         SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null,
                 SQLiteDatabase.CREATE_IF_NECESSARY | SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING);

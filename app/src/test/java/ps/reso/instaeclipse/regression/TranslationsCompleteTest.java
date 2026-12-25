@@ -89,11 +89,11 @@ public class TranslationsCompleteTest {
     }
 
     /**
-     * This fork's own screens (media library, offline mirror, its patcher, story diagnostics) are
+     * This fork's own screens (media library, offline mirror, full backup, its patcher, story diagnostics) are
      * written in English and Portuguese only; the other languages show the English text.
      */
     private static final List<String> FORK_FILES =
-            List.of("media_library.xml", "strings_patch_instagram.xml", "story_plus_diagnostics.xml");
+            List.of("media_library.xml", "strings_full_backup.xml", "strings_patch_instagram.xml", "story_plus_diagnostics.xml");
 
     private static java.util.Set<String> forkTexts(File res) throws Exception {
         java.util.Set<String> out = new TreeSet<>();

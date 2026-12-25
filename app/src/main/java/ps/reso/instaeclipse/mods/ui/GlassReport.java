@@ -25,6 +25,7 @@ public final class GlassReport {
             } catch (ReflectiveOperationException ignored) {}
         }
         return "on: " + (on.isEmpty() ? "none" : String.join(", ", on)) + '\n'
+                + "Reel comments: " + GlassSheetHook.commentStatus + '\n'
                 + materials()
                 + "refraction: " + (Build.VERSION.SDK_INT < 33 ? "needs Android 13" : GlassLook.broken ? "off after an error" : "available") + '\n'
                 + "panes drawn: " + GlassPane.drawn() + '\n'
@@ -46,3 +47,4 @@ public final class GlassReport {
         return out.toString();
     }
 }
+

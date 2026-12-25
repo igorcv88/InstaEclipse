@@ -103,6 +103,101 @@ public final class GlassSheetHook {
         }
     }
 
+    private static final Set<View> commentRoots = Collections.newSetFromMap(new WeakHashMap<>());
+    static volatile String commentStatus = "not opened";
+
+    /** Bound to the comments fragment, never to arbitrary share, profile or story sheets. */
+    public static void commentsOpened(View comments) {
+        if (!on() || !comments.isAttachedToWindow() || !commentRoots.add(comments)) return;
+        try {
+            CommentOverlay overlay = new CommentOverlay(comments);
+            comments.addOnAttachStateChangeListener(overlay);
+            comments.getViewTreeObserver().addOnPreDrawListener(overlay);
+            commentStatus = "waiting for Reel";
+        } catch (Throwable t) {
+            commentRoots.remove(comments);
+            commentStatus = "listener unavailable";
+        }
+    }
+
+    private static final class CommentOverlay implements android.view.ViewTreeObserver.OnPreDrawListener,
+            View.OnAttachStateChangeListener {
+        final View comments;
+        final SheetBackdrop finder = new SheetBackdrop();
+        final Rect visible = new Rect();
+        View video, clips;
+        long nextLookup;
+        boolean adjusted;
+
+        CommentOverlay(View comments) { this.comments = comments; }
+
+        @Override public void onViewAttachedToWindow(View v) {}
+        @Override public void onViewDetachedFromWindow(View v) {
+            v.removeOnAttachStateChangeListener(this);
+            if (v.getViewTreeObserver().isAlive()) v.getViewTreeObserver().removeOnPreDrawListener(this);
+            commentRoots.remove(v);
+            video = clips = null;
+        }
+
+        @Override public boolean onPreDraw() {
+            try {
+                if (!on() || !comments.isShown() || clipsVideoId == 0) return true;
+                View decor = comments.getRootView();
+                if (video == null || !video.isShown() || !video.getGlobalVisibleRect(visible)) {
+                    long now = SystemClock.uptimeMillis();
+                    if (now < nextLookup) return true;
+                    nextLookup = now + 240;
+                    clips = clipsPagerId == 0 ? null : decor.findViewById(clipsPagerId);
+                    if (clips == null || !clips.isShown())
+                        clips = rootClipsId == 0 ? null : decor.findViewById(rootClipsId);
+                    video = clips == null ? null : finder.findActiveVideoBox(clips, 0);
+                    if (video == null) { commentStatus = "no visible Reel"; return true; }
+                    adjusted = false;
+                }
+                for (View v = video; v != null; v = v.getParent() instanceof View parent ? parent : null) {
+                    if (expandPreview(v, decor.getWidth(), decor.getHeight())) {
+                        commentStatus = "preview transform removed";
+                        adjusted = true;
+                    }
+                    if (v == clips) {
+                        // Some builds transform the entire root above the pager.
+                        if (rootClipsId != 0 && clips.getId() != rootClipsId) {
+                            for (View q = clips.getParent() instanceof View p ? p : null;
+                                 q != null && q != decor; q = q.getParent() instanceof View p ? p : null) {
+                                if (q.getId() != rootClipsId) continue;
+                                if (expandPreview(q, decor.getWidth(), decor.getHeight())) {
+                                    commentStatus = "preview root transform removed";
+                                    adjusted = true;
+                                }
+                                break;
+                            }
+                        }
+                        break;
+                    }
+                }
+                if (!adjusted) commentStatus = "no full-size scaled layer";
+            } catch (Throwable t) {
+                commentStatus = "preview inspection failed";
+                onViewDetachedFromWindow(comments);
+            }
+            return true;
+        }
+    }
+
+    /** Undo only a portrait, uniformly reduced preview. Never resize a surface or a feed row. */
+    static boolean expandPreview(View v, int width, int height) {
+        if (v instanceof SurfaceView || width <= 0 || height <= width
+                || v.getWidth() < width * .88f || v.getHeight() < height * .65f
+                || v.getRotation() != 0f || Math.abs(v.getTranslationX()) > width * .20f) return false;
+        float sx = v.getScaleX(), sy = v.getScaleY();
+        if (sx < .25f || sx >= .9999f || Math.abs(sx - sy) > .025f) return false;
+        v.setScaleX(1f);
+        v.setScaleY(1f);
+        v.setTranslationX(0f);
+        v.setTranslationY(0f);
+        return true;
+    }
+
     /** Outer sheet containers found per window, kept: apply() runs on every layout. */
     private static final Map<View, List<WeakReference<View>>> outers = new WeakHashMap<>();
     private static final Map<View, Long> lastScan = new WeakHashMap<>();

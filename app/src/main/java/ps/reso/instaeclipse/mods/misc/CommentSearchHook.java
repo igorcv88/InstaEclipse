@@ -209,7 +209,12 @@ public class CommentSearchHook {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                             if (param.thisObject != null) lastFragment = new java.lang.ref.WeakReference<>(param.thisObject);
-                            if (FeatureFlags.commentSearch && param.args[0] instanceof View root) root.post(() -> addPill(host(root)));
+                            if (param.args[0] instanceof View root) {
+                                root.post(() -> {
+                                    ps.reso.instaeclipse.mods.ui.GlassSheetHook.commentsOpened(root);
+                                    if (FeatureFlags.commentSearch) addPill(host(root));
+                                });
+                            }
                         }
                     });
                     frags++;
@@ -1624,3 +1629,4 @@ public class CommentSearchHook {
         up.recycle();
     }
 }
+

@@ -35,6 +35,29 @@ public class GlassPinnedBarTest {
         bar.addView(icon);
     }
 
+    @Test public void reelCommentsLeaveTheFullSizeLayerBehindTheSheet() {
+        outer.layout(0, 0, 1440, 3120);
+        outer.setScaleX(.66f);
+        outer.setScaleY(.66f);
+        outer.setTranslationY(-480f);
+        assertTrue(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        assertEquals(1f, outer.getScaleX(), 0f);
+        assertEquals(1f, outer.getScaleY(), 0f);
+        assertEquals(0f, outer.getTranslationY(), 0f);
+        assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
+    }
+
+    @Test public void previewExcludesSmallAndNonUniformLayers() {
+        outer.layout(0, 0, 600, 700);
+        outer.setScaleX(.6f);
+        outer.setScaleY(.6f);
+        assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        outer.layout(0, 0, 1440, 3120);
+        outer.setScaleY(1f);
+        assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        assertEquals(.6f, outer.getScaleX(), 0f);
+    }
+
     @Test public void aBarScrolledAwayComesBackWithItsIcons() {
         GlassPinnedBar p = new GlassPinnedBar();
         icon.setAlpha(0.8f);
@@ -103,3 +126,4 @@ public class GlassPinnedBarTest {
         assertEquals("too close for glass each", 0, GlassDrops.radius(new float[]{850, 900}, 1080, 200, 3), 0);
     }
 }
+

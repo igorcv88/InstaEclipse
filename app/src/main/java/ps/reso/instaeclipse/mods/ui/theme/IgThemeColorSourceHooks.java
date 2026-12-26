@@ -217,13 +217,10 @@ final class IgThemeColorSourceHooks {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     if (composeDrawDepth == 0 || NotesThemeGuard.inNotes()) return;
                     JitGuard.tick(p.method);
+                    if (!active()) return;
                     int c = (Integer) p.args[0];
-                    if (active()) {
-                        int r = IgColorRemapEngine.remap(c);
-                        if (r != c) p.args[0] = r;
-                    } else if (IgThemeEngine.isNightNow() && IgThemeHook.darkCanvasBackground(c)) {
-                        p.args[0] = android.graphics.Color.BLACK;
-                    }
+                    int r = IgColorRemapEngine.remap(c);
+                    if (r != c) p.args[0] = r;
                 }
             });
             if (Build.VERSION.SDK_INT >= 29) {
@@ -232,14 +229,10 @@ final class IgThemeColorSourceHooks {
                         if (composeDrawDepth == 0 || NotesThemeGuard.inNotes()) return;
                         JitGuard.tick(p.method);
                         long c = (Long) p.args[0];
-                        if (!android.graphics.Color.isSrgb(c)) return;
+                        if (!active() || !android.graphics.Color.isSrgb(c)) return;
                         int argb = android.graphics.Color.toArgb(c);
-                        if (active()) {
-                            int r = IgColorRemapEngine.remap(argb);
-                            if (r != argb) p.args[0] = android.graphics.Color.pack(r);
-                        } else if (IgThemeEngine.isNightNow() && IgThemeHook.darkCanvasBackground(argb)) {
-                            p.args[0] = android.graphics.Color.pack(android.graphics.Color.BLACK);
-                        }
+                        int r = IgColorRemapEngine.remap(argb);
+                        if (r != argb) p.args[0] = android.graphics.Color.pack(r);
                     }
                 });
             }

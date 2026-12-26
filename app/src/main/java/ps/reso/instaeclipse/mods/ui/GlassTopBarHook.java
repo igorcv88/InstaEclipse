@@ -941,14 +941,7 @@ public final class GlassTopBarHook {
                         pane.backdropOwnRect = true;
                         pane.profileGradient = true;
                     }
-                    if (tabs instanceof ViewGroup row) {
-                        for (int j = 0; j < row.getChildCount(); j++) {
-                            View child = row.getChildAt(j);
-                            if (child.getWidth() >= tabs.getWidth() * .9f
-                                    && solidFill(child.getBackground()) != 0)
-                                clear(child);
-                        }
-                    }
+                    clearNestedFills(tabs, tabs.getWidth(), 0);
                     // Clear solid bands on every wrapper up through profile_header_container and tab_appbar
                     // so the grid/content behind appBar is never hidden by an opaque black strip.
                     for (View strip = tabs.getParent() instanceof View p ? p : null; strip != null;
@@ -966,6 +959,18 @@ public final class GlassTopBarHook {
             reach(g, host, frame, scrolled, 10);
             g.fadeFraction = 1f;
             g.backdropOwnRect = true;
+        }
+
+        private void clearNestedFills(View v, int minWidth, int depth) {
+            if (!(v instanceof ViewGroup row) || depth > 4) return;
+            for (int j = 0; j < row.getChildCount(); j++) {
+                View child = row.getChildAt(j);
+                if (child.getWidth() >= minWidth * .85f && !(child.getBackground() instanceof TopGlass)
+                        && solidFill(child.getBackground()) != 0) {
+                    clear(child);
+                }
+                clearNestedFills(child, minWidth, depth + 1);
+            }
         }
 
         private static int solidFill(Drawable bg) {
@@ -1463,7 +1468,12 @@ public final class GlassTopBarHook {
         private final GlassLook.BackdropIntercept coverIntercept = GlassSheetHook.videoCoverIntercept();
 
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {
-            if (branch == null || !(branch.getParent() instanceof ViewGroup parent)) return;
+            if (branch == null) return;
+            for (int up = 0; up < 3 && branch.getParent() instanceof ViewGroup p && p.getChildCount() == 1
+                    && p.getId() != android.R.id.content; up++) {
+                branch = p;
+            }
+            if (!(branch.getParent() instanceof ViewGroup parent)) return;
             int idx = parent.indexOfChild(branch);
             float bz = branch.getZ();
             // What Android draws before the bar: lower Z first, then the earlier siblings of the

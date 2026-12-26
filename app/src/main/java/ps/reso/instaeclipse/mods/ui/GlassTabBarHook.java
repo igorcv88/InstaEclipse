@@ -200,27 +200,21 @@ public final class GlassTabBarHook {
     private static synchronized void installFeedTexture(DexKitBridge bridge, ClassLoader cl) {
         if (Build.VERSION.SDK_INT < 31 || feedHooked || !feedGlass()) return;
         try {
-            int hooked = 0;
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
                     MethodMatcher.create().name("getEnforceTextureView").paramCount(0).returnType("boolean")))) {
-                if (!md.isMethod()) continue;
-                try {
-                    Method method = md.getMethodInstance(cl);
-                    if (!ViewGroup.class.isAssignableFrom(method.getDeclaringClass())) continue;
-                    XposedBridge.hookMethod(method, new XC_MethodHook() {
-                        @Override protected void beforeHookedMethod(MethodHookParam param) {
-                            JitGuard.tick(param.method);
-                            if (!feedGlass()) return;
-                            feedRequested = true;
-                            param.setResult(true);
-                        }
-                    });
-                    hooked++;
-                } catch (Throwable ignored) {}
-            }
-            if (hooked > 0) {
+                if (!md.isMethod() || !md.getClassName().endsWith(".MediaFrameLayout")) continue;
+                Method method = md.getMethodInstance(cl);
+                if (!ViewGroup.class.isAssignableFrom(method.getDeclaringClass())) continue;
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
+                        JitGuard.tick(param.method);
+                        if (!feedGlass()) return;
+                        feedRequested = true;
+                        param.setResult(true);
+                    }
+                });
                 feedHooked = true;
-                ModuleLog.line(TAG + "✅ feed texture playback hooks: " + hooked);
+                break;
             }
         } catch (Throwable t) {
             ModuleLog.error(TAG + "feed texture: " + t.getClass().getSimpleName());
@@ -1395,6 +1389,10 @@ public final class GlassTabBarHook {
             View previous = g.getChildAt(last[0]);
             if (previous.isShown() && previous.getWidth() > 0) return previous;
         }
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View first = g.getChildAt(i);
+            if (first.isShown() && first.getWidth() > 0) return first;
+        }
         return null;
     }
 
@@ -1403,7 +1401,13 @@ public final class GlassTabBarHook {
             View child = tab.getChildAt(i);
             if (child.getVisibility() != View.VISIBLE) continue;
             if (child.isSelected() || child.isActivated()) return true;
-            if (depth < 2 && child instanceof ViewGroup group && hasActiveIcon(group, depth+1)) return true;
+            Drawable bg = child.getBackground();
+            if (bg != null) {
+                for (int st : bg.getState()) {
+                    if (st == android.R.attr.state_selected || st == android.R.attr.state_activated) return true;
+                }
+            }
+            if (depth < 4 && child instanceof ViewGroup group && hasActiveIcon(group, depth + 1)) return true;
         }
         return false;
     }
@@ -1417,9 +1421,10 @@ public final class GlassTabBarHook {
         for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).isPressed()) pressed = i + 1;
         int[] was = tabState.get(bar);
         if (was == null) { tabState.put(bar, new int[]{idx, pressed}); return false; }
-        boolean tabChanged = was[0] != idx;
+        int effectiveIdx = idx >= 0 ? idx : was[0];
+        boolean tabChanged = was[0] != effectiveIdx;
         if (tabChanged || was[1] != pressed) {
-            was[0] = idx;
+            was[0] = effectiveIdx;
             was[1] = pressed;
             bar.invalidate();
         }

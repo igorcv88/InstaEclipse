@@ -230,13 +230,17 @@ final class DirectInlinePreview {
                         DirectTrace.event(account, thread, key, "inline_compose", "result=scope_wait");
                         final String targetThread = thread;
                         final ImportRequest pending = ImportRequest.forMessage(DirectStoreScanner.HOST, account, targetThread, key, fromMe);
-                        row.postDelayed(() -> {
-                            if (!row.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
-                            CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
-                            if (later == null || !later.accountId.equals(account) || !later.threadId.equals(targetThread)) return;
-                            DirectScreen.note(activity, later.accountId, later.threadId);
-                            requestCompose(row, activity, later, pending);
-                        }, 220);
+                        final boolean[] dispatched = {false};
+                        for (int delay : new int[]{220, 600, 1200}) {
+                            row.postDelayed(() -> {
+                                if (dispatched[0] || !row.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
+                                CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
+                                if (later == null || !later.accountId.equals(account) || !later.threadId.equals(targetThread)) return;
+                                dispatched[0] = true;
+                                DirectScreen.note(activity, later.accountId, later.threadId);
+                                requestCompose(row, activity, later, pending);
+                            }, delay);
+                        }
                         return;
                     }
                     if (!foreground.accountId.equals(account) || !foreground.threadId.equals(thread)) {
@@ -686,21 +690,25 @@ final class DirectInlinePreview {
                         for (Field hidden : hiddenFields) {
                             if (hidden.get(call.args[0]) instanceof View view) waitingNatives.add(view);
                         }
-                        container.postDelayed(() -> {
-                            if (!container.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
-                            CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
-                            if (later == null || !later.accountId.equals(account) || !later.threadId.equals(thread)) return;
-                            DirectScreen.note(activity, later.accountId, later.threadId);
-                            ImportRequest sel = ImportRequest.forMessage(DirectStoreScanner.HOST, account, thread, key, isFromMe);
-                            if (!sel.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
-                            noteBound(container, account, thread);
-                            Binding b = request(container, activity, later, sel);
-                            b.visual = resize;
-                            b.ephemeral = true;
-                            b.hidden = waitingNatives.toArray(new View[0]);
-                            b.hiddenVisibility = new int[b.hidden.length];
-                            start(container, activity, later, sel, b);
-                        }, 220);
+                        final boolean[] dispatched = {false};
+                        for (int delay : new int[]{220, 600, 1200}) {
+                            container.postDelayed(() -> {
+                                if (dispatched[0] || !container.isAttachedToWindow() || !FeatureFlags.directMediaLibrary) return;
+                                CurrentConversation.Snapshot later = CurrentConversation.resolve(activity);
+                                if (later == null || !later.accountId.equals(account) || !later.threadId.equals(thread)) return;
+                                dispatched[0] = true;
+                                DirectScreen.note(activity, later.accountId, later.threadId);
+                                ImportRequest sel = ImportRequest.forMessage(DirectStoreScanner.HOST, account, thread, key, isFromMe);
+                                if (!sel.fromMe) UnsentMarkerHook.bindDirect(container, account, thread, key, null);
+                                noteBound(container, account, thread);
+                                Binding b = request(container, activity, later, sel);
+                                b.visual = resize;
+                                b.ephemeral = true;
+                                b.hidden = waitingNatives.toArray(new View[0]);
+                                b.hiddenVisibility = new int[b.hidden.length];
+                                start(container, activity, later, sel, b);
+                            }, delay);
+                        }
                         return;
                     }
                     if (!foreground.accountId.equals(account) || !foreground.threadId.equals(thread)) {

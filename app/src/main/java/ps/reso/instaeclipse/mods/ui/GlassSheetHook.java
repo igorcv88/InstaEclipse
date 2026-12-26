@@ -430,16 +430,17 @@ public final class GlassSheetHook {
             if (item.getVisibility() != View.VISIBLE) continue;
             if (item.getWidth() >= .72f * width && item.getHeight() >= 40 * density) {
                 Drawable bg = item.getBackground();
-                if (bg != null && !(bg instanceof SheetGlass)) {
+                if (bg != null && !(bg instanceof SheetGlass) && !clearedInner.containsKey(item)) {
                     Drawable shape = shapeOf(bg);
                     int fill = fillColor(shape);
                     android.content.res.ColorStateList tint = item.getBackgroundTintList();
                     if (fill == 0 && tint != null) fill = tint.getDefaultColor();
+                    if (fill == 0) fill = sampleDrawableCenter(bg);
                     if (Color.alpha(fill) >= 200 && neutralNear(fill, ANY_NEUTRAL)) {
                         boolean dark = GlassLook.luminance(fill | 0xFF000000) < 0.5f;
-                        int glassFill = dark ? 0x22FFFFFF : 0x14000000;
-                        int rimColor = dark ? 0x33FFFFFF : 0x24000000;
-                        if (shape instanceof GradientDrawable gd) {
+                        int glassFill = dark ? 0x26FFFFFF : 0x16000000;
+                        int rimColor = dark ? 0x38FFFFFF : 0x24000000;
+                        if (shape instanceof GradientDrawable) {
                             bg.mutate();
                             Drawable mutated = shapeOf(bg);
                             if (mutated instanceof GradientDrawable mgd) {
@@ -448,14 +449,39 @@ public final class GlassSheetHook {
                                 mgd.setStroke(Math.max(1, Math.round(density)), rimColor);
                                 if (tint != null) item.setBackgroundTintList(null);
                             }
-                        } else if (item instanceof ViewGroup) {
-                            if (!clearedInner.containsKey(item)) clearedInner.put(item, bg);
-                            item.setBackground(null);
+                        } else {
+                            clearedInner.put(item, bg);
+                            GradientDrawable cardGlass = new GradientDrawable();
+                            cardGlass.setColor(glassFill);
+                            cardGlass.setCornerRadius(16f * density);
+                            cardGlass.setStroke(Math.max(1, Math.round(density)), rimColor);
+                            item.setBackground(cardGlass);
+                            if (tint != null) item.setBackgroundTintList(null);
                         }
                     }
                 }
             }
             clearStoryCards(item, width, depth + 1);
+        }
+    }
+
+    private static int sampleDrawableCenter(Drawable bg) {
+        try {
+            Rect b = bg.getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return 0;
+            if (probe == null) {
+                probe = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888);
+                probeCanvas = new Canvas(probe);
+            }
+            probe.eraseColor(Color.TRANSPARENT);
+            int save = probeCanvas.save();
+            probeCanvas.scale(4f / b.width(), 4f / b.height());
+            probeCanvas.translate(-b.left, -b.top);
+            bg.draw(probeCanvas);
+            probeCanvas.restoreToCount(save);
+            return probe.getPixel(2, 2);
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 

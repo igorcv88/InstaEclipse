@@ -137,47 +137,74 @@ public final class PostReelDownloadButtons {
         }
     }
 
-    /** Returns {saveCenterX, saveCenterY} when host draws a feed action bar row, else null. */
+    /** Returns {saveCenterX, saveCenterY} in host pixels when host draws a feed action bar row, else null. */
     private static int[] saveAnchor(ViewGroup host) {
         float d = host.getResources().getDisplayMetrics().density;
         int w = host.getWidth(), h = host.getHeight();
         if (w < 240 * d || h < 36 * d || h > 128 * d) return null;
-        int[] pixels = drawBar(host, host.findViewWithTag(POST_TAG), 0, 0, w, h);
+        final int step = 4;
+        int sw = Math.max(1, w / step), sh = Math.max(1, h / step);
+        int[] pixels = drawBarScaled(host, host.findViewWithTag(POST_TAG), sw, sh, step);
         if (pixels == null) return null;
         int bg = dominant(pixels);
-        // Locate the isolated Save glyph near the right edge first so carousel dots above
-        // or "Liked by..." below in taller IG 460 LithoViews never pollute the horizontal scan.
-        int edge = Math.max(0, w - Math.round(52 * d));
+        float sd = d / step;
+        int edge = Math.max(0, sw - Math.round(52 * sd));
         int saveTop = -1, saveBottom = -1;
-        for (int y = 0; y < h; y++) {
+        for (int y = 0; y < sh; y++) {
             int rowInk = 0;
-            for (int x = edge; x < w; x++) if (pixels[y * w + x] != bg) rowInk++;
-            if (rowInk >= 2) {
+            for (int x = edge; x < sw; x++) if (pixels[y * sw + x] != bg) rowInk++;
+            if (rowInk >= 1) {
                 if (saveTop < 0) saveTop = y;
                 saveBottom = y;
-            } else if (saveTop >= 0 && saveBottom - saveTop >= Math.round(12 * d)) {
+            } else if (saveTop >= 0 && saveBottom - saveTop >= Math.max(2, Math.round(12 * sd))) {
                 break;
             } else {
                 saveTop = saveBottom = -1;
             }
         }
         int bandH = saveBottom - saveTop + 1;
-        if (saveTop < 0 || bandH < Math.round(12 * d) || bandH > Math.round(44 * d)) return null;
-        int groups = 0, gap = w, saveLeft = -1, saveRight = -1, first = w;
-        for (int x = 0; x < w; x++) {
+        if (saveTop < 0 || bandH < Math.max(2, Math.round(12 * sd)) || bandH > Math.round(44 * sd) + 2) return null;
+        int groups = 0, gap = sw, saveLeft = -1, saveRight = -1, first = sw;
+        for (int x = 0; x < sw; x++) {
             int ink = 0;
-            for (int y = saveTop; y <= saveBottom; y++) if (pixels[y * w + x] != bg) ink++;
-            if (ink < 2) { gap++; continue; }
-            if (gap >= 5 * d) {
+            for (int y = saveTop; y <= saveBottom; y++) if (pixels[y * sw + x] != bg) ink++;
+            if (ink < 1) { gap++; continue; }
+            if (gap >= Math.max(1, Math.round(5 * sd))) {
                 groups++;
-                if (x > w - 60 * d && gap >= 36 * d && groups >= 3 && first < 42 * d) saveLeft = x;
+                if (x > sw - Math.round(60 * sd) && gap >= Math.round(32 * sd) && groups >= 3 && first < Math.round(44 * sd)) saveLeft = x;
             }
             if (saveLeft >= 0) saveRight = x;
             first = Math.min(first, x);
             gap = 0;
         }
-        if (saveLeft < 0 || saveRight < saveLeft || gap < 2 * d || gap >= 40 * d) return null;
-        return new int[]{(saveLeft + saveRight) / 2, (saveTop + saveBottom) / 2};
+        if (saveLeft < 0 || saveRight < saveLeft || gap < 1 || gap >= Math.round(42 * sd)) return null;
+        return new int[]{((saveLeft + saveRight) / 2) * step, ((saveTop + saveBottom) / 2) * step};
+    }
+
+    private static int[] drawBarScaled(ViewGroup host, View button, int sw, int sh, int step) {
+        View bar = null;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            if (host.getChildAt(i) != button) { bar = host.getChildAt(i); break; }
+        }
+        if (litho(host)) {
+            if (hasVideoLayer(host, 0)) return null;
+            bar = host;
+        }
+        if (bar == null || bar.getWidth() == 0 || sw <= 0 || sh <= 0) return null;
+        try {
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            c.scale(1f / step, 1f / step);
+            if (bar != host) c.translate(bar.getLeft(), bar.getTop());
+            bar.draw(c);
+            int[] px = new int[sw * sh];
+            bm.getPixels(px, 0, sw, 0, 0, sw, sh);
+            bm.recycle();
+            return px;
+        } catch (Throwable t) {
+            onceError("probe", "bar draw failed: " + t);
+            return null;
+        }
     }
 
     private static boolean compactActions(ViewGroup host) {
@@ -191,7 +218,7 @@ public final class PostReelDownloadButtons {
     // Litho owns its mounted children. Keep the action outside that mount list.
     private static final Map<View, java.lang.ref.WeakReference<ImageView>> overlays = new WeakHashMap<>();
 
-    private static void mountAction(ViewGroup host, Object media) {
+    private static void mountAction(ViewGroup host, Object media, int[] savePos) {
         ViewParent parent = host.getParent();
         while (parent instanceof View v && !(parent instanceof FrameLayout)) parent = v.getParent();
         if (!(parent instanceof FrameLayout frame)) return;
@@ -200,7 +227,7 @@ public final class PostReelDownloadButtons {
         if (action == null) return;
         float density = host.getResources().getDisplayMetrics().density;
         int size = Math.round(44*density);
-        int[] savePos = saveAnchor(host);
+        if (savePos == null) savePos = saveAnchor(host);
         final int offsetX = savePos != null
                 ? savePos[0] - Math.round(46 * density) - size / 2
                 : host.getWidth() - Math.round(74 * density) - size / 2;
@@ -250,8 +277,8 @@ public final class PostReelDownloadButtons {
         frame.getViewTreeObserver().addOnPreDrawListener(tracker);
     }
 
-    private static void connect(ViewGroup host, Object media) {
-        if (litho(host)) { mountAction(host, media); return; }
+    private static void connect(ViewGroup host, Object media, int[] savePos) {
+        if (litho(host)) { mountAction(host, media, savePos); return; }
         BOUND.put(host, new java.lang.ref.WeakReference<>(media));
         if (WATCHED.put(host, Boolean.TRUE) == null)
             host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
@@ -280,22 +307,32 @@ public final class PostReelDownloadButtons {
     private static void inspectRow(View row, Object model, Object extra) {
         Object generation = new Object();
         GENERATIONS.put(row, generation);
-        row.post(() -> {
+        inspectRowAttempt(row, model, extra, generation, false);
+    }
+
+    private static void inspectRowAttempt(View row, Object model, Object extra, Object generation, boolean retried) {
+        Runnable run = () -> {
             try {
                 if (GENERATIONS.get(row) != generation || !postsOn() || !row.isAttachedToWindow()) return;
                 ViewGroup host = hostOf(row, 0);
                 if (host == null) return;
                 invalidateBinding(host);
-                if (!compactActions(host)) return;
+                int[] savePos = saveAnchor(host);
+                if (savePos == null) {
+                    if (!retried) inspectRowAttempt(row, model, extra, generation, true);
+                    return;
+                }
                 candidates++;
                 Object media = mediaIn(model, 4);
                 if (media == null) media = mediaIn(extra, 4);
                 if (media == null) media = mediaNear(row, 4);
                 if (media == null) { lastPost = "no post in the row"; return; }
                 bound++;
-                connect(host, media);
+                connect(host, media, savePos);
             } catch (Throwable t) { onceError("feed-row", "post bind: " + t.getClass().getSimpleName()); }
-        });
+        };
+        if (retried) row.postDelayed(run, 160);
+        else row.post(run);
     }
 
     private static void installBinders(DexKitBridge bridge, ClassLoader cl) {
@@ -333,11 +370,11 @@ public final class PostReelDownloadButtons {
                                 GENERATIONS.put(row, pass);
                                 host.post(() -> {
                                     if (host.isAttachedToWindow() && GENERATIONS.get(row) == pass && postsOn()) {
-                                        try { mountAction(host, model); }
+                                        try { mountAction(host, model, null); }
                                         catch (Throwable t) { onceError("mount", "post bind: " + t.getClass().getSimpleName()); }
                                     }
                                 });
-                            } else connect(host, media);
+                            } else connect(host, media, null);
                         }
                     });
                     binders++;

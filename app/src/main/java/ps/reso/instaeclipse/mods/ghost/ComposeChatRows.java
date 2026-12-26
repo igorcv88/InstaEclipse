@@ -35,7 +35,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * place on screen of every visible message the function accepts, so nothing of Compose itself is touched.
  * Found by the row key prefix it uses and that shape. 451 and 452 have a lookup without this method.
  */
-final class ComposeChatRows {
+public final class ComposeChatRows {
 
     private static final String TAG = "(InstaEclipse | ComposeChat) ";
     private static final String ROW_KEY = "DIRECT_THREAD_MESSAGE_LIST:DIRECT_THREAD_MESSAGE_ROW:";
@@ -43,9 +43,9 @@ final class ComposeChatRows {
     private static final String FUNCTION1 = "kotlin.jvm.functions.Function1";
 
     /** A visible message, in pixels of the host view. */
-    static final class Row {
-        final Object message;
-        final float top, bottom;
+    public static final class Row {
+        public final Object message;
+        public final float top, bottom;
         private final List<String> ids;
 
         Row(Object message, float top, float bottom) {
@@ -60,7 +60,7 @@ final class ComposeChatRows {
         }
 
         /** True when {@code other} is this row's message, also as another object with the same id. */
-        boolean shows(Object other) {
+        public boolean shows(Object other) {
             try { return message == other || hasId(other, ids); } catch (IllegalAccessException e) { return false; }
         }
     }
@@ -72,7 +72,7 @@ final class ComposeChatRows {
     private ComposeChatRows() {}
 
     /** False when this Instagram version has no such lookup: then only the RecyclerView is supported. */
-    static synchronized boolean install(DexKitBridge bridge, ClassLoader loader) {
+    public static synchronized boolean install(DexKitBridge bridge, ClassLoader loader) {
         if (searched) return visibleRows != null;
         searched = true;
         try {
@@ -103,7 +103,7 @@ final class ComposeChatRows {
 
     /** The Compose chat on screen in {@code screen}, or null when the chat uses the RecyclerView. */
     @SuppressLint("DiscouragedApi")
-    static View hostIn(View screen) {
+    public static View hostIn(View screen) {
         if (visibleRows == null) return null;
         int id = screen.getResources().getIdentifier("direct_thread_lazy_column_host", "id", screen.getContext().getPackageName());
         if (id == 0) return null;
@@ -130,7 +130,7 @@ final class ComposeChatRows {
     }
 
     /** The visible messages {@code wanted} accepts, top and bottom cut off at the edges of the chat. Main thread. */
-    static List<Row> rows(View host, Predicate<Object> wanted) {
+    public static List<Row> rows(View host, Predicate<Object> wanted) {
         try {
             Object lookup = lookupOf(host);
             if (lookup == null) return Collections.emptyList();
@@ -179,7 +179,7 @@ final class ComposeChatRows {
     }
 
     /** True when both lists hold the same messages at the same places. */
-    static boolean samePlaces(List<Row> a, List<Row> b) {
+    public static boolean samePlaces(List<Row> a, List<Row> b) {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
             Row x = a.get(i), y = b.get(i);

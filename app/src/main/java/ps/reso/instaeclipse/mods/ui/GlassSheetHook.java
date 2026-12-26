@@ -52,7 +52,7 @@ public final class GlassSheetHook {
     private static final Map<Drawable, Integer> bubbleOriginal = new WeakHashMap<>();
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
     private static int storyRootId;
-    private static int sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
+    private static int storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
     private static boolean idsResolved, logged, clearedLogged, blurFailLogged, softwareLogged;
@@ -83,6 +83,7 @@ public final class GlassSheetHook {
         try {
             if (!idsResolved) {
                 String pkg = a.getPackageName();
+                storyListId = a.getResources().getIdentifier("mimicry_menu_bottom_sheet_list", "id", pkg);
                 storyRootId = a.getResources().getIdentifier("reel_viewer_root", "id", pkg);
                 sheetId = a.getResources().getIdentifier("layout_container_bottom_sheet", "id", pkg);
                 outerId = a.getResources().getIdentifier("bottom_sheet_container", "id", pkg);
@@ -132,8 +133,44 @@ public final class GlassSheetHook {
         boolean adjusted;
         View filledVideo;
         float appliedScale;
+        final int[] position = new int[2];
+        View shifted;
+        float originalY, appliedY;
+
+        void restoreShift() {
+            if (shifted != null && shifted.getTranslationY() == appliedY) shifted.setTranslationY(originalY);
+            shifted = null;
+        }
+
+        void alignPreview() {
+            if (shifted != null && (shifted != video || video.getTranslationY() != appliedY)) restoreShift();
+            if (video instanceof SurfaceView || video.getId() != clipsVideoId
+                    || video.getWidth() < .95f * clips.getWidth() || video.getRotation() != 0f
+                    || clips.getHeight() <= clips.getWidth() || video.getScaleY() < .99f) {
+                restoreShift();
+                return;
+            }
+            clips.getLocationInWindow(position);
+            int origin = position[1], originX = position[0];
+            video.getLocationInWindow(position);
+            int left = position[0], top = position[1] - origin;
+            comments.getLocationInWindow(position);
+            int exposed = position[1] - origin;
+            if (Math.abs(left - originX) > clips.getWidth() * .2f) { restoreShift(); return; }
+            if (shifted != null) top -= Math.round(appliedY - originalY);
+            int delta = previewShift(top, Math.round(video.getHeight() * video.getScaleY()),
+                    clips.getHeight(), exposed);
+            if (delta == 0) { restoreShift(); return; }
+            if (shifted == null) originalY = video.getTranslationY();
+            shifted = video;
+            appliedY = originalY + delta;
+            if (video.getTranslationY() != appliedY) video.setTranslationY(appliedY);
+            adjusted = true;
+            commentStatus = "preview aligned";
+        }
 
         void resetFill() {
+            restoreShift();
             if (filledVideo != null && filledVideo.getScaleX() == appliedScale && filledVideo.getScaleY() == appliedScale) {
                 filledVideo.setScaleX(1f);
                 filledVideo.setScaleY(1f);
@@ -195,10 +232,11 @@ public final class GlassSheetHook {
                         break;
                     }
                 }
+                alignPreview();
                 GlassProbe.record("reel", video, clips);
-                if (video.getScaleX() == 1f && video.getScaleY() == 1f
+                if (video.getId() != clipsVideoId && shifted == null && video.getScaleX() == 1f && video.getScaleY() == 1f
                         && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
-                    int[] pos = new int[2];
+                    int[] pos = position;
                     video.getLocationInWindow(pos);
                     int videoY = pos[1];
                     clips.getLocationInWindow(pos);
@@ -219,6 +257,14 @@ public final class GlassSheetHook {
             }
             return true;
         }
+    }
+
+    // The sheet covers the bottom of the image. Align its top without zooming if the
+    // player is tall enough to cover the entire exposed area, including asymmetric insets.
+    static int previewShift(int top, int height, int pager, int exposed) {
+        if (pager <= 0 || height < pager * .65f || top <= 0 || top > pager * .32f
+                || exposed <= 0 || exposed >= pager || exposed > height) return 0;
+        return -top;
     }
 
     /** Undo only a portrait, uniformly reduced preview. Never resize a surface or a feed row. */
@@ -368,6 +414,7 @@ public final class GlassSheetHook {
                 }
             }
             View story = storyRootId == 0 ? null : sheet.getRootView().findViewById(storyRootId);
+            View storyList = storyListId == 0 ? null : sheet.findViewById(storyListId);
             boolean storyMenu = story != null && story.isShown() && sheet.getHeight() > 0
                     && sheet.getHeight() < sheet.getRootView().getHeight() * .8f;
             if (storyMenu && carrier == null && sheet.getWidth() > 0) {
@@ -412,7 +459,12 @@ public final class GlassSheetHook {
             clearInner(carrier, color, remapped, carrier.getWidth(), 0);
             if (storyMenu) {
                 GlassProbe.record("storySheet", sheet, carrier);
-                clearStoryCards(sheet, sheet.getWidth(), 0);
+                if (storyList instanceof ViewGroup list && list.isShown()) {
+                    clearStoryCards(list, list.getWidth(), 0);
+                    if (Build.VERSION.SDK_INT >= 33) StoryListGlass.install(list);
+                } else {
+                    clearStoryCards(sheet, sheet.getWidth(), 0);
+                }
             }
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
@@ -424,6 +476,68 @@ public final class GlassSheetHook {
         } catch (Throwable t) {
             ModuleLog.error(TAG + "⚠️ " + t);
         }
+    }
+
+    // RecyclerView decorations draw outside the row background. Filter only flat, opaque
+    // dark-grey patches on the Story options list. Preserve text, icons and image detail.
+    @android.annotation.TargetApi(33)
+    private static final class StoryListGlass implements View.OnAttachStateChangeListener,
+            android.view.ViewTreeObserver.OnPreDrawListener {
+        private static final Set<View> active = Collections.newSetFromMap(new WeakHashMap<>());
+        private final ViewGroup list;
+        private static final String SOURCE =
+                "uniform shader content;" +
+                "half4 main(float2 p) {" +
+                "  half4 c = content.eval(p);" +
+                "  if (c.a < 0.99 || c.r < 0.10 || c.r > 0.205 ||" +
+                "      abs(c.g-c.r-0.020) > 0.026 || abs(c.b-c.g-0.021) > 0.026) return c;" +
+                "  half4 diff = abs(c-content.eval(p+float2(2.0,0.0))) +" +
+                "               abs(c-content.eval(p-float2(2.0,0.0)));" +
+                "  if (max(max(diff.r,diff.g),diff.b) > 0.025) return c;" +
+                "  return half4(0.085,0.085,0.085,0.12);" +
+                "}";
+
+        StoryListGlass(ViewGroup list) { this.list = list; }
+
+        static void install(ViewGroup list) {
+            if (active.contains(list) || !list.isAttachedToWindow() || !list.isHardwareAccelerated()
+                    || GlassConfig.resolve(GlassConfig.Surface.SHEETS).style == GlassConfig.Style.SOLID
+                    || hasVideo(list)) return;
+            try {
+                android.graphics.RuntimeShader shader = new android.graphics.RuntimeShader(SOURCE);
+                StoryListGlass guard = new StoryListGlass(list);
+                list.setRenderEffect(android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "content"));
+                active.add(list);
+                list.addOnAttachStateChangeListener(guard);
+                list.getViewTreeObserver().addOnPreDrawListener(guard);
+                GlassProbe.record("storyCard", list, null);
+            } catch (RuntimeException e) {
+                ModuleLog.errorOnce(TAG + "Story menu shader: " + e.getClass().getSimpleName());
+            }
+        }
+
+        private static boolean hasVideo(View v) {
+            if (v instanceof SurfaceView || v instanceof android.view.TextureView) return true;
+            if (v instanceof ViewGroup g) {
+                for (int i = 0; i < g.getChildCount(); i++) if (hasVideo(g.getChildAt(i))) return true;
+            }
+            return false;
+        }
+
+        @Override public boolean onPreDraw() {
+            if (!on() || !list.isShown() || hasVideo(list)
+                    || GlassConfig.resolve(GlassConfig.Surface.SHEETS).style == GlassConfig.Style.SOLID) remove();
+            return true;
+        }
+
+        private void remove() {
+            list.removeOnAttachStateChangeListener(this);
+            if (list.getViewTreeObserver().isAlive()) list.getViewTreeObserver().removeOnPreDrawListener(this);
+            if (active.remove(list)) list.setRenderEffect(null);
+        }
+
+        @Override public void onViewAttachedToWindow(View v) {}
+        @Override public void onViewDetachedFromWindow(View v) { remove(); }
     }
 
     private static void clearStoryCards(View parent, int width, int depth) {

@@ -725,7 +725,7 @@ public class Module {
                     sweepGroupDone("dev");
                     // Direct media library and offline mirror (only on builds IgNames knows)
                     try {
-                        if (!skip("DirectLibraryHook")) ps.reso.instaeclipse.library.android.DirectLibraryHook.install(context, hostClassLoader);
+                        if (!skip("DirectLibraryHook")) ps.reso.instaeclipse.library.android.DirectLibraryHook.install(context, hostClassLoader, dexKitBridge);
                     } catch (Throwable t) {
                         ModuleLog.error("(InstaEclipse | MediaLibrary): ❌ Failed to hook: " + t);
                     }

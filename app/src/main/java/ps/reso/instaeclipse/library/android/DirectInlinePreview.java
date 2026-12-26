@@ -419,7 +419,7 @@ final class DirectInlinePreview {
      * once the frame holding it is committed (and the row is still showing that copy), the copy
      * counts as presented. A bitmap drawn from memory before that confirmation never counts.
      */
-    private static void reportPresented(View row, ImportRequest selection, java.util.function.BooleanSupplier stillShown) {
+    static void reportPresented(View row, ImportRequest selection, java.util.function.BooleanSupplier stillShown) {
         Runnable check = () -> {
             if (!stillShown.getAsBoolean() || !row.isAttachedToWindow() || !row.isShown()) {
                 DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
@@ -491,28 +491,30 @@ final class DirectInlinePreview {
     }
 
     /** A bitmap cropped to fill its bounds, with rounded corners. */
-    private static final class RoundedPhoto extends android.graphics.drawable.Drawable {
+    static final class RoundedPhoto extends android.graphics.drawable.Drawable {
         private final Bitmap bitmap;
         private final float radius;
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG
                 | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.BitmapShader shader;
+        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
         private final android.graphics.RectF area = new android.graphics.RectF();
 
         RoundedPhoto(Bitmap bitmap, float radius) {
             this.bitmap = bitmap;
             this.radius = radius;
+            this.shader = new android.graphics.BitmapShader(bitmap,
+                    android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+            this.paint.setShader(shader);
         }
 
         @Override protected void onBoundsChange(android.graphics.Rect bounds) {
-            android.graphics.BitmapShader shader = new android.graphics.BitmapShader(bitmap,
-                    android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             float scale = Math.max(bounds.width() / (float) bitmap.getWidth(), bounds.height() / (float) bitmap.getHeight());
-            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.reset();
             matrix.setScale(scale, scale);
             matrix.postTranslate(bounds.left + (bounds.width() - bitmap.getWidth() * scale) / 2f,
                     bounds.top + (bounds.height() - bitmap.getHeight() * scale) / 2f);
             shader.setLocalMatrix(matrix);
-            paint.setShader(shader);
             area.set(bounds);
         }
 
@@ -842,9 +844,9 @@ final class DirectInlinePreview {
                 });
     }
 
-    private static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
-                               int generation, java.util.function.BooleanSupplier bound,
-                               java.util.function.Consumer<InlineCopyCache.Preview> render) {
+    static void lookup(Activity activity, ImportRequest selection, CurrentConversation.Snapshot foreground,
+                       int generation, java.util.function.BooleanSupplier bound,
+                       java.util.function.Consumer<InlineCopyCache.Preview> render) {
         lookup(activity, selection, foreground, generation, bound, render, 0);
     }
 
@@ -1057,7 +1059,7 @@ final class DirectInlinePreview {
         return false;
     }
 
-    private static Activity activity(Context context) {
+    static Activity activity(Context context) {
         while (context instanceof ContextWrapper wrapper) {
             if (context instanceof Activity activity) return activity;
             Context next = wrapper.getBaseContext();

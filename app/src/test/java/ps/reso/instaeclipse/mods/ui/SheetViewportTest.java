@@ -5,6 +5,19 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void partialRowLeavesOnlyTheUncoveredBand() {
+        assertEquals(313, GlassTopBarHook.missingBand(0,313));
+        assertEquals(106, GlassTopBarHook.missingBand(-207,313));
+        assertEquals(0, GlassTopBarHook.missingBand(-641,313));
+    }
+
+    @Test public void textureTranslationExcludesLetterboxedOrRotatedContent() {
+        org.junit.Assert.assertTrue(GlassSheetHook.textureGap(216f,1f,2560));
+        org.junit.Assert.assertFalse(GlassSheetHook.textureGap(0f,1f,2560));
+        org.junit.Assert.assertFalse(GlassSheetHook.textureGap(216f,.75f,2560));
+        org.junit.Assert.assertFalse(GlassSheetHook.textureGap(2560f,-1f,2560));
+    }
+
     @Test public void titleApproachesTabsWithoutASnap() {
         assertEquals(0f, GlassTopBarHook.approach(200, 168), 0f);
         assertEquals(.5f, GlassTopBarHook.approach(84, 168), .001f);

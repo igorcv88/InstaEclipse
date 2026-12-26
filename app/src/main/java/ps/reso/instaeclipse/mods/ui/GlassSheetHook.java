@@ -197,6 +197,66 @@ public final class GlassSheetHook {
 
         // A clip on the rounded page or Litho host can move independently of
         // clips_video_container. Keep the horizontal and lower crop unchanged.
+        final android.graphics.Matrix textureMatrix = new android.graphics.Matrix();
+        final android.graphics.Matrix savedMatrix = new android.graphics.Matrix();
+        final android.graphics.Matrix appliedMatrix = new android.graphics.Matrix();
+        final float[] matrixValues = new float[9];
+        android.view.TextureView shiftedTexture;
+        View dimmer;
+        Drawable previousDim, appliedDim;
+
+        void releaseTexture() {
+            if (shiftedTexture != null && shiftedTexture.getTransform(textureMatrix).equals(appliedMatrix))
+                shiftedTexture.setTransform(savedMatrix);
+            shiftedTexture = null;
+        }
+
+        void releaseDimmer() {
+            if (dimmer != null && dimmer.getBackground() == appliedDim) dimmer.setBackground(previousDim);
+            dimmer = null;
+            previousDim = appliedDim = null;
+        }
+
+        void checkLayers(android.view.TextureView texture) {
+            if (comments.getId() != sheetId || !(comments.getParent() instanceof ViewGroup parent)) return;
+            if (shiftedTexture != texture) releaseTexture();
+            texture.getTransform(textureMatrix);
+            textureMatrix.getValues(matrixValues);
+            if (android.util.Log.isLoggable("IEDirectTrace", android.util.Log.DEBUG)) {
+                GlassProbe.record("reel", comments, clips);
+            }
+            if (shiftedTexture == null || !textureMatrix.equals(appliedMatrix)) {
+                shiftedTexture = null;
+                float top = matrixValues[5];
+                if (textureMatrix.isAffine() && matrixValues[1] == 0f && matrixValues[3] == 0f
+                        && matrixValues[0] >= .99f && textureGap(top, matrixValues[4], texture.getHeight())) {
+                    savedMatrix.set(textureMatrix);
+                    appliedMatrix.set(textureMatrix);
+                    appliedMatrix.postTranslate(0f, -top);
+                    texture.setTransform(appliedMatrix);
+                    shiftedTexture = texture;
+                }
+            }
+            if (dimmerId == 0) return;
+            for (int i = 0; i < parent.getChildCount(); i++) {
+                View layer = parent.getChildAt(i);
+                if (layer.getId() != dimmerId || !layer.isShown()) continue;
+                if (dimmer != layer) releaseDimmer();
+                GlassProbe.record("reel", layer, clips);
+                Drawable bg = layer.getBackground();
+                if (bg == null || bg == appliedDim || layer.getHeight() < clips.getHeight() * .95f) return;
+                // Replace only the sheet's own nonuniform shade. Preserve its
+                // click handling, animated view alpha and original on dismissal.
+                if (bg instanceof GradientDrawable || bg instanceof android.graphics.drawable.LayerDrawable) {
+                    dimmer = layer;
+                    previousDim = bg;
+                    appliedDim = new ColorDrawable(0x52000000);
+                    layer.setBackground(appliedDim);
+                }
+                return;
+            }
+        }
+
         void checkPlayerCrop() {
             if (video.getId() != clipsVideoId || !(video instanceof ViewGroup box)) return;
             View player = null;
@@ -209,6 +269,7 @@ public final class GlassSheetHook {
             }
             if (player == null || player.getWidth() < clips.getWidth() * .95f) return;
             GlassProbe.record("reel", player, video);
+            checkLayers((android.view.TextureView) player);
             for (View layer = player; layer != null && layer != clips;
                     layer = layer.getParent() instanceof View q ? q : null) {
                 if (!layer.getClipBounds(bounds) || layer.getWidth() < clips.getWidth() * .95f) continue;
@@ -226,6 +287,8 @@ public final class GlassSheetHook {
         }
 
         void resetFill() {
+            releaseTexture();
+            releaseDimmer();
             for (Map.Entry<View,Rect> entry : originalClips.entrySet()) {
                 View layer = entry.getKey();
                 if (layer != null && layer.getClipBounds(bounds) && ownsCrop(entry.getValue(), bounds))
@@ -349,6 +412,10 @@ public final class GlassSheetHook {
 
     // The sheet covers the bottom of the image. Align its top without zooming if the
     // player is tall enough to cover the entire exposed area, including asymmetric insets.
+    static boolean textureGap(float top, float scale, int height) {
+        return height > 0 && top > 1f && top <= .32f * height && scale >= .99f && scale <= 1.5f;
+    }
+
     static boolean previewCrop(int top, int visibleHeight, int height) {
         return height > 0 && top > 0 && top <= height * .32f && visibleHeight >= height * .65f;
     }

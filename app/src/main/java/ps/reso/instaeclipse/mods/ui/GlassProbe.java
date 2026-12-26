@@ -26,10 +26,16 @@ public final class GlassProbe {
         if (v == null) return "missing";
         v.getLocationInWindow(xy);
         android.graphics.drawable.Drawable bg = v.getBackground();
+        String surface = "";
+        if (v instanceof android.view.TextureView texture) {
+            float[] values = new float[9];
+            texture.getTransform(new android.graphics.Matrix()).getValues(values);
+            surface = " textureY=" + values[5] + " textureScale=" + values[4];
+        }
         return GlassTopBarHook.name(v) + " xy=" + xy[0] + "," + xy[1]
                 + " wh=" + v.getWidth() + "," + v.getHeight() + " top=" + v.getTop()
                 + " ty=" + v.getTranslationY() + " sy=" + v.getScaleY() + " z=" + v.getZ()
                 + " bg=" + (bg == null ? "-" : bg.getClass().getSimpleName())
-                + " color=" + Integer.toHexString(GlassTopBarHook.fillColor(bg));
+                + " color=" + Integer.toHexString(GlassTopBarHook.fillColor(bg)) + surface;
     }
 }

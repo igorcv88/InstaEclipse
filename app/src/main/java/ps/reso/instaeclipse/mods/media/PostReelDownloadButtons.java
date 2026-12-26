@@ -768,28 +768,15 @@ public final class PostReelDownloadButtons {
     private static final Map<View, List<View>> GAPS = new WeakHashMap<>();
     private static String lastReel = "";
 
-    /** Between Save and the menu; above the column when its items can't be told apart. */
+    /** Above the column without shifting Litho UFI items out of their parent touch/clip bounds. */
     private static void place(FrameLayout page, View ufi, View btn) {
         int w = btn.getLayoutParams().width;
         float d = page.getResources().getDisplayMetrics().density;
-        ViewGroup group = ufi instanceof ViewGroup g ? g : null;
-        ViewGroup inner = group == null ? null : controls(group);
-        View menu = inner == null ? null : menuItem(inner, d);
-        if (menu != null) {
-            openGap(inner, menu, w);
-            if (inner != group) {
-                nested.put(group, new java.lang.ref.WeakReference<>(inner));
-                if (group.getClipChildren()) {
-                    unclippedColumns.add(group);
-                    group.setClipChildren(false);
-                }
-            }
-        }
-        else closeGap(ufi);
-        lastReel = menu != null ? "above the menu" : "above the column";
+        closeGap(ufi);
+        lastReel = "above the column";
         int[] p = new int[2], u = new int[2];
         page.getLocationInWindow(p);
-        (menu == null ? ufi : inner).getLocationInWindow(u);
+        ufi.getLocationInWindow(u);
         // Centre on the like button when it is there (the column is a bit wider than its icons)
         int likeId = ResIds.id(page.getContext(), "like_button");
         View like = likeId == 0 ? null : ufi.findViewById(likeId);
@@ -800,7 +787,7 @@ public final class PostReelDownloadButtons {
             cx = l[0] - p[0] + like.getWidth() / 2f;
         }
         btn.setTranslationX(cx - w / 2f);
-        btn.setTranslationY(menu != null ? u[1] - p[1] + menu.getTop() : u[1] - p[1] - w - 4 * d);
+        btn.setTranslationY(u[1] - p[1] - w - 4 * d);
     }
 
     /** The column's own child holding the "..." menu and nothing above it, or null. */

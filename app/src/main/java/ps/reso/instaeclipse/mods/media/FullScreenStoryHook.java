@@ -48,7 +48,10 @@ public final class FullScreenStoryHook {
         View decor = a == null || a.getWindow() == null ? null : a.getWindow().getDecorView();
         if (decor == null || !watched.add(decor)) return;
         dirty.add(decor);
-        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> dirty.add(decor));
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            dirty.add(decor);
+            try { frame(decor); } catch (Throwable ignored) {}
+        });
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             try {
                 frame(decor);
@@ -138,9 +141,18 @@ public final class FullScreenStoryHook {
         if (footer != null && footer.isLaidOut() && footer.getHeight() > 0) {
             int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
             float dy = toolbarOffset(boxTop + box.getHeight(), layoutTop(footer, page) + footer.getHeight(), inset);
-            if (dy < 0f && footer.getTranslationY() != dy) {
-                scaled.putIfAbsent(footer, new float[]{1f, 0f, 0f});
-                footer.setTranslationY(dy);
+            if (dy < 0f) {
+                if (footer.getTranslationY() != dy) {
+                    scaled.putIfAbsent(footer, new float[]{1f, 0f, 0f});
+                    footer.setTranslationY(dy);
+                }
+                View comment = find(page, "comment_background");
+                if (comment == null) comment = find(page, "comment_profile_imageview");
+                View commentRow = comment != null && comment.getParent() instanceof View p && p != page && p != box ? p : comment;
+                if (commentRow != null && commentRow.isShown() && commentRow.getTranslationY() != dy) {
+                    scaled.putIfAbsent(commentRow, new float[]{1f, 0f, 0f});
+                    commentRow.setTranslationY(dy);
+                }
             }
         }
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;

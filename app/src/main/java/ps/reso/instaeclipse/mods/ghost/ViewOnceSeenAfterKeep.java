@@ -46,6 +46,11 @@ public final class ViewOnceSeenAfterKeep {
         return FeatureFlags.viewOnceSeenAfterKeep && FeatureFlags.isGhostViewOnce;
     }
 
+    /** Send visual seen when inline preview replaces the bubble: either after-keep is on, or ghost view-once is off. */
+    static boolean shouldSendOnCopyShown() {
+        return enabled() || !FeatureFlags.isGhostViewOnce;
+    }
+
     /** The live UserSession of an account, for building Instagram's own seen mutation. */
     public static void rememberSession(String account, Object session) { NativeVisualSeen.session(account, session); }
 
@@ -63,7 +68,7 @@ public final class ViewOnceSeenAfterKeep {
     public static void onCopyShown(String account, String thread, String item, boolean fromMe) {
         restore();
         String key = SeenAfterKeepPolicy.key(account, thread, item);
-        if (!POLICY.onCopyShown(key, fromMe, enabled())) return;
+        if (!POLICY.onCopyShown(key, fromMe, shouldSendOnCopyShown())) return;
         persist();
         // Every committed frame reports the copy again: one request at a time per item.
         if (POLICY.inFlight(key, System.currentTimeMillis())) return;
@@ -121,7 +126,7 @@ public final class ViewOnceSeenAfterKeep {
     }
 
     private static void replay(String key, Object[] call) {
-        if (!enabled()) return;
+        if (!shouldSendOnCopyShown()) return;
         if (POLICY.onReporter(key, true, false, System.currentTimeMillis()) != SeenAfterKeepPolicy.Decision.SEND) return;
         try {
             Method method = (Method) call[0];

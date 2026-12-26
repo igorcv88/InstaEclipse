@@ -711,6 +711,15 @@ public final class GlassTopBarHook {
                 View list = inboxListId != 0 ? frame.findViewById(inboxListId) : null;
                 if (list == null && gridId != 0) list = frame.findViewById(gridId);
                 if (list == null) list = frame.findViewById(android.R.id.list);
+                if (list == null) {
+                    for (int i = 0; i < frame.getChildCount(); i++) {
+                        View ch = frame.getChildAt(i);
+                        if (ch != top && ch.getVisibility() == View.VISIBLE && ch.getHeight() > top.getHeight()) {
+                            list = ch;
+                            break;
+                        }
+                    }
+                }
                 watch = list;
                 clip = list;
             } else {

@@ -5,6 +5,20 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void titleApproachesTabsWithoutASnap() {
+        assertEquals(0f, GlassTopBarHook.approach(200, 168), 0f);
+        assertEquals(.5f, GlassTopBarHook.approach(84, 168), .001f);
+        assertEquals(1f, GlassTopBarHook.approach(-2, 168), 0f);
+        assertEquals(0f, GlassTopBarHook.approach(0, 0), 0f);
+    }
+
+    @Test public void onlyCorrectTallPreviewCrops() {
+        assertEquals(true, GlassSheetHook.previewCrop(216, 2560, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(0, 2560, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(216, 900, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(1000, 1992, 2992));
+    }
+
     @Test public void compactOnlyFullHeightOptions() {
         assertEquals(1104, GlassSheetHook.menuRest(2992, 2992, 2920, 93));
         assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 2181, 832));

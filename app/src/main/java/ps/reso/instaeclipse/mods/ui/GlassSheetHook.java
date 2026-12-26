@@ -150,6 +150,7 @@ public final class GlassSheetHook {
         }
 
         void alignPreview() {
+            if (Build.VERSION.SDK_INT < 29) return;
             if (shifted != null && (shifted != video || video.getTranslationY() != appliedY)) restoreShift();
             if (video instanceof SurfaceView || video.getId() != clipsVideoId
                     || video.getWidth() < .95f * clips.getWidth() || video.getRotation() != 0f
@@ -168,20 +169,69 @@ public final class GlassSheetHook {
             if (exposed <= 0 && comments.getHeight() >= clips.getHeight() * .85f)
                 exposed = Math.min(video.getHeight(), clips.getHeight() - 1);
             if (Math.abs(left - originX) > clips.getWidth() * .2f) { restoreShift(); return; }
-            if (shifted != null) top -= Math.round(appliedY - originalY);
-            int delta = previewShift(top, Math.round(video.getHeight() * video.getScaleY()),
+            projection.reset();
+            video.transformMatrixToGlobal(projection);
+            axis[0] = axis[1] = axis[2] = 0f;
+            axis[3] = video.getHeight();
+            projection.mapPoints(axis);
+            float projectedHeight = axis[3] - axis[1];
+            float parentScale = projectedHeight / (video.getHeight() * video.getScaleY());
+            if (!(parentScale >= .5f && parentScale <= 2f)) { restoreShift(); return; }
+            if (shifted != null) top -= Math.round((appliedY - originalY) * parentScale);
+            int delta = previewShift(top, Math.round(projectedHeight),
                     clips.getHeight(), exposed);
             if (delta == 0) { restoreShift(); return; }
             if (shifted == null) originalY = video.getTranslationY();
             shifted = video;
-            appliedY = originalY + delta;
+            appliedY = originalY + delta / parentScale;
             if (video.getTranslationY() != appliedY) video.setTranslationY(appliedY);
             adjusted = true;
             commentStatus = "preview aligned";
         }
 
         final Map<View,Float> displaced = new WeakHashMap<>();
+        final Map<View,Rect> originalClips = new WeakHashMap<>();
+        final Rect bounds = new Rect();
+        final android.graphics.Matrix projection = new android.graphics.Matrix();
+        final float[] axis = new float[4];
+
+        // A clip on the rounded page or Litho host can move independently of
+        // clips_video_container. Keep the horizontal and lower crop unchanged.
+        void checkPlayerCrop() {
+            if (video.getId() != clipsVideoId || !(video instanceof ViewGroup box)) return;
+            View player = null;
+            for (int i = 0; i < box.getChildCount(); i++) {
+                View child = box.getChildAt(i);
+                if (child instanceof android.view.TextureView && child.isShown()) {
+                    player = child;
+                    break;
+                }
+            }
+            if (player == null || player.getWidth() < clips.getWidth() * .95f) return;
+            GlassProbe.record("reel", player, video);
+            for (View layer = player; layer != null && layer != clips;
+                    layer = layer.getParent() instanceof View q ? q : null) {
+                if (!layer.getClipBounds(bounds) || layer.getWidth() < clips.getWidth() * .95f) continue;
+                Rect old = originalClips.get(layer);
+                if (old != null && !ownsCrop(old, bounds)) originalClips.remove(layer);
+                if (!previewCrop(bounds.top, bounds.height(), layer.getHeight())) continue;
+                originalClips.put(layer, new Rect(bounds));
+                bounds.top = 0;
+                layer.setClipBounds(bounds);
+            }
+        }
+
+        boolean ownsCrop(Rect old, Rect now) {
+            return now.top == 0 && now.left == old.left && now.right == old.right && now.bottom == old.bottom;
+        }
+
         void resetFill() {
+            for (Map.Entry<View,Rect> entry : originalClips.entrySet()) {
+                View layer = entry.getKey();
+                if (layer != null && layer.getClipBounds(bounds) && ownsCrop(entry.getValue(), bounds))
+                    layer.setClipBounds(entry.getValue());
+            }
+            originalClips.clear();
             for (Map.Entry<View,Float> e : displaced.entrySet()) {
                 View v = e.getKey();
                 if (v != null && v.getTranslationY() == 0f && v.isAttachedToWindow()
@@ -270,6 +320,7 @@ public final class GlassSheetHook {
                     }
                 }
                 alignPreview();
+                checkPlayerCrop();
                 GlassProbe.record("reel", video, clips);
                 if (video.getId() != clipsVideoId && shifted == null && video.getScaleX() == 1f && video.getScaleY() == 1f
                         && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
@@ -298,6 +349,10 @@ public final class GlassSheetHook {
 
     // The sheet covers the bottom of the image. Align its top without zooming if the
     // player is tall enough to cover the entire exposed area, including asymmetric insets.
+    static boolean previewCrop(int top, int visibleHeight, int height) {
+        return height > 0 && top > 0 && top <= height * .32f && visibleHeight >= height * .65f;
+    }
+
     static int previewShift(int top, int height, int pager, int exposed) {
         if (pager <= 0 || height < pager * .65f || top <= 0 || top > pager * .32f
                 || exposed <= 0 || exposed >= pager || exposed > height) return 0;

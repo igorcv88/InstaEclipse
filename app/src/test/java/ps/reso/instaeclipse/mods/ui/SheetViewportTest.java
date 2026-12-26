@@ -5,6 +5,19 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void profileIncludesClockOnlyForSmallInsets() {
+        assertEquals(128, GlassTopBarHook.clockReach(128, 3f));
+        assertEquals(0, GlassTopBarHook.clockReach(441, 3f));
+        assertEquals(441, GlassTopBarHook.missingBand(0, 128 + 168 + 145));
+    }
+
+    @Test public void reelEdgeIsBoundedToTheUpperQuarter() {
+        assertEquals(648, GlassSheetHook.previewEdge(216, 2992));
+        assertEquals(748, GlassSheetHook.previewEdge(500, 2992));
+        assertEquals(0, GlassSheetHook.previewEdge(0, 2992));
+        assertEquals(0, GlassSheetHook.previewEdge(900, 2992));
+    }
+
     @Test public void partialRowLeavesOnlyTheUncoveredBand() {
         assertEquals(313, GlassTopBarHook.missingBand(0,313));
         assertEquals(106, GlassTopBarHook.missingBand(-207,313));

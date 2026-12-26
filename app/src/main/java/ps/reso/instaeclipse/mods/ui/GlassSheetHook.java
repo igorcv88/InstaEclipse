@@ -217,8 +217,71 @@ public final class GlassSheetHook {
             previousDim = appliedDim = null;
         }
 
+        // Keep the upper part of the live player outside the rounded page's
+        // child clip. The pager still sits below the controls, dimmer and sheet.
+        View overlayPager;
+        android.view.TextureView livePlayer;
+        final android.graphics.Matrix playerToPager = new android.graphics.Matrix();
+        final RectF coverage = new RectF();
+        final android.graphics.Matrix lastProjection = new android.graphics.Matrix();
+        final Drawable playerEdge = new Drawable() {
+            @Override public void draw(Canvas canvas) {
+                android.view.TextureView player = livePlayer;
+                if (player == null || !canvas.isHardwareAccelerated() || !player.isAvailable()
+                        || !player.isShown() || !comments.isShown() || !on()) return;
+                int save = canvas.save();
+                try {
+                    canvas.clipRect(getBounds());
+                    canvas.concat(playerToPager);
+                    player.draw(canvas);
+                } finally { canvas.restoreToCount(save); }
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter filter) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+
+        void releaseEdge() {
+            if (overlayPager != null) overlayPager.getOverlay().remove(playerEdge);
+            overlayPager = null;
+            livePlayer = null;
+        }
+
+        void followPlayer(android.view.TextureView player) {
+            if (Build.VERSION.SDK_INT < 31 || clips.getId() != clipsPagerId || !player.isAvailable()
+                    || video.getTop() <= 0 || (comments.getHeight() < clips.getHeight() * .85f
+                    && (saveId == 0 || comments.findViewById(saveId) == null))) {
+                releaseEdge();
+                return;
+            }
+            playerToPager.reset();
+            player.transformMatrixToGlobal(playerToPager);
+            clips.transformMatrixToLocal(playerToPager);
+            coverage.set(0, 0, player.getWidth(), player.getHeight());
+            playerToPager.mapRect(coverage);
+            int end = previewEdge(video.getTop(), clips.getHeight());
+            if (end == 0 || coverage.left > 1 || coverage.top > 1
+                    || coverage.right < clips.getWidth() - 1 || coverage.bottom < end) {
+                releaseEdge();
+                return;
+            }
+            if (overlayPager != clips) {
+                releaseEdge();
+                overlayPager = clips;
+                playerEdge.setBounds(0, 0, clips.getWidth(), end);
+                clips.getOverlay().add(playerEdge);
+            }
+            if (livePlayer != player || !lastProjection.equals(playerToPager)) {
+                livePlayer = player;
+                lastProjection.set(playerToPager);
+                playerEdge.invalidateSelf();
+            }
+            playerEdge.setBounds(0, 0, clips.getWidth(), end);
+        }
+
         void checkLayers(android.view.TextureView texture) {
             if (comments.getId() != sheetId || !(comments.getParent() instanceof ViewGroup parent)) return;
+            followPlayer(texture);
             if (shiftedTexture != texture) releaseTexture();
             texture.getTransform(textureMatrix);
             textureMatrix.getValues(matrixValues);
@@ -267,7 +330,7 @@ public final class GlassSheetHook {
                     break;
                 }
             }
-            if (player == null || player.getWidth() < clips.getWidth() * .95f) return;
+            if (player == null || player.getWidth() < clips.getWidth() * .95f) { releaseEdge(); return; }
             GlassProbe.record("reel", player, video);
             checkLayers((android.view.TextureView) player);
             for (View layer = player; layer != null && layer != clips;
@@ -287,6 +350,7 @@ public final class GlassSheetHook {
         }
 
         void resetFill() {
+            releaseEdge();
             releaseTexture();
             releaseDimmer();
             for (Map.Entry<View,Rect> entry : originalClips.entrySet()) {
@@ -412,6 +476,11 @@ public final class GlassSheetHook {
 
     // The sheet covers the bottom of the image. Align its top without zooming if the
     // player is tall enough to cover the entire exposed area, including asymmetric insets.
+    static int previewEdge(int inset, int height) {
+        if (inset <= 0 || height <= 0 || inset > height / 4) return 0;
+        return Math.min(height / 4, 3 * inset);
+    }
+
     static boolean textureGap(float top, float scale, int height) {
         return height > 0 && top > 1f && top <= .32f * height && scale >= .99f && scale <= 1.5f;
     }

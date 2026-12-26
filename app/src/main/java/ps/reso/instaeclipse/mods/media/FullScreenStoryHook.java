@@ -76,7 +76,7 @@ public final class FullScreenStoryHook {
 
     private static void frame(View decor) {
         if (!on()) {
-            if (!scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
+            if (!offsets.isEmpty() || !scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
             return;
         }
         java.lang.ref.WeakReference<View> known = ROOTS.get(decor);
@@ -110,7 +110,10 @@ public final class FullScreenStoryHook {
     private static void apply(View decor, View page) {
         View media = find(page, "reel_viewer_media_container");
         View box = find(page, "reel_viewer_media_layout");
-        if (media == null || !(box instanceof ViewGroup) || !media.isLaidOut() || !box.isLaidOut()) return;
+        if (!(box instanceof ViewGroup) || box.getHeight() <= 0) return;
+        // Footer geometry is known before the player has a first frame.
+        positionFooter(page, box);
+        if (media == null || !media.isLaidOut() || !box.isLaidOut()) return;
         int winH = decor.getHeight();
         int top = -layoutTop(page, decor); // the window's top edge, seen from the page
         if (winH <= page.getWidth() || page.getWidth() <= 0 || media.getWidth() <= 0 || media.getHeight() <= 0) return;
@@ -137,24 +140,6 @@ public final class FullScreenStoryHook {
         }
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
-        View footer = find(page, "reel_item_toolbar_footer_container");
-        if (footer != null && footer.isLaidOut() && footer.getHeight() > 0) {
-            int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
-            float dy = toolbarOffset(boxTop + box.getHeight(), layoutTop(footer, page) + footer.getHeight(), inset);
-            if (dy < 0f) {
-                if (footer.getTranslationY() != dy) {
-                    scaled.putIfAbsent(footer, new float[]{1f, 0f, 0f});
-                    footer.setTranslationY(dy);
-                }
-                View comment = find(page, "comment_background");
-                if (comment == null) comment = find(page, "comment_profile_imageview");
-                View commentRow = comment != null && comment.getParent() instanceof View p && p != page && p != box ? p : comment;
-                if (commentRow != null && commentRow.isShown() && commentRow.getTranslationY() != dy) {
-                    scaled.putIfAbsent(commentRow, new float[]{1f, 0f, 0f});
-                    commentRow.setTranslationY(dy);
-                }
-            }
-        }
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
     }
 
@@ -232,11 +217,59 @@ public final class FullScreenStoryHook {
         }
     }
 
+    private static final Map<View, Float> offsets = new WeakHashMap<>();
+
+    private static void offset(View view, float dy) {
+        Float old = offsets.get(view);
+        if (old == null && dy == 0f) return;
+        float value = view.getTranslationY();
+        if (old != null && value == old) value = 0f;
+        if (value != 0f) return; // Native transition owns this frame.
+        if (dy == 0f) offsets.remove(view);
+        else offsets.put(view, dy);
+        if (view.getTranslationY() != dy) view.setTranslationY(dy);
+    }
+
+    static int commentOffset(int bottom, int footerTop, int gap) {
+        return Math.min(0, footerTop - gap - bottom);
+    }
+
+    private static boolean contains(View parent, View child) {
+        for (View v = child; v != null; v = v.getParent() instanceof View p ? p : null)
+            if (v == parent) return true;
+        return false;
+    }
+
+    private static void positionFooter(View page, View box) {
+        View footer = find(page, "reel_item_toolbar_footer_container");
+        if (footer == null || footer.getHeight() <= 0) return;
+        int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
+        int y = layoutTop(footer, page);
+        int dy = toolbarOffset(layoutTop(box, page) + box.getHeight(), y + footer.getHeight(), inset);
+        offset(footer, dy);
+        View bubble = find(page, "comment_background");
+        View avatar = find(page, "comment_profile_imageview");
+        View row = bubble != null ? bubble : avatar;
+        if (row != null && row.getParent() instanceof View p && p != page && p != box
+                && !contains(p, footer) && p.getHeight() <= footer.getHeight() * 2
+                && (avatar == null || contains(p, avatar))) row = p;
+        ps.reso.instaeclipse.mods.ui.GlassProbe.record("story", footer, row);
+        if (row == null || !row.isShown() || contains(row, footer)) return;
+        int bottom = layoutTop(row, page) + row.getHeight();
+        boolean separate = avatar != null && !contains(row, avatar);
+        if (separate) bottom = Math.max(bottom, layoutTop(avatar, page) + avatar.getHeight());
+        int shift = commentOffset(bottom, y + Math.round(footer.getTranslationY()), inset);
+        offset(row, shift - (contains(footer, row) ? Math.round(footer.getTranslationY()) : 0));
+        if (separate) offset(avatar, shift - (contains(footer, avatar) ? Math.round(footer.getTranslationY()) : 0));
+    }
+
     static int toolbarOffset(int mediaBottom, int barBottom, int inset) {
         return Math.min(0, mediaBottom - inset - barBottom);
     }
 
     private static void restore() {
+        for (View v : new ArrayList<>(offsets.keySet())) if (v != null) offset(v, 0f);
+        offsets.clear();
         List<View> views = new ArrayList<>(scaled.keySet());
         scaled.clear();
         for (View v : views) {

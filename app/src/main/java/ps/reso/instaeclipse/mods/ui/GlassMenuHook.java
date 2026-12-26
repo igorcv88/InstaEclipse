@@ -92,20 +92,33 @@ public final class GlassMenuHook {
         if (decorW <= 0 || decorH <= 0) return;
         // Walk up to the floating card container holding context_menu_item rows inside MainTabActivity.
         View card = null;
+        View fallback = null;
         for (View v = item.getParent() instanceof View p ? p : null; v != null && v != decor;
              v = v.getParent() instanceof View p ? p : null) {
             if (v.getWidth() >= decorW * 0.90f || v.getHeight() >= decorH * 0.85f) break;
             if (v.getBackground() instanceof MenuGlass) return;
+            if (v.getHeight() > item.getHeight() && v.getWidth() >= item.getWidth()) fallback = v;
             if (v.getBackground() != null) card = v;
         }
+        if (card == null) card = fallback;
         if (card == null || card.getBackground() instanceof MenuGlass) return;
         float density = card.getResources().getDisplayMetrics().density;
         Drawable orig = card.getBackground();
         int color = fillColor(orig);
-        if (color == 0) color = sampleColor(orig, Math.max(64, card.getWidth()), Math.max(64, card.getHeight()));
+        if (color == 0 && orig != null) color = sampleColor(orig, Math.max(64, card.getWidth()), Math.max(64, card.getHeight()));
         if (Color.alpha(color) == 0) color = 0xFF262626;
         MenuGlass g = new MenuGlass(color, radiusOf(orig, card, density), orig, density);
+        View branch = card;
+        while (branch.getParent() instanceof ViewGroup parent && parent != decor
+                && parent.indexOfChild(branch) == 0) branch = parent;
+        if (branch.getParent() instanceof ViewGroup parent && parent.indexOfChild(branch) > 0) {
+            g.local = new GlassTopBarHook.TopGlass(card, branch, null, color, null, density, GlassConfig.Surface.SHEETS);
+            g.local.gate = GlassMenuHook::on;
+            g.local.hideWhenNested = true;
+            g.local.fadeFraction = 0f;
+        }
         card.setBackground(g);
+        GlassProbe.record("menu", card, branch);
         if (card.getOutlineProvider() == ViewOutlineProvider.BACKGROUND) card.setClipToOutline(true);
         clearInner(card, color, card.getWidth(), 0);
     }
@@ -130,6 +143,7 @@ public final class GlassMenuHook {
 
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
+                JitGuard.tick(param.method);
                 if (!on() || !(param.thisObject instanceof PopupWindow pw)) return;
                 try {
                     MenuGlass g;
@@ -171,6 +185,11 @@ public final class GlassMenuHook {
         MenuGlass glass = new MenuGlass(color, radius, card.getBackground(), density);
         card.setBackground(glass);
         remember(popup, glass);
+        if (popup.isShowing()) card.post(() -> {
+            if (popup.isShowing() && card.getBackground() == glass && on()) {
+                try { attachBlur(popup, glass); } catch (Throwable ignored) {}
+            }
+        });
     }
 
     private static void prepare(PopupWindow pw) {
@@ -351,7 +370,7 @@ public final class GlassMenuHook {
     }
 
     /** The colour in the middle of {@code d} drawn at {@code w x h} (one pixel, once per pop-up). */
-    private static int sampleColor(Drawable d, int w, int h) {
+    static int sampleColor(Drawable d, int w, int h) {
         android.graphics.Rect old = new android.graphics.Rect(d.getBounds());
         try {
             android.graphics.Bitmap px = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
@@ -391,6 +410,8 @@ public final class GlassMenuHook {
         private final RectF rect = new RectF();
         Drawable blur;
         private boolean blurEnabled;
+        private GlassTopBarHook.TopGlass local;
+        private final android.graphics.Path mask = new android.graphics.Path();
         private Method setRadius, setCorner;
         private int lastBlurPx = -1;
 
@@ -426,6 +447,7 @@ public final class GlassMenuHook {
         @Override
         protected void onBoundsChange(Rect b) {
             if (original != null) original.setBounds(b);
+            if (local != null) local.setBounds(b);
             if (blur != null) blur.setBounds(b);
         }
 
@@ -458,6 +480,16 @@ public final class GlassMenuHook {
                 int tintRgb = GlassLook.resolveTintColor(base, dark, p);
                 boolean solid = p.style == GlassConfig.Style.SOLID;
                 boolean blurred = false;
+                if (local != null && !solid && c.isHardwareAccelerated() && p.blur > 0) {
+                    int save = c.save();
+                    try {
+                        mask.rewind();
+                        mask.addRoundRect(b.left, b.top, b.right, b.bottom, radius, radius, android.graphics.Path.Direction.CW);
+                        c.clipPath(mask);
+                        local.draw(c);
+                    } finally { c.restoreToCount(save); }
+                    blurred = true;
+                }
                 if (!solid && blur != null && blurEnabled && p.blur > 0) {
                     int px = Math.max(1, Math.round(Math.min(36f, p.blurDp() + 8f) * density));
                     if (px != lastBlurPx) {

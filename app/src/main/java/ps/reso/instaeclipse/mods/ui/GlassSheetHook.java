@@ -195,10 +195,17 @@ public final class GlassSheetHook {
                         break;
                     }
                 }
-                if (adjusted && video.getScaleX() == 1f && video.getScaleY() == 1f
+                GlassProbe.record("reel", video, clips);
+                if (video.getScaleX() == 1f && video.getScaleY() == 1f
                         && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
-                    float scale = previewFill(video.getTop(), video.getHeight(), clips.getHeight());
+                    int[] pos = new int[2];
+                    video.getLocationInWindow(pos);
+                    int videoY = pos[1];
+                    clips.getLocationInWindow(pos);
+                    float scale = previewFill(videoY - pos[1], video.getHeight(), clips.getHeight());
                     if (scale > 1f) {
+                        adjusted = true;
+                        commentStatus = "centered preview filled";
                         filledVideo = video;
                         appliedScale = scale;
                         video.setScaleX(scale);
@@ -403,7 +410,10 @@ public final class GlassSheetHook {
                 try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
             }
             clearInner(carrier, color, remapped, carrier.getWidth(), 0);
-            if (storyMenu) clearStoryCards(carrier, carrier.getWidth(), 0);
+            if (storyMenu) {
+                GlassProbe.record("storySheet", sheet, carrier);
+                clearStoryCards(sheet, sheet.getWidth(), 0);
+            }
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
                 dumps++;
@@ -425,31 +435,17 @@ public final class GlassSheetHook {
             if (item.getWidth() >= .72f * width && item.getHeight() >= 40 * density) {
                 Drawable bg = item.getBackground();
                 if (bg != null && !(bg instanceof SheetGlass) && !clearedInner.containsKey(item)) {
-                    Drawable shape = shapeOf(bg);
-                    int fill = fillColor(shape);
-                    android.content.res.ColorStateList tint = item.getBackgroundTintList();
-                    if (fill == 0 && tint != null) fill = tint.getDefaultColor();
-                    if (Color.alpha(fill) >= 200 && neutralNear(fill, ANY_NEUTRAL)) {
-                        boolean dark = GlassLook.luminance(fill | 0xFF000000) < 0.5f;
-                        int glassFill = dark ? 0x26FFFFFF : 0x16000000;
-                        int rimColor = dark ? 0x38FFFFFF : 0x24000000;
-                        if (shape instanceof GradientDrawable) {
-                            bg.mutate();
-                            Drawable mutated = shapeOf(bg);
-                            if (mutated instanceof GradientDrawable mgd) {
-                                if (!bubbleOriginal.containsKey(mgd)) bubbleOriginal.put(mgd, fill);
-                                mgd.setColor(glassFill);
-                                mgd.setStroke(Math.max(1, Math.round(density)), rimColor);
-                                if (tint != null) item.setBackgroundTintList(null);
-                            }
-                        } else {
-                            clearedInner.put(item, bg);
-                            GradientDrawable cardGlass = new GradientDrawable();
-                            cardGlass.setColor(glassFill);
-                            cardGlass.setCornerRadius(16f * density);
-                            cardGlass.setStroke(Math.max(1, Math.round(density)), rimColor);
-                            item.setBackground(cardGlass);
-                            if (tint != null) item.setBackgroundTintList(null);
+                    if (!bubbleAlpha.containsKey(bg) && !(bg instanceof android.graphics.drawable.BitmapDrawable)
+                            && !(item instanceof android.widget.ImageView)) {
+                        int fill = item.getBackgroundTintList() == null ? fillColor(shapeOf(bg))
+                                : item.getBackgroundTintList().getDefaultColor();
+                        if (fill == 0) fill = GlassMenuHook.sampleColor(bg, item.getWidth(), item.getHeight());
+                        if (Color.alpha(fill) >= 200 && neutralNear(fill, ANY_NEUTRAL)) {
+                            GlassProbe.record("storyCard", item, parent);
+                            // Preserve tint, corners, state lists and ripples. restoreBubbles restores alpha.
+                            Drawable card = bg.mutate();
+                            bubbleAlpha.put(card, card.getAlpha());
+                            card.setAlpha(60);
                         }
                     }
                 }

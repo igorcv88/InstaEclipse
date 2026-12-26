@@ -179,6 +179,13 @@ public final class ViewOnceSeenAfterKeep {
     }
 
     private static void log(String message) {
+        if (android.util.Log.isLoggable("IEDirectTrace", android.util.Log.DEBUG)) {
+            String[] tokens = message.split(" ", 3);
+            String detail = tokens.length == 3 ? tokens[2] : "";
+            if (detail.startsWith("no_native_route")) detail = "result=no_native_route " + detail;
+            String item = tokens.length >= 2 && tokens[1].matches("[a-f0-9]{1,8}") ? " item=" + tokens[1] : "";
+            android.util.Log.d("IEDirectTrace", "stage=seen event=" + tokens[0] + item + " " + detail);
+        }
         ModuleLog.line("(InstaEclipse | SeenAfterKeep): " + message);
     }
 

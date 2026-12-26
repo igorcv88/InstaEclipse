@@ -20,6 +20,11 @@ public class FullScreenStoryHookTest {
         assertEquals(0, FullScreenStoryHook.toolbarOffset(2808, 2700, 24));
     }
 
+    @Test public void commentClearsFooterAndKeepsExistingGap() {
+        assertEquals(-192, FullScreenStoryHook.commentOffset(2760, 2592, 24));
+        assertEquals(0, FullScreenStoryHook.commentOffset(2500, 2592, 24));
+    }
+
     @Test public void otherScreensAreLeftAlone() {
         assertEquals("already full", 1f, FullScreenStoryHook.cover(1080, 1920, 1080, 1920), 0f);
         assertEquals("on its side", 1f, FullScreenStoryHook.cover(1080, 1920, 2340, 1080), 0f);

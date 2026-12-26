@@ -86,7 +86,8 @@ public final class GlassTopBarHook {
             }
             View panel = panelId != 0 ? a.findViewById(panelId) : null;
             // Profiles opened over everything else (ModalActivity) have no main panel.
-            View root = panel != null ? panel : a.findViewById(android.R.id.content);
+            View root = a.findViewById(android.R.id.content);
+            if (root == null) root = panel;
             if (!(root instanceof ViewGroup g)) return;
             if (watched.add(root)) {
                 root.getViewTreeObserver().addOnGlobalLayoutListener(() -> find(g));
@@ -98,7 +99,10 @@ public final class GlassTopBarHook {
     }
 
     private static void find(ViewGroup root) {
-        if (homeOn() && titleId != 0 && root.getId() == panelId) findHome(root);
+        if (homeOn() && titleId != 0 && panelId != 0) {
+            View panel = root.findViewById(panelId);
+            if (panel instanceof ViewGroup group) findHome(group);
+        }
         if (homeOn() || exploreOn() || profileOn()) PageBar.find(root);
     }
 
@@ -525,8 +529,8 @@ public final class GlassTopBarHook {
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
         private static final java.util.Set<View> skipped =
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-        private static long lastScan;
-        private static boolean scanPending;
+        private static final Map<View, Long> lastScan = new java.util.WeakHashMap<>();
+        private static final Map<View, Boolean> scanPending = new java.util.WeakHashMap<>();
         private static final int[] pos = new int[2];
 
         final int kind;
@@ -601,17 +605,17 @@ public final class GlassTopBarHook {
                 for (PageBar p : new java.util.ArrayList<>(all.values())) p.refresh();
             }
             long now = android.os.SystemClock.uptimeMillis();
-            if (now - lastScan < 250) {
-                if (!scanPending) {
-                    scanPending = true;
+            if (now - lastScan.getOrDefault(root, 0L) < 250) {
+                if (scanPending.put(root, true) == null) {
                     root.postDelayed(() -> {
-                        scanPending = false;
+                        scanPending.remove(root);
+                        if (!root.isAttachedToWindow()) return;
                         if (homeOn() || exploreOn() || profileOn()) find(root);
                     }, 260);
                 }
                 return;
             }
-            lastScan = now;
+            lastScan.put(root, now);
             try {
                 scan(root, 0);
             } catch (Throwable t) {
@@ -652,6 +656,20 @@ public final class GlassTopBarHook {
             if (p != null) all.put(top, p);
         }
 
+        // A compact action-bar wrapper can be a sibling of the page instead of its parent.
+        private static ViewGroup pageScope(ViewGroup frame, int kind) {
+            if (kind != PROFILE && kind != INBOX) return frame;
+            ViewGroup scope = frame;
+            for (int i = 0; i < 5 && scope.getId() != android.R.id.content; i++) {
+                int id = kind == PROFILE ? appBarId : inboxListId;
+                if (id != 0 && scope.findViewById(id) != null) break;
+                if (!(scope.getParent() instanceof ViewGroup up)
+                        || scope.getHeight() > scope.getRootView().getHeight() * .55f) break;
+                scope = up;
+            }
+            return scope;
+        }
+
         static PageBar create(View top, int kind) {
             if (!(top.getParent() instanceof ViewGroup frame)) return null;
             String what = kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : kind == INBOX ? "Inbox" : "Profile";
@@ -679,6 +697,7 @@ public final class GlassTopBarHook {
                 carrier = top;
                 color = pageColor(top);
             }
+            ViewGroup scope = pageScope(frame, kind);
             View watch, clip;
             View pillTop = null, pillHost = null;
             java.util.ArrayDeque<View> pills = new java.util.ArrayDeque<>();
@@ -708,13 +727,13 @@ public final class GlassTopBarHook {
                 watch = list;
                 clip = list;
             } else if (kind == INBOX) {
-                View list = inboxListId != 0 ? frame.findViewById(inboxListId) : null;
-                if (list == null && gridId != 0) list = frame.findViewById(gridId);
-                if (list == null) list = frame.findViewById(android.R.id.list);
+                View list = inboxListId != 0 ? scope.findViewById(inboxListId) : null;
+                if (list == null && gridId != 0) list = scope.findViewById(gridId);
+                if (list == null) list = scope.findViewById(android.R.id.list);
                 if (list == null) {
-                    for (int i = 0; i < frame.getChildCount(); i++) {
-                        View ch = frame.getChildAt(i);
-                        if (ch != top && ch.getVisibility() == View.VISIBLE && ch.getHeight() > top.getHeight()) {
+                    for (int i = 0; i < scope.getChildCount(); i++) {
+                        View ch = scope.getChildAt(i);
+                        if (ch != top && !inside(top, ch) && ch.getVisibility() == View.VISIBLE && ch.getHeight() > top.getHeight()) {
                             list = ch;
                             break;
                         }
@@ -723,8 +742,8 @@ public final class GlassTopBarHook {
                 watch = list;
                 clip = list;
             } else {
-                View coordinator = coordinatorId != 0 ? frame.findViewById(coordinatorId) : null;
-                View appBar = appBarId != 0 ? frame.findViewById(appBarId) : null;
+                View coordinator = coordinatorId != 0 ? scope.findViewById(coordinatorId) : null;
+                View appBar = appBarId != 0 ? scope.findViewById(appBarId) : null;
                 // Instagram already lays the app bar out one bar height down (top margin = bar
                 // height) and scrolls it up under the bar: the layout is left exactly as it is.
                 watch = appBar != null ? appBar : coordinator;
@@ -733,6 +752,11 @@ public final class GlassTopBarHook {
             float density = carrier.getResources().getDisplayMetrics().density;
             PageBar p = new PageBar(kind, top, watch, clip, color, density);
             p.apply(chain, carrier, frame, pillTop, pillHost, pills);
+            if (scope != frame && !p.glasses.isEmpty()) {
+                View branch = top;
+                while (branch.getParent() instanceof View q && q != scope) branch = q;
+                p.glasses.get(0).pageBranch = new WeakReference<>(branch);
+            }
             carrier.getLocationInWindow(p.at);
             int barY = p.at[1];
             String under = "";
@@ -805,6 +829,7 @@ public final class GlassTopBarHook {
                     g.fades(top);
                     g.fadeFraction = 1f;
                     g.backdropOwnRect = false;
+                    g.profileGradient = true;
                 }
             }
             boolean past = false;
@@ -931,8 +956,7 @@ public final class GlassTopBarHook {
             pinned.hold(top, frame, false);
             View appBar = watchRef.get(), host = hosts.get(0).get();
             float scrolled = 0;
-            if (appBar instanceof ViewGroup g && appBar.getId() == appBarId
-                    && appBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp) {
+            if (appBar instanceof ViewGroup g && appBar.getId() == appBarId) {
                 View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
                 if (tabs != null) {
                     GlassPinnedBar.keepTabs(appBar, tabs, top, true);
@@ -961,11 +985,13 @@ public final class GlassTopBarHook {
                         if (strip == appBar) break;
                     }
                 }
-                scrolled = lp.topMargin - appBar.getTop();
+                scrolled = (appBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp ? lp.topMargin : 0) - appBar.getY();
             }
             if (host == null) return;
             TopGlass g = glasses.get(0);
-            reach(g, host, frame, scrolled, 10);
+            View branch = g.pageBranch == null ? null : g.pageBranch.get();
+            reach(g, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 10);
+            GlassProbe.record("profile", host, appBar);
             g.fadeFraction = 1f;
             g.backdropOwnRect = true;
         }
@@ -1003,12 +1029,20 @@ public final class GlassTopBarHook {
                         if (list != null && list.canScrollVertically(-1)) {
                             scrolled = 24f * density;
                         }
-                        reach(glasses.get(0), host, frame, scrolled, 14);
+                        TopGlass glass = glasses.get(0);
+                        View branch = glass.pageBranch == null ? null : glass.pageBranch.get();
+                        reach(glass, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 14);
+                        GlassProbe.record("inbox", host, list);
                     }
                 }
                 if (top == null || !top.isShown()) return true;
                 for (int i = 0; i < hosts.size(); i++) {
                     View h = hosts.get(i).get();
+                    if (h != null && h.getBackground() != glasses.get(i) && i == 0
+                            && (kind == PROFILE || kind == INBOX) && solidFill(h.getBackground()) == color) {
+                        originals.set(i, h.getBackground());
+                        h.setBackground(glasses.get(i));
+                    }
                     if (h != null && h.getBackground() != glasses.get(i) && !lostLogged) {
                         lostLogged = true;
                         ModuleLog.line(TAG + "Instagram set the " + what()
@@ -1162,6 +1196,7 @@ public final class GlassTopBarHook {
         final float density;
         final GlassConfig.Surface surface;
         private final WeakReference<View> host, branch, row;
+        private WeakReference<View> pageBranch;
         private final Drawable original;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edgeLine = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1201,6 +1236,7 @@ public final class GlassTopBarHook {
          * another node (RenderThread crash leaving the page).
          */
         boolean noPage;
+        boolean photoOnly;
         /** Where the soft end of a bar starts, from its foot; the icons stay above it. */
         static final float SOFT_END = 0.38f;
         /** Drawn beyond the bar's own box: up behind the clock, and down over the page. */
@@ -1450,7 +1486,7 @@ public final class GlassTopBarHook {
                 boolean previousTexture = GlassLook.sawTextureVideo;
                 GlassLook.sawTextureVideo = false;
                 try {
-                    if (!noPage) drawBehind(rc, branch.get(), ox, oy, bw, bh);
+                    if (!noPage) drawBehind(rc, pageBranch == null ? branch.get() : pageBranch.get(), ox, oy, bw, bh);
                     textureBehind = GlassLook.sawTextureVideo;
                     if (!noPage && !profileGradient) lastTopSource = textureBehind ? "texture" : "view";
                     if (textureBehind && v.isShown()) v.postInvalidateDelayed(33);
@@ -1476,6 +1512,16 @@ public final class GlassTopBarHook {
 
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {
             if (branch == null) return;
+            if (photoOnly) {
+                branch.getLocationInWindow(other);
+                int save = rc.save();
+                try {
+                    rc.translate(other[0] - ox - branch.getScrollX(), other[1] - oy - branch.getScrollY());
+                    rc.scale(branch.getScaleX(), branch.getScaleY());
+                    GlassLook.drawSkippingVideo(rc, branch);
+                } finally { rc.restoreToCount(save); }
+                return;
+            }
             for (int up = 0; up < 3 && branch.getParent() instanceof ViewGroup p && p.getChildCount() == 1
                     && p.getId() != android.R.id.content; up++) {
                 branch = p;

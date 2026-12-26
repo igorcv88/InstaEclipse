@@ -77,7 +77,7 @@ public final class GlassStoryBarHook {
         v.setLayoutParams(lp);
     }
 
-    private static int rootId, pagerId, composerId, buttonsId, selfBarId;
+    private static int mediaId, rootId, pagerId, composerId, buttonsId, selfBarId;
     private static boolean idsResolved, loggedWatch, loggedMissing, loggedAttach;
 
     private GlassStoryBarHook() {}
@@ -126,6 +126,7 @@ public final class GlassStoryBarHook {
         if (idsResolved) return;
         String pkg = a.getPackageName();
         android.content.res.Resources res = a.getResources();
+        mediaId = res.getIdentifier("reel_viewer_media_container", "id", pkg);
         rootId = res.getIdentifier("reel_viewer_root", "id", pkg);
         pagerId = res.getIdentifier("view_pager", "id", pkg);
         composerId = res.getIdentifier("message_composer_container", "id", pkg);
@@ -218,6 +219,8 @@ public final class GlassStoryBarHook {
         View pill = page.findViewById(composerId);
         if (pill != null && pill.getVisibility() == View.VISIBLE && pill.getWidth() > 0 && pill.getHeight() > 0) {
             attach(pill, true);
+            if (mediaId != 0 && pill.getBackground() instanceof PillGlass glass)
+                glass.bind(page.findViewById(mediaId));
             keepSide(pill, true);
         }
         View buttons = buttonsId == 0 ? null : page.findViewById(buttonsId);
@@ -323,7 +326,54 @@ public final class GlassStoryBarHook {
         private final float density;
         private final RectF rect = new RectF();
 
-        PillGlass(View host) { density = host.getResources().getDisplayMetrics().density; }
+        private final WeakReference<View> hostRef;
+        private WeakReference<View> mediaRef = new WeakReference<>(null);
+        private final android.graphics.Path mask = new android.graphics.Path();
+        private GlassTopBarHook.TopGlass backdrop;
+
+        PillGlass(View host) {
+            hostRef = new WeakReference<>(host);
+            density = host.getResources().getDisplayMetrics().density;
+        }
+
+        void bind(View media) {
+            if (mediaRef.get() == media) return;
+            mediaRef = new WeakReference<>(media);
+            backdrop = null;
+            invalidateSelf();
+        }
+
+        private static boolean video(View view) {
+            if (view instanceof android.view.SurfaceView || view instanceof android.view.TextureView) return true;
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++)
+                    if (video(group.getChildAt(i))) return true;
+            }
+            return false;
+        }
+
+        private void photo(Canvas c, Rect b) {
+            View media = mediaRef.get(), host = hostRef.get();
+            if (media == null || host == null || !media.isShown() || !c.isHardwareAccelerated()
+                    || params().blur <= 0 || params().style == GlassConfig.Style.SOLID
+                    || GlassTopBarHook.inside(host, media) || video(media)) return;
+            if (backdrop == null) {
+                backdrop = new GlassTopBarHook.TopGlass(host, media, null, 0xff101010, null,
+                        density, GlassConfig.Surface.CHATS);
+                backdrop.gate = GlassStoryBarHook::on;
+                backdrop.hideWhenNested = true;
+                backdrop.fadeFraction = 0f;
+                backdrop.photoOnly = true;
+            }
+            int save = c.save();
+            try {
+                mask.rewind();
+                mask.addRoundRect(rect, b.height()/2f, b.height()/2f, android.graphics.Path.Direction.CW);
+                c.clipPath(mask);
+                backdrop.setBounds(b);
+                backdrop.draw(c);
+            } finally { c.restoreToCount(save); }
+        }
 
         @Override
         public void draw(Canvas c) {
@@ -331,6 +381,7 @@ public final class GlassStoryBarHook {
             if (!on() || b.isEmpty()) return;
             try {
                 rect.set(b);
+                try { photo(c, b); } catch (RuntimeException ignored) {}
                 GlassLook.chatDrop(c, rect, rect.height() / 2f, density, true,
                         GlassLook.VIDEO_MATERIAL, params());
             } catch (Throwable ignored) {}

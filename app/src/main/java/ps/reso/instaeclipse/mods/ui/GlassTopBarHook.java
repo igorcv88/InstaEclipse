@@ -1395,7 +1395,7 @@ public final class GlassTopBarHook {
         }
 
         void draw(Canvas canvas, View grid, float x, float top) {
-            if (owner.get() != grid || previous == null || !previous.hasDisplayList()
+            if (Build.VERSION.SDK_INT < 31 || owner.get() != grid || previous == null || !previous.hasDisplayList()
                     || missingBand(y, span) == 0) return;
             int save = canvas.save();
             canvas.translate(x, top + y - span);

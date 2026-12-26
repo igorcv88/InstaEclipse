@@ -145,4 +145,34 @@ public final class DirectComposeLazyPreviewTest {
         assertNull(DirectComposeLazyPreview.bubbleRect(0, 100f, 400f, 3f, 800, 800, false));
         assertNull(DirectComposeLazyPreview.bubbleRect(1440, 400f, 300f, 3f, 800, 800, false));
     }
+
+    @Test public void topClippedRowPreservesFullHeightAndWidth() {
+        // Photo scrolling off top of host: ComposeChatRows clips top to 0, bottom=450.
+        float[] bounds = DirectComposeLazyPreview.resolveVerticalBounds(0f, 450f, 2000, 12f, 1044, true);
+        assertEquals(450f - 1044f, bounds[0], 0.01f);
+        assertEquals(450f, bounds[1], 0.01f);
+        int[] fullRect = DirectComposeLazyPreview.bubbleRect(1080, 500f, 1544f, 3f, 900, 1600, false);
+        int[] clippedRect = DirectComposeLazyPreview.bubbleRect(1080, bounds[0], bounds[1], 3f, 900, 1600, false);
+        assertNotNull(fullRect);
+        assertNotNull(clippedRect);
+        assertEquals(fullRect[2] - fullRect[0], clippedRect[2] - clippedRect[0]);
+    }
+
+    @Test public void bottomClippedRowExtendsDownwardWithoutOverlappingAbove() {
+        // Photo peeking in at bottom of host: top=1880, bottom=2000 (hostHeight=2000).
+        // Must anchor to rowTop (1880) and extend downward, NEVER upward over messages above.
+        float[] bounds = DirectComposeLazyPreview.resolveVerticalBounds(1880f, 2000f, 2000, 12f, 1044, true);
+        assertEquals(1880f, bounds[0], 0.01f);
+        assertEquals(1880f + 1044f, bounds[1], 0.01f);
+    }
+
+    @Test public void unclippedRowExpandsAccordingToReverseLayout() {
+        float[] rev = DirectComposeLazyPreview.resolveVerticalBounds(1506f, 1644f, 2000, 12f, 1044, true);
+        assertEquals(600f, rev[0], 0.01f);
+        assertEquals(1644f, rev[1], 0.01f);
+
+        float[] fwd = DirectComposeLazyPreview.resolveVerticalBounds(600f, 738f, 2000, 12f, 1044, false);
+        assertEquals(600f, fwd[0], 0.01f);
+        assertEquals(1644f, fwd[1], 0.01f);
+    }
 }

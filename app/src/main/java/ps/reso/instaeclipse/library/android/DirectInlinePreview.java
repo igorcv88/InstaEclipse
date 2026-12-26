@@ -496,23 +496,25 @@ final class DirectInlinePreview {
         private final float radius;
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG
                 | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.graphics.BitmapShader shader;
+        private final android.graphics.Matrix matrix = new android.graphics.Matrix();
         private final android.graphics.RectF area = new android.graphics.RectF();
 
         RoundedPhoto(Bitmap bitmap, float radius) {
             this.bitmap = bitmap;
             this.radius = radius;
+            this.shader = new android.graphics.BitmapShader(bitmap,
+                    android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+            this.paint.setShader(shader);
         }
 
         @Override protected void onBoundsChange(android.graphics.Rect bounds) {
-            android.graphics.BitmapShader shader = new android.graphics.BitmapShader(bitmap,
-                    android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
             float scale = Math.max(bounds.width() / (float) bitmap.getWidth(), bounds.height() / (float) bitmap.getHeight());
-            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.reset();
             matrix.setScale(scale, scale);
             matrix.postTranslate(bounds.left + (bounds.width() - bitmap.getWidth() * scale) / 2f,
                     bounds.top + (bounds.height() - bitmap.getHeight() * scale) / 2f);
             shader.setLocalMatrix(matrix);
-            paint.setShader(shader);
             area.set(bounds);
         }
 

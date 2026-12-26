@@ -7,6 +7,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -27,7 +28,8 @@ import ps.reso.instaeclipse.utils.feature.FeatureFlags;
  * <p>Instagram keeps {@code LazyListState} and {@code LazyListMeasureResult} class names while
  * obfuscating {@code LazyListMeasuredItem} and {@code Placeable} and renaming members each build.
  * The item class, constructor, size fields, and {@code Remeasurement} hook are all resolved by
- * runtime shape.</p>
+ * runtime shape, and verified on every {@code LazyListMeasureResult} pass so we never draw an
+ * expanded photo over an unexpanded slot.</p>
  */
 final class ComposeLazyRowExpander {
     private static final String ROW_KEY_MARKER = "DIRECT_THREAD_MESSAGE_ROW:";
@@ -49,9 +51,14 @@ final class ComposeLazyRowExpander {
     private static volatile boolean installed;
     private static volatile long activeOpenId = -1L;
     private static final Map<String, Expansion> TARGETS = new ConcurrentHashMap<>();
+    /** Live measured sizes of currently visible LazyColumn items from the latest MeasureResult. */
+    private static volatile Map<String, Integer> liveSizes = Collections.emptyMap();
 
     // Resolved dynamically on first Direct row LazyListMeasuredItem.<init>.
     private static volatile Field[] sizeFields;
+    private static volatile Field itemKeyField;
+    private static volatile Field resultVisibleItemsField;
+    private static volatile int keyArgIdx = -1, placeablesArgIdx = -1, verticalArgIdx = -1, reverseArgIdx = -1;
     private static volatile Method forceRemeasureMethod;
     private static volatile Field stateRemeasurementField;
     private static volatile Method stateFirstIndexMethod, stateFirstOffsetMethod, stateRequestScrollMethod;
@@ -99,12 +106,14 @@ final class ComposeLazyRowExpander {
         if (activeOpenId != openId) {
             activeOpenId = openId;
             TARGETS.clear();
+            liveSizes = Collections.emptyMap();
         }
     }
 
     static void clear() {
         activeOpenId = -1L;
         TARGETS.clear();
+        liveSizes = Collections.emptyMap();
     }
 
     /** Triggers Compose LazyColumn re-measurement on the active LazyListState with zero scroll jump. */
@@ -158,14 +167,31 @@ final class ComposeLazyRowExpander {
         return true;
     }
 
+    /**
+     * Returns the confirmed expansion for this message ONLY if the latest {@code LazyListMeasureResult}
+     * confirms that {@code LazyColumn} actually allocated the expanded height on this layout pass
+     * (or if live tracking is unavailable, falls back to {@code exp.applied}).
+     */
     static Expansion appliedFor(long openId, String serverId, String clientContext) {
         if (openId != activeOpenId) return null;
         Expansion exp = serverId != null ? TARGETS.get(serverId) : null;
         if (exp == null && clientContext != null) exp = TARGETS.get(clientContext);
-        return exp != null && exp.applied ? exp : null;
+        if (exp == null || !exp.applied) return null;
+        Map<String, Integer> live = liveSizes;
+        if (!live.isEmpty()) {
+            Integer sz = serverId != null ? live.get(serverId) : null;
+            if (sz == null && clientContext != null) sz = live.get(clientContext);
+            if (sz != null && sz < exp.targetHeightPx - 24) {
+                return null;
+            }
+        }
+        return exp;
     }
 
-    /** Extracts candidate message ids from a Compose LazyColumn row key. Pure for testing. */
+    /**
+     * Extracts candidate message ids from a Compose LazyColumn row key without regex allocations.
+     * Pure for testing.
+     */
     static List<String> extractRowIds(Object key) {
         if (key == null) return Collections.emptyList();
         String s = key.toString();
@@ -173,18 +199,59 @@ final class ComposeLazyRowExpander {
         List<String> ids = new ArrayList<>(4);
         int idx = s.indexOf(ROW_KEY_MARKER);
         if (idx >= 0) {
-            String tail = s.substring(idx + ROW_KEY_MARKER.length());
-            if (!tail.isEmpty()) {
+            int start = idx + ROW_KEY_MARKER.length();
+            if (start < s.length()) {
+                String tail = s.substring(start);
                 ids.add(tail);
-                for (String part : tail.split("[:|,/()=\\s]+")) {
-                    if (!part.isEmpty() && !ids.contains(part)) ids.add(part);
-                }
+                scanTokens(tail, 1, ids);
             }
         }
-        for (String part : s.split("[^0-9A-Za-z_-]+")) {
-            if (part.length() >= 10 && !ids.contains(part)) ids.add(part);
-        }
+        scanTokens(s, 10, ids);
         return ids;
+    }
+
+    private static void scanTokens(String s, int minLen, List<String> out) {
+        int len = s.length();
+        int tokStart = -1;
+        for (int i = 0; i <= len; i++) {
+            boolean word = i < len && isIdChar(s.charAt(i));
+            if (word) {
+                if (tokStart < 0) tokStart = i;
+            } else if (tokStart >= 0) {
+                if (i - tokStart >= minLen) {
+                    String tok = s.substring(tokStart, i);
+                    if (!out.contains(tok)) out.add(tok);
+                }
+                tokStart = -1;
+            }
+        }
+    }
+
+    private static boolean isIdChar(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z')
+                || (c >= 'a' && c <= 'z') || c == '_' || c == '-';
+    }
+
+    /** Looks up a TARGETS entry from a row key without building a List on the hot path. */
+    private static Expansion findTargetForKey(Object key) {
+        if (key == null) return null;
+        String s = key.toString();
+        if (s == null || s.isEmpty()) return null;
+        int len = s.length();
+        int tokStart = -1;
+        for (int i = 0; i <= len; i++) {
+            boolean word = i < len && isIdChar(s.charAt(i));
+            if (word) {
+                if (tokStart < 0) tokStart = i;
+            } else if (tokStart >= 0) {
+                if (i - tokStart >= 10) {
+                    Expansion found = TARGETS.get(s.substring(tokStart, i));
+                    if (found != null) return found;
+                }
+                tokStart = -1;
+            }
+        }
+        return null;
     }
 
     /** Computes the expanded vertical bounds given the native row bounds and reverseLayout flag. */
@@ -202,35 +269,56 @@ final class ComposeLazyRowExpander {
         List<?> placeables = null;
         boolean isVertical = true;
         boolean reverseLayout = false;
-        int boolSeen = 0;
-        String sampleKeyType = null;
-        boolean sampleHasMarker = false;
-        for (Object arg : args) {
-            if (arg instanceof Boolean b) {
-                if (boolSeen == 0) isVertical = b;
-                else if (boolSeen == 1) reverseLayout = b;
-                boolSeen++;
-            } else if (arg instanceof List<?> list && placeables == null) {
-                placeables = list;
-            } else if (target == null && arg != null && !(arg instanceof Number) && !(arg instanceof Enum<?>)) {
-                List<String> ids = extractRowIds(arg);
-                if (!ids.isEmpty() && sampleKeyType == null) {
-                    sampleKeyType = arg.getClass().getSimpleName();
-                    sampleHasMarker = arg.toString().contains(ROW_KEY_MARKER);
-                }
-                for (String id : ids) {
-                    Expansion found = TARGETS.get(id);
+
+        int kIdx = keyArgIdx;
+        if (kIdx >= 0 && kIdx < args.length) {
+            target = findTargetForKey(args[kIdx]);
+            if (target == null) return;
+            if (placeablesArgIdx >= 0 && placeablesArgIdx < args.length && args[placeablesArgIdx] instanceof List<?> l) {
+                placeables = l;
+            }
+            if (verticalArgIdx >= 0 && verticalArgIdx < args.length && args[verticalArgIdx] instanceof Boolean b) {
+                isVertical = b;
+            }
+            if (reverseArgIdx >= 0 && reverseArgIdx < args.length && args[reverseArgIdx] instanceof Boolean b) {
+                reverseLayout = b;
+            }
+        } else {
+            int boolSeen = 0;
+            int foundKeyIdx = -1, foundPlIdx = -1, foundVertIdx = -1, foundRevIdx = -1;
+            String sampleKeyType = null;
+            boolean sampleHasMarker = false;
+            for (int i = 0; i < args.length; i++) {
+                Object arg = args[i];
+                if (arg instanceof Boolean b) {
+                    if (boolSeen == 0) { isVertical = b; foundVertIdx = i; }
+                    else if (boolSeen == 1) { reverseLayout = b; foundRevIdx = i; }
+                    boolSeen++;
+                } else if (arg instanceof List<?> list && placeables == null) {
+                    placeables = list;
+                    foundPlIdx = i;
+                } else if (target == null && arg != null && !(arg instanceof Number) && !(arg instanceof Enum<?>)) {
+                    Expansion found = findTargetForKey(arg);
                     if (found != null) {
                         target = found;
-                        break;
+                        foundKeyIdx = i;
+                        sampleKeyType = arg.getClass().getSimpleName();
+                        sampleHasMarker = arg.toString().contains(ROW_KEY_MARKER);
                     }
                 }
             }
-        }
-        if (!loggedFirstKey && sampleKeyType != null) {
-            loggedFirstKey = true;
-            DirectTrace.summary("inline_lazy_expand", "result=key_seen type=" + sampleKeyType
-                    + " marker=" + sampleHasMarker + " matched=" + (target != null));
+            if (foundKeyIdx >= 0) {
+                keyArgIdx = foundKeyIdx;
+                placeablesArgIdx = foundPlIdx;
+                verticalArgIdx = foundVertIdx;
+                reverseArgIdx = foundRevIdx;
+                resolveItemKeyField(item, args[foundKeyIdx]);
+                if (!loggedFirstKey && sampleKeyType != null) {
+                    loggedFirstKey = true;
+                    DirectTrace.summary("inline_lazy_expand", "result=key_seen type=" + sampleKeyType
+                            + " marker=" + sampleHasMarker + " matched=true idx=" + foundKeyIdx);
+                }
+            }
         }
         if (target == null || !isVertical || placeables == null || placeables.isEmpty()) return;
 
@@ -268,13 +356,74 @@ final class ComposeLazyRowExpander {
         }
     }
 
+    private static void resolveItemKeyField(Object item, Object keyArg) {
+        if (itemKeyField != null || keyArg == null) return;
+        try {
+            for (Field f : item.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                f.setAccessible(true);
+                if (f.get(item) == keyArg) {
+                    itemKeyField = f;
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void updateLiveSizes(Object measureResult) {
+        if (measureResult == null || TARGETS.isEmpty()) return;
+        Field[] sf = sizeFields;
+        Field kf = itemKeyField;
+        if (sf == null || kf == null) return;
+        try {
+            Field vf = resultVisibleItemsField;
+            if (vf == null) {
+                for (Field f : measureResult.getClass().getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && List.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        vf = f;
+                        resultVisibleItemsField = f;
+                        break;
+                    }
+                }
+            }
+            if (vf == null) return;
+            Object raw = vf.get(measureResult);
+            if (!(raw instanceof List<?> items) || items.isEmpty()) return;
+            Map<String, Integer> next = new HashMap<>(4);
+            for (int i = 0; i < items.size(); i++) {
+                Object it = items.get(i);
+                if (it == null || !kf.getDeclaringClass().isInstance(it)) continue;
+                Object key = kf.get(it);
+                if (key == null) continue;
+                String s = key.toString();
+                if (s == null || s.isEmpty()) continue;
+                int sz = sf[0].getInt(it);
+                int len = s.length();
+                int tokStart = -1;
+                for (int j = 0; j <= len; j++) {
+                    boolean word = j < len && isIdChar(s.charAt(j));
+                    if (word) {
+                        if (tokStart < 0) tokStart = j;
+                    } else if (tokStart >= 0) {
+                        if (j - tokStart >= 10) {
+                            String id = s.substring(tokStart, j);
+                            if (TARGETS.containsKey(id)) next.put(id, sz);
+                        }
+                        tokStart = -1;
+                    }
+                }
+            }
+            liveSizes = next;
+        } catch (Throwable ignored) {}
+    }
+
     /**
      * Resolves {@code size} and {@code mainAxisSizeWithSpacings} on {@code LazyListMeasuredItem}
      * without assuming un-obfuscated {@code Placeable} class or field names. Package-private for tests.
      */
     static Field[] resolveSizeFields(Object item, Object[] args, List<?> placeables)
             throws IllegalAccessException {
-        // 1) Collect constructor int arguments (index, beforePadding, afterPadding, spacing).
         List<Integer> intArgs = new ArrayList<>();
         for (Object arg : args) {
             if (arg instanceof Integer v) intArgs.add(v);
@@ -287,10 +436,8 @@ final class ComposeLazyRowExpander {
             if (v >= 0 && v <= 96) spacingCandidates.add(v);
         }
 
-        // 2) Inspect the actual Placeable instance's superclass hierarchy for pixel dimensions (>= 48px).
         Set<Integer> placeableDims = collectPlaceableInts(placeables);
 
-        // 3) Collect item int fields with real pixel-scale values (>= 48px).
         List<Field> itemInts = new ArrayList<>();
         int maxVal = 0;
         for (Field f : item.getClass().getDeclaredFields()) {
@@ -301,9 +448,6 @@ final class ComposeLazyRowExpander {
             itemInts.add(f);
             if (val > maxVal) maxVal = val;
         }
-        // In a vertical LazyColumn row, crossAxisSize is the full width (largest int on the item, e.g. 1440px).
-        // Pick a placeable dimension (>= 48px, != maxVal, != itemIndex) that appears as a pair
-        // (size, size + spacing) on item.
         int expectedSize = -1;
         for (Field f : itemInts) {
             int val = f.getInt(item);
@@ -315,8 +459,6 @@ final class ComposeLazyRowExpander {
                 break;
             }
         }
-        // Fallback when placeables.size() > 1 or Placeable packs size differently: find a pixel-scale
-        // int field on item (not a constructor arg copy) that appears as (val) and (val + spacing).
         if (expectedSize < 0) {
             Set<Integer> argValues = new HashSet<>(intArgs);
             for (Field f : itemInts) {
@@ -347,7 +489,6 @@ final class ComposeLazyRowExpander {
                 }
             }
         }
-        // Always require BOTH size and mainAxisSizeWithSpacings (never mutate a single unrelated field).
         if (exactMatches.size() == 2 && spacedMatches.isEmpty()) {
             return new Field[] { exactMatches.get(0), exactMatches.get(1) };
         }
@@ -396,7 +537,6 @@ final class ComposeLazyRowExpander {
                         }
                         if (ok && sum >= 48) dims.add(sum);
                     } else if (f.getType() == long.class) {
-                        // Compose packs IntSize as (width << 32) | (height & 0xFFFFFFFFL).
                         int sumHi = 0, sumLo = 0;
                         boolean hiOk = true, loOk = true;
                         for (int i = 0; i < count; i++) {
@@ -431,11 +571,6 @@ final class ComposeLazyRowExpander {
         return sb.toString();
     }
 
-    /**
-     * Finds {@code LazyListMeasuredItem} even when obfuscated (e.g. {@code X.06HD}): inspects
-     * {@code LazyListState}'s {@code LazyListMeasureResult} fields and constructor parameters for
-     * the class matching {@link #findItemConstructor}.
-     */
     static Class<?> findItemClass(ClassLoader loader) {
         try {
             return Class.forName(ITEM_CLASS, false, loader);
@@ -491,7 +626,6 @@ final class ComposeLazyRowExpander {
     private static void hookLazyListStateRemeasurement(ClassLoader loader) {
         try {
             Class<?> state = Class.forName(STATE_CLASS, false, loader);
-            // 1) Resolve Remeasurement.forceRemeasure() if un-obfuscated.
             try {
                 Class<?> rem = Class.forName(REMEASUREMENT_CLASS, false, loader);
                 Method force = null;
@@ -515,7 +649,6 @@ final class ComposeLazyRowExpander {
                 }
             } catch (Throwable ignored) {}
 
-            // 2) Resolve requestScrollToItem(int, int) + firstVisible/firstOffset by shape (same as LazyListShape).
             List<Method> zeroInts = new ArrayList<>();
             List<Method> requests = new ArrayList<>();
             for (Method m : state.getDeclaredMethods()) {
@@ -537,7 +670,6 @@ final class ComposeLazyRowExpander {
                 stateRequestScrollMethod = requests.get(0);
             }
 
-            // 3) Capture the active LazyListState whenever applyMeasureResult runs.
             Class<?> resultType = null;
             for (Field f : state.getDeclaredFields()) {
                 if (f.getType().getName().endsWith("LazyListMeasureResult")) {
@@ -555,6 +687,7 @@ final class ComposeLazyRowExpander {
                             JitGuard.tick(param.method);
                             if (FeatureFlags.directMediaLibrary && param.thisObject != null) {
                                 activeLazyState = new WeakReference<>(param.thisObject);
+                                updateLiveSizes(param.args[0]);
                             }
                         }
                     });

@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -221,6 +222,48 @@ final class DirectComposeLazyPreview {
         return new int[] { left, top, right, bottom };
     }
 
+    /**
+     * Resolves unclipped vertical bounds {@code {top, bottom}} for a row whose visible bounds from
+     * {@link ComposeChatRows} may be clipped at the top or bottom edge of the host viewport.
+     *
+     * <ul>
+     *   <li>Bottom-clipped rows anchor to {@code rowTop} and extend downward so they never overlap
+     *       messages above.</li>
+     *   <li>Top-clipped rows anchor to {@code rowBottom} and extend upward so the photo keeps its
+     *       full height and width while scrolling out instead of shrinking.</li>
+     *   <li>Unclipped rows inside the viewport fall back to
+     *       {@link ComposeLazyRowExpander#expandedVerticalBounds}.</li>
+     * </ul>
+     */
+    static float[] resolveVerticalBounds(float rowTop, float rowBottom, int hostHeight,
+                                         float edgeSlop, int fullHeightPx, boolean reverseLayout) {
+        float rowHeight = rowBottom - rowTop;
+        if (fullHeightPx <= 0 || rowHeight >= fullHeightPx) {
+            return new float[] { rowTop, rowBottom };
+        }
+        boolean clippedTop = rowTop <= edgeSlop;
+        boolean clippedBottom = hostHeight > 0 && rowBottom >= hostHeight - edgeSlop;
+        if (clippedBottom && !clippedTop) {
+            return new float[] { rowTop, rowTop + fullHeightPx };
+        }
+        if (clippedTop && !clippedBottom) {
+            return new float[] { rowBottom - fullHeightPx, rowBottom };
+        }
+        if (clippedTop && clippedBottom) {
+            return new float[] { rowTop, rowBottom };
+        }
+        return ComposeLazyRowExpander.expandedVerticalBounds(rowTop, rowBottom, fullHeightPx, reverseLayout);
+    }
+
+    private static boolean isAllDigits(String s) {
+        if (s == null || s.isEmpty()) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
     private static void requestRemeasure(View view) {
         ComposeLazyRowExpander.forceLazyRemeasure();
         view.requestLayout();
@@ -245,6 +288,7 @@ final class DirectComposeLazyPreview {
         DirectInlinePreview.RoundedPhoto drawable;
         boolean presentedReported;
         float lastRowHeight;
+        float fullRowHeight;
         int remeasureAttempts;
         long lastRemeasureMs;
 
@@ -287,15 +331,19 @@ final class DirectComposeLazyPreview {
 
     private static final class LazyOverlay extends Drawable
             implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+        private static final long FOREGROUND_CHECK_INTERVAL_MS = 250L;
+
         private final View host;
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF strokeRect = new RectF();
         private final Map<String, Entry> entries = new HashMap<>();
+        private final Map<Object, Entry> messageCache = new IdentityHashMap<>();
         private List<Rendered> rendered = Collections.emptyList();
         private long currentOpenId = -1L;
         private int nextGeneration;
         private Activity currentActivity;
         private CurrentConversation.Snapshot currentForeground;
+        private long lastForegroundCheckMs;
         private BubbleTap activeTap;
         private Entry activeEntry;
 
@@ -322,10 +370,12 @@ final class DirectComposeLazyPreview {
         private void resetState(boolean invalidate) {
             boolean hadAnything = !entries.isEmpty() || !rendered.isEmpty();
             entries.clear();
+            messageCache.clear();
             rendered = Collections.emptyList();
             currentOpenId = -1L;
             currentActivity = null;
             currentForeground = null;
+            lastForegroundCheckMs = 0L;
             activeTap = null;
             activeEntry = null;
             ComposeLazyRowExpander.clear();
@@ -350,16 +400,27 @@ final class DirectComposeLazyPreview {
                 hideRendered();
                 return true;
             }
-            Activity activity = DirectInlinePreview.activity(host.getContext());
-            CurrentConversation.Snapshot foreground = activity == null ? null : CurrentConversation.resolve(activity);
+            long nowMs = android.os.SystemClock.uptimeMillis();
+            Activity activity = currentActivity != null ? currentActivity : DirectInlinePreview.activity(host.getContext());
+            CurrentConversation.Snapshot foreground = currentForeground;
+            if (foreground == null || activity == null
+                    || nowMs - lastForegroundCheckMs >= FOREGROUND_CHECK_INTERVAL_MS) {
+                activity = DirectInlinePreview.activity(host.getContext());
+                foreground = activity == null ? null : CurrentConversation.resolve(activity);
+                lastForegroundCheckMs = nowMs;
+            }
             if (foreground == null) {
                 // Transient unresolved frame (e.g. sheet/transition): hide overlay but keep expansion targets.
+                currentForeground = null;
                 hideRendered();
                 return true;
             }
-            DirectScreen.note(activity, foreground.accountId, foreground.threadId);
+            if (foreground != currentForeground) {
+                DirectScreen.note(activity, foreground.accountId, foreground.threadId);
+            }
             if (foreground.openId != currentOpenId) {
                 entries.clear();
+                messageCache.clear();
                 rendered = Collections.emptyList();
                 activeTap = null;
                 activeEntry = null;
@@ -372,10 +433,12 @@ final class DirectComposeLazyPreview {
             List<ComposeChatRows.Row> visible = ComposeChatRows.rows(host, DirectComposeLazyPreview::isEphemeralMessage);
             float dp = host.getResources().getDisplayMetrics().density;
             int hostWidth = host.getWidth();
+            int hostHeight = host.getHeight();
             float compactCutoff = 100f * dp;
-            long nowMs = android.os.SystemClock.uptimeMillis();
+            float edgeSlop = Math.max(4f, 4f * dp);
             List<Rendered> nextRendered = visible.isEmpty() ? Collections.emptyList() : new ArrayList<>(visible.size());
             boolean needsRemeasure = false;
+            boolean expanderInstalled = ComposeLazyRowExpander.isInstalled();
 
             for (ComposeChatRows.Row row : visible) {
                 Entry entry = resolveEntry(activity, foreground, row.message, row.bottom - row.top);
@@ -385,33 +448,44 @@ final class DirectComposeLazyPreview {
                 float rowHeight = bottom - top;
                 entry.lastRowHeight = rowHeight;
                 if (entry.displayed == null || entry.displayed.bitmap == null) continue;
+                boolean clippedTop = top <= edgeSlop;
+                boolean clippedBottom = hostHeight > 0 && bottom >= hostHeight - edgeSlop;
+                ComposeLazyRowExpander.Expansion exp = expanderInstalled
+                        ? ComposeLazyRowExpander.appliedFor(currentOpenId, entry.selection.messageKey, entry.clientContext)
+                        : null;
                 // Permanent ("Keep in chat") tall tiles are already rendered natively by Compose;
-                // overlaying them causes a double image. Only render view-once/replayable or compact pills.
-                if (!entry.displayed.viewOnce && rowHeight >= compactCutoff) continue;
+                // overlaying them causes a double image. Only render view-once, expanded, or compact pills.
+                if (exp == null && !entry.displayed.viewOnce
+                        && (rowHeight >= compactCutoff || clippedTop || clippedBottom)) {
+                    continue;
+                }
+                if (!clippedTop && !clippedBottom && rowHeight > entry.fullRowHeight) {
+                    entry.fullRowHeight = rowHeight;
+                }
                 int bw = entry.displayed.bitmap.getWidth();
                 int bh = entry.displayed.bitmap.getHeight();
-                // Only compact "(1) Photo" pills (< 100dp) need height expansion; already-tall tiles
-                // keep their native slot so they never overlap neighboring messages.
-                if (ComposeLazyRowExpander.isInstalled() && rowHeight < compactCutoff) {
+                if (exp != null) {
+                    entry.remeasureAttempts = 0;
+                    float[] bounds = resolveVerticalBounds(
+                            top, bottom, hostHeight, edgeSlop, exp.appliedHeightPx, exp.reverseLayout);
+                    top = bounds[0];
+                    bottom = bounds[1];
+                } else if (expanderInstalled && rowHeight < compactCutoff) {
                     int desiredH = desiredBubbleHeight(dp, bw, bh);
                     boolean registered = ComposeLazyRowExpander.registerTarget(
                             currentOpenId, entry.selection.messageKey, entry.clientContext, desiredH);
-                    ComposeLazyRowExpander.Expansion exp = ComposeLazyRowExpander.appliedFor(
-                            currentOpenId, entry.selection.messageKey, entry.clientContext);
-                    if (exp != null) {
-                        float[] expanded = ComposeLazyRowExpander.expandedVerticalBounds(
-                                top, bottom, exp.appliedHeightPx, exp.reverseLayout);
-                        top = expanded[0];
-                        bottom = expanded[1];
-                    } else {
-                        if (registered || (entry.remeasureAttempts < 4 && nowMs - entry.lastRemeasureMs >= 150L)) {
-                            entry.remeasureAttempts++;
-                            entry.lastRemeasureMs = nowMs;
-                            needsRemeasure = true;
-                        }
-                        // Wait for expansion instead of drawing a small square over "(1)".
-                        if (entry.remeasureAttempts <= 4) continue;
+                    if (registered || (entry.remeasureAttempts < 4 && nowMs - entry.lastRemeasureMs >= 150L)) {
+                        entry.remeasureAttempts++;
+                        entry.lastRemeasureMs = nowMs;
+                        needsRemeasure = true;
                     }
+                    // Wait for expansion instead of drawing a small square over "(1)".
+                    if (entry.remeasureAttempts <= 4) continue;
+                } else if ((clippedTop || clippedBottom) && entry.fullRowHeight > rowHeight) {
+                    float[] bounds = resolveVerticalBounds(
+                            top, bottom, hostHeight, edgeSlop, Math.round(entry.fullRowHeight), true);
+                    top = bounds[0];
+                    bottom = bounds[1];
                 }
                 int[] rect = bubbleRect(hostWidth, top, bottom, dp, bw, bh, entry.selection.fromMe);
                 if (rect != null) nextRendered.add(new Rendered(entry, rect));
@@ -428,6 +502,8 @@ final class DirectComposeLazyPreview {
 
         private Entry resolveEntry(Activity activity, CurrentConversation.Snapshot foreground,
                                    Object message, float initialRowHeight) {
+            Entry fast = messageCache.get(message);
+            if (fast != null) return fast;
             try {
                 Object kind = typeField.get(message);
                 String kindName = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
@@ -438,14 +514,17 @@ final class DirectComposeLazyPreview {
                 Object threadKey = modelThreadField.get(message);
                 String modelThread = threadKey == null ? null : (String) threadKeyIdField.get(threadKey);
                 if (ImportRequest.validKey(modelThread) && !modelThread.equals(foreground.threadId)) return null;
-                if (!ImportRequest.validKey(key) || !key.matches("[0-9]+") || key.equals(local)
+                if (!ImportRequest.validKey(key) || !isAllDigits(key) || key.equals(local)
                         || !ImportRequest.validKey(sender)) {
                     return null;
                 }
                 boolean fromMe = foreground.accountId.equals(sender);
                 String slot = key + ":" + fromMe;
                 Entry existing = entries.get(slot);
-                if (existing != null) return existing;
+                if (existing != null) {
+                    messageCache.put(message, existing);
+                    return existing;
+                }
 
                 ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                         foreground.accountId, foreground.threadId, key, fromMe);
@@ -453,6 +532,7 @@ final class DirectComposeLazyPreview {
                 Entry entry = new Entry(selection, local, generation);
                 entry.lastRowHeight = initialRowHeight;
                 entries.put(slot, entry);
+                messageCache.put(message, entry);
 
                 DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                         "inline_lazy", "result=lookup kind=" + kindName);

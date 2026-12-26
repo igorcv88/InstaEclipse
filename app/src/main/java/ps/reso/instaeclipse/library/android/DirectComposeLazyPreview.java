@@ -222,6 +222,7 @@ final class DirectComposeLazyPreview {
     }
 
     private static void requestRemeasure(View view) {
+        ComposeLazyRowExpander.forceLazyRemeasure();
         view.requestLayout();
         if (view instanceof android.view.ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) {

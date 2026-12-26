@@ -67,6 +67,8 @@ public final class DirectComposeLazyPreviewTest {
         List<String> ids = ComposeLazyRowExpander.extractRowIds(
                 "DIRECT_THREAD_MESSAGE_LIST:DIRECT_THREAD_MESSAGE_ROW:340282366841710301244276037270778405606:0");
         assertTrue(ids.contains("340282366841710301244276037270778405606"));
+        assertTrue(ComposeLazyRowExpander.extractRowIds("MessageKey(id=340282366841710301244276037270778405606)")
+                .contains("340282366841710301244276037270778405606"));
         assertTrue(ComposeLazyRowExpander.extractRowIds("OTHER_KEY:123").isEmpty());
 
         float[] reversed = ComposeLazyRowExpander.expandedVerticalBounds(600f, 732f, 900, true);

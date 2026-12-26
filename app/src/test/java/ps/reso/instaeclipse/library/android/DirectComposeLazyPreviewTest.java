@@ -80,6 +80,64 @@ public final class DirectComposeLazyPreviewTest {
         assertEquals(1500f, normal[1], 0.01f);
     }
 
+    static class FakePlaceableBase {
+        int a00; // width
+        int a01; // height
+        long a02; // packed IntSize
+    }
+
+    static final class FakeMeasurePassDelegate extends FakePlaceableBase {
+        FakeMeasurePassDelegate(int w, int h) {
+            this.a00 = w;
+            this.a01 = h;
+            this.a02 = (((long) w) << 32) | (h & 0xFFFFFFFFL);
+        }
+    }
+
+    static final class FakeMeasuredItem {
+        int a00; // index
+        int a01; // beforePadding
+        int a02; // afterPadding
+        int a03; // spacing
+        int a04; // size
+        int a05; // mainAxisSizeWithSpacings
+        int a06; // crossAxisSize
+        int a07 = Integer.MIN_VALUE; // offset
+        int a08 = Integer.MIN_VALUE; // mainAxisLayoutSize
+        int a09 = 0; // minMainAxisOffset
+        int a10 = 1; // span
+
+        FakeMeasuredItem(int index, int before, int after, int spacing, int size, int cross) {
+            this.a00 = index;
+            this.a01 = before;
+            this.a02 = after;
+            this.a03 = spacing;
+            this.a04 = size;
+            this.a05 = size + spacing;
+            this.a06 = cross;
+        }
+    }
+
+    @Test public void resolvesSizeAndSpacedFieldsOnObfuscatedMeasuredItem() throws Exception {
+        FakeMeasurePassDelegate placeable = new FakeMeasurePassDelegate(1440, 132);
+        FakeMeasuredItem item = new FakeMeasuredItem(4, 0, 0, 12, 132, 1440);
+        Object[] args = new Object[] { 4, List.of(placeable), true, true, 0, 0, 12, "key" };
+        java.lang.reflect.Field[] fields = ComposeLazyRowExpander.resolveSizeFields(item, args, List.of(placeable));
+        assertNotNull(fields);
+        assertEquals(2, fields.length);
+        assertEquals(132, fields[0].getInt(item));
+        assertEquals(144, fields[1].getInt(item));
+
+        // Also works when spacing == 0 (both fields equal 132).
+        FakeMeasuredItem zeroSpacing = new FakeMeasuredItem(4, 0, 0, 0, 132, 1440);
+        Object[] argsZero = new Object[] { 4, List.of(placeable), true, true, 0, 0, 0, "key" };
+        java.lang.reflect.Field[] fieldsZero = ComposeLazyRowExpander.resolveSizeFields(zeroSpacing, argsZero, List.of(placeable));
+        assertNotNull(fieldsZero);
+        assertEquals(2, fieldsZero.length);
+        assertEquals(132, fieldsZero[0].getInt(zeroSpacing));
+        assertEquals(132, fieldsZero[1].getInt(zeroSpacing));
+    }
+
     @Test public void tinyOrOffscreenSliceReturnsNull() {
         assertNull(DirectComposeLazyPreview.bubbleRect(1440, 100f, 140f, 3f, 800, 800, false));
         assertNull(DirectComposeLazyPreview.bubbleRect(0, 100f, 400f, 3f, 800, 800, false));

@@ -25,14 +25,14 @@ import ps.reso.instaeclipse.utils.feature.FeatureFlags;
  * without overlapping neighboring messages.
  *
  * <p>Instagram keeps {@code LazyListState} and {@code LazyListMeasureResult} class names while
- * obfuscating {@code LazyListMeasuredItem} and renaming members each build. The item class,
- * constructor, size fields, and {@code Remeasurement} hook are all resolved by runtime shape.</p>
+ * obfuscating {@code LazyListMeasuredItem} and {@code Placeable} and renaming members each build.
+ * The item class, constructor, size fields, and {@code Remeasurement} hook are all resolved by
+ * runtime shape.</p>
  */
 final class ComposeLazyRowExpander {
     private static final String ROW_KEY_MARKER = "DIRECT_THREAD_MESSAGE_ROW:";
     private static final String ITEM_CLASS = "androidx.compose.foundation.lazy.LazyListMeasuredItem";
     private static final String STATE_CLASS = "androidx.compose.foundation.lazy.LazyListState";
-    private static final String PLACEABLE_CLASS = "androidx.compose.ui.layout.Placeable";
     private static final String REMEASUREMENT_CLASS = "androidx.compose.ui.layout.Remeasurement";
 
     static final class Expansion {
@@ -52,13 +52,11 @@ final class ComposeLazyRowExpander {
 
     // Resolved dynamically on first Direct row LazyListMeasuredItem.<init>.
     private static volatile Field[] sizeFields;
-    private static volatile Field placeableWidthField, placeableHeightField;
-    private static volatile Method placeableHeightMethod;
     private static volatile Method forceRemeasureMethod;
     private static volatile Field stateRemeasurementField;
     private static volatile WeakReference<Object> activeLazyState = new WeakReference<>(null);
     private static volatile boolean fieldsFailed;
-    private static volatile boolean loggedExpand, loggedFirstKey;
+    private static volatile boolean loggedExpand, loggedFirstKey, loggedNoSizeFields;
 
     private ComposeLazyRowExpander() {}
 
@@ -75,7 +73,6 @@ final class ComposeLazyRowExpander {
                 DirectTrace.summary("inline_lazy_expand", "result=no_item_ctor class=" + itemClass.getName());
                 return;
             }
-            resolvePlaceableAccessors(loader);
             hookLazyListStateRemeasurement(loader);
             XposedBridge.hookMethod(ctor, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
@@ -157,7 +154,6 @@ final class ComposeLazyRowExpander {
                 }
             }
         }
-        // Also extract long numeric/message-id tokens in case the LazyColumn key wraps the id differently.
         for (String part : s.split("[^0-9A-Za-z_-]+")) {
             if (part.length() >= 10 && !ids.contains(part)) ids.add(part);
         }
@@ -216,7 +212,10 @@ final class ComposeLazyRowExpander {
             if (fields == null) {
                 fields = resolveSizeFields(item, args, placeables);
                 if (fields == null) {
-                    DirectTrace.summary("inline_lazy_expand", "result=no_size_fields");
+                    if (!loggedNoSizeFields) {
+                        loggedNoSizeFields = true;
+                        DirectTrace.summary("inline_lazy_expand", "result=no_size_fields " + describeInts(item, placeables));
+                    }
                     return;
                 }
                 sizeFields = fields;
@@ -244,21 +243,11 @@ final class ComposeLazyRowExpander {
 
     /**
      * Resolves {@code size} and {@code mainAxisSizeWithSpacings} on {@code LazyListMeasuredItem}
-     * by matching {@code sum(placeable.height)} and {@code sum + spacing}.
+     * without assuming un-obfuscated {@code Placeable} class or field names. Package-private for tests.
      */
-    private static Field[] resolveSizeFields(Object item, Object[] args, List<?> placeables)
+    static Field[] resolveSizeFields(Object item, Object[] args, List<?> placeables)
             throws IllegalAccessException {
-        int expectedSize = 0;
-        int maxCross = 0;
-        for (Object p : placeables) {
-            int h = placeableHeight(p);
-            int w = placeableWidth(p);
-            if (h <= 0) return null;
-            expectedSize += h;
-            if (w > maxCross) maxCross = w;
-        }
-        if (expectedSize <= 0 || expectedSize == maxCross) return null;
-
+        // 1) Collect all positive non-sentinel int fields on item (excluding constructor arg copies).
         List<Integer> intArgs = new ArrayList<>();
         for (Object arg : args) {
             if (arg instanceof Integer v) intArgs.add(v);
@@ -270,13 +259,63 @@ final class ComposeLazyRowExpander {
             if (v >= 0 && v <= 96) spacingCandidates.add(v);
         }
 
-        List<Field> exactMatches = new ArrayList<>();
-        List<Field> spacedMatches = new ArrayList<>();
+        // 2) Inspect the actual Placeable instance's superclass hierarchy for its (width, height) ints.
+        //    In Compose, Placeable holds measuredWidth & measuredHeight (int) and/or measuredSize (packed long).
+        Set<Integer> placeableDims = collectPlaceableInts(placeables);
+
+        // 3) Find item int fields whose values are positive, non-sentinel, not trivial (0/1), and
+        //    not equal to the constructor's index/padding/spacing args.
+        List<Field> itemInts = new ArrayList<>();
+        int maxVal = 0;
         for (Field f : item.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
             f.setAccessible(true);
             int val = f.getInt(item);
-            if (val == Integer.MIN_VALUE || val <= 0 || val == maxCross) continue;
+            if (val <= 1 || val == Integer.MIN_VALUE) continue;
+            itemInts.add(f);
+            if (val > maxVal) maxVal = val;
+        }
+        // In a vertical LazyColumn row, crossAxisSize is the full width (largest int on the item, e.g. 1440px).
+        // Compute candidate expected sizes from placeableDims that also appear on item (and != maxVal when maxVal >= 600).
+        int expectedSize = -1;
+        for (Field f : itemInts) {
+            int val = f.getInt(item);
+            if (maxVal >= 600 && val == maxVal) continue;
+            if (placeableDims.contains(val)) {
+                if (expectedSize < 0 || val < expectedSize) expectedSize = val;
+            }
+        }
+        // Fallback when placeables.size() > 1 or Placeable packs size into long: find a positive int
+        // field on item that is not a constructor arg copy and appears as (val) and (val + spacing).
+        if (expectedSize < 0) {
+            Set<Integer> argValues = new HashSet<>(intArgs);
+            for (Field f : itemInts) {
+                int val = f.getInt(item);
+                if (maxVal >= 600 && val == maxVal) continue;
+                if (val < 24 || argValues.contains(val)) continue;
+                int matches = 0;
+                for (Field other : itemInts) {
+                    int ov = other.getInt(item);
+                    if (ov == val) matches++;
+                    else {
+                        for (int sp : spacingCandidates) {
+                            if (sp > 0 && ov == val + sp) { matches++; break; }
+                        }
+                    }
+                }
+                if (matches >= 2) {
+                    expectedSize = val;
+                    break;
+                }
+            }
+        }
+        if (expectedSize <= 0) return null;
+
+        List<Field> exactMatches = new ArrayList<>();
+        List<Field> spacedMatches = new ArrayList<>();
+        for (Field f : itemInts) {
+            int val = f.getInt(item);
+            if (maxVal >= 600 && val == maxVal) continue;
             if (val == expectedSize) {
                 exactMatches.add(f);
             } else {
@@ -300,8 +339,66 @@ final class ComposeLazyRowExpander {
         return null;
     }
 
+    private static Set<Integer> collectPlaceableInts(List<?> placeables) {
+        Set<Integer> dims = new HashSet<>();
+        if (placeables == null || placeables.isEmpty()) return dims;
+        Object first = placeables.get(0);
+        if (first == null) return dims;
+        int count = placeables.size();
+        for (Class<?> c = first.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers())) continue;
+                try {
+                    f.setAccessible(true);
+                    if (f.getType() == int.class) {
+                        int sum = 0;
+                        boolean ok = true;
+                        for (int i = 0; i < count; i++) {
+                            Object p = placeables.get(i);
+                            if (p == null || !c.isInstance(p)) { ok = false; break; }
+                            int v = f.getInt(p);
+                            if (v <= 1 || v > 10_000) { ok = false; break; }
+                            sum += v;
+                        }
+                        if (ok && sum > 1) dims.add(sum);
+                    } else if (f.getType() == long.class) {
+                        // Compose packs IntSize as (width << 32) | (height & 0xFFFFFFFFL).
+                        int sumHi = 0, sumLo = 0;
+                        boolean hiOk = true, loOk = true;
+                        for (int i = 0; i < count; i++) {
+                            Object p = placeables.get(i);
+                            if (p == null || !c.isInstance(p)) { hiOk = loOk = false; break; }
+                            long v = f.getLong(p);
+                            int hi = (int) (v >> 32);
+                            int lo = (int) (v & 0xFFFFFFFFL);
+                            if (hi <= 1 || hi > 10_000) hiOk = false; else sumHi += hi;
+                            if (lo <= 1 || lo > 10_000) loOk = false; else sumLo += lo;
+                        }
+                        if (hiOk && sumHi > 1) dims.add(sumHi);
+                        if (loOk && sumLo > 1) dims.add(sumLo);
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return dims;
+    }
+
+    private static String describeInts(Object item, List<?> placeables) {
+        StringBuilder sb = new StringBuilder("item_ints=");
+        try {
+            for (Field f : item.getClass().getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
+                f.setAccessible(true);
+                int v = f.getInt(item);
+                if (v != 0 && v != Integer.MIN_VALUE) sb.append(f.getName()).append(':').append(v).append(',');
+            }
+            sb.append(" p_dims=").append(collectPlaceableInts(placeables));
+        } catch (Throwable ignored) {}
+        return sb.toString();
+    }
+
     /**
-     * Finds {@code LazyListMeasuredItem} even when obfuscated (e.g. {@code X.xxxx}): inspects
+     * Finds {@code LazyListMeasuredItem} even when obfuscated (e.g. {@code X.06HD}): inspects
      * {@code LazyListState}'s {@code LazyListMeasureResult} fields and constructor parameters for
      * the class matching {@link #findItemConstructor}.
      */
@@ -379,7 +476,6 @@ final class ComposeLazyRowExpander {
             if (force == null || remField == null) return;
             forceRemeasureMethod = force;
             stateRemeasurementField = remField;
-            // Capture the active LazyListState whenever applyMeasureResult runs on a Direct chat.
             Class<?> resultType = null;
             for (Field f : state.getDeclaredFields()) {
                 if (f.getType().getName().endsWith("LazyListMeasureResult")) {
@@ -395,7 +491,7 @@ final class ComposeLazyRowExpander {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             JitGuard.tick(param.method);
-                            if (!TARGETS.isEmpty() && param.thisObject != null) {
+                            if (FeatureFlags.directMediaLibrary && param.thisObject != null) {
                                 activeLazyState = new WeakReference<>(param.thisObject);
                             }
                         }
@@ -404,43 +500,5 @@ final class ComposeLazyRowExpander {
                 }
             }
         } catch (Throwable ignored) {}
-    }
-
-    private static void resolvePlaceableAccessors(ClassLoader loader) {
-        try {
-            Class<?> placeable = Class.forName(PLACEABLE_CLASS, false, loader);
-            try {
-                Method m = placeable.getMethod("getHeight");
-                if (m.getReturnType() == int.class) placeableHeightMethod = m;
-            } catch (NoSuchMethodException ignored) {}
-            List<Field> ints = new ArrayList<>();
-            for (Field f : placeable.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == int.class) {
-                    f.setAccessible(true);
-                    ints.add(f);
-                }
-            }
-            if (ints.size() >= 2) {
-                placeableWidthField = ints.get(0);
-                placeableHeightField = ints.get(1);
-            }
-        } catch (Throwable ignored) {}
-    }
-
-    private static int placeableHeight(Object placeable) {
-        if (placeable == null) return -1;
-        try {
-            if (placeableHeightMethod != null) return (Integer) placeableHeightMethod.invoke(placeable);
-            if (placeableHeightField != null) return placeableHeightField.getInt(placeable);
-        } catch (Throwable ignored) {}
-        return -1;
-    }
-
-    private static int placeableWidth(Object placeable) {
-        if (placeable == null) return -1;
-        try {
-            if (placeableWidthField != null) return placeableWidthField.getInt(placeable);
-        } catch (Throwable ignored) {}
-        return -1;
     }
 }

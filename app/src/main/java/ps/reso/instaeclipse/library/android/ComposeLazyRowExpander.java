@@ -54,9 +54,10 @@ final class ComposeLazyRowExpander {
     private static volatile Field[] sizeFields;
     private static volatile Method forceRemeasureMethod;
     private static volatile Field stateRemeasurementField;
+    private static volatile Method stateFirstIndexMethod, stateFirstOffsetMethod, stateRequestScrollMethod;
     private static volatile WeakReference<Object> activeLazyState = new WeakReference<>(null);
     private static volatile boolean fieldsFailed;
-    private static volatile boolean loggedExpand, loggedFirstKey, loggedNoSizeFields;
+    private static volatile boolean loggedExpand, loggedFirstKey, loggedNoSizeFields, loggedRemeasure;
 
     private ComposeLazyRowExpander() {}
 
@@ -83,7 +84,8 @@ final class ComposeLazyRowExpander {
             });
             installed = true;
             DirectTrace.summary("inline_lazy_expand", "result=installed class=" + itemClass.getName()
-                    + " params=" + ctor.getParameterCount());
+                    + " params=" + ctor.getParameterCount()
+                    + " remeasure=" + (stateRequestScrollMethod != null ? "scroll" : forceRemeasureMethod != null ? "rem" : "none"));
         } catch (Throwable failure) {
             DirectTrace.summary("inline_lazy_expand", "result=" + failure.getClass().getSimpleName());
         }
@@ -105,16 +107,41 @@ final class ComposeLazyRowExpander {
         TARGETS.clear();
     }
 
-    /** Triggers Compose LazyColumn re-measurement on the active LazyListState if captured. */
-    static void forceLazyRemeasure() {
+    /** Triggers Compose LazyColumn re-measurement on the active LazyListState with zero scroll jump. */
+    static boolean forceLazyRemeasure() {
         Object state = activeLazyState.get();
-        Field rf = stateRemeasurementField;
-        Method fm = forceRemeasureMethod;
-        if (state == null || rf == null || fm == null) return;
+        if (state == null) return false;
         try {
-            Object remeasurement = rf.get(state);
-            if (remeasurement != null) fm.invoke(remeasurement);
+            Field rf = stateRemeasurementField;
+            Method fm = forceRemeasureMethod;
+            if (rf != null && fm != null) {
+                Object remeasurement = rf.get(state);
+                if (remeasurement != null) {
+                    fm.invoke(remeasurement);
+                    if (!loggedRemeasure) {
+                        loggedRemeasure = true;
+                        DirectTrace.summary("inline_lazy_expand", "result=remeasure_via_rem");
+                    }
+                    return true;
+                }
+            }
+            Method req = stateRequestScrollMethod;
+            Method fi = stateFirstIndexMethod;
+            Method fo = stateFirstOffsetMethod;
+            if (req != null && fi != null && fo != null) {
+                int index = (Integer) fi.invoke(state);
+                int offset = (Integer) fo.invoke(state);
+                if (index >= 0) {
+                    req.invoke(state, index, Math.max(0, offset));
+                    if (!loggedRemeasure) {
+                        loggedRemeasure = true;
+                        DirectTrace.summary("inline_lazy_expand", "result=remeasure_via_scroll idx=" + index + " off=" + offset);
+                    }
+                    return true;
+                }
+            }
         } catch (Throwable ignored) {}
+        return false;
     }
 
     /**
@@ -457,25 +484,53 @@ final class ComposeLazyRowExpander {
     private static void hookLazyListStateRemeasurement(ClassLoader loader) {
         try {
             Class<?> state = Class.forName(STATE_CLASS, false, loader);
-            Class<?> rem = Class.forName(REMEASUREMENT_CLASS, false, loader);
-            Method force = null;
-            for (Method m : rem.getDeclaredMethods()) {
-                if (m.getParameterCount() == 0 && m.getReturnType() == void.class) {
-                    force = m;
-                    break;
+            // 1) Resolve Remeasurement.forceRemeasure() if un-obfuscated.
+            try {
+                Class<?> rem = Class.forName(REMEASUREMENT_CLASS, false, loader);
+                Method force = null;
+                for (Method m : rem.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 0 && m.getReturnType() == void.class) {
+                        force = m;
+                        break;
+                    }
+                }
+                Field remField = null;
+                for (Field f : state.getDeclaredFields()) {
+                    if (!Modifier.isStatic(f.getModifiers()) && f.getType() == rem) {
+                        f.setAccessible(true);
+                        remField = f;
+                        break;
+                    }
+                }
+                if (force != null && remField != null) {
+                    forceRemeasureMethod = force;
+                    stateRemeasurementField = remField;
+                }
+            } catch (Throwable ignored) {}
+
+            // 2) Resolve requestScrollToItem(int, int) + firstVisible/firstOffset by shape (same as LazyListShape).
+            List<Method> zeroInts = new ArrayList<>();
+            List<Method> requests = new ArrayList<>();
+            for (Method m : state.getDeclaredMethods()) {
+                if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic()) continue;
+                Class<?>[] p = m.getParameterTypes();
+                if (p.length == 0 && m.getReturnType() == int.class) zeroInts.add(m);
+                else if (p.length == 2 && p[0] == int.class && p[1] == int.class
+                        && m.getReturnType() == void.class && Modifier.isPublic(m.getModifiers())) {
+                    requests.add(m);
                 }
             }
-            Field remField = null;
-            for (Field f : state.getDeclaredFields()) {
-                if (!Modifier.isStatic(f.getModifiers()) && f.getType() == rem) {
-                    f.setAccessible(true);
-                    remField = f;
-                    break;
-                }
+            zeroInts.sort(java.util.Comparator.comparing((Method m) -> m.getName().length()).thenComparing(Method::getName));
+            if (zeroInts.size() == 2 && requests.size() == 1) {
+                zeroInts.get(0).setAccessible(true);
+                zeroInts.get(1).setAccessible(true);
+                requests.get(0).setAccessible(true);
+                stateFirstIndexMethod = zeroInts.get(0);
+                stateFirstOffsetMethod = zeroInts.get(1);
+                stateRequestScrollMethod = requests.get(0);
             }
-            if (force == null || remField == null) return;
-            forceRemeasureMethod = force;
-            stateRemeasurementField = remField;
+
+            // 3) Capture the active LazyListState whenever applyMeasureResult runs.
             Class<?> resultType = null;
             for (Field f : state.getDeclaredFields()) {
                 if (f.getType().getName().endsWith("LazyListMeasureResult")) {

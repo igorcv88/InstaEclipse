@@ -45,6 +45,10 @@ public final class DirectLibraryHook {
     private DirectLibraryHook() {}
 
     public static void install(Context context, ClassLoader loader) {
+        install(context, loader, null);
+    }
+
+    public static void install(Context context, ClassLoader loader, org.luckypray.dexkit.DexKitBridge bridge) {
         try {
             if (!HOST.equals(context.getPackageName())) return;
             if (!IgNames.known()) return;
@@ -66,6 +70,12 @@ public final class DirectLibraryHook {
             ModuleLog.line("(InstaEclipse | MediaLibrary) conventional inline preview installed");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
             ModuleLog.error("(InstaEclipse | MediaLibrary) inline preview unavailable: " + DirectTrace.reason(mismatch));
+        }
+        try {
+            DirectComposeLazyPreview.install(bridge, loader);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError mismatch) {
+            DirectTrace.summary("inline_lazy_install", "result=" + mismatch.getClass().getSimpleName());
+            ModuleLog.error("(InstaEclipse | MediaLibrary) compose lazy inline unavailable: " + DirectTrace.reason(mismatch));
         }
         DirectLiveCapture.install(context, loader);
     }

@@ -5,6 +5,13 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void compactOnlyFullHeightOptions() {
+        assertEquals(1995, GlassSheetHook.menuRest(2992, 2992));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2039));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 1081));
+        assertEquals(0, GlassSheetHook.menuRest(0, 0));
+    }
+
     @Test public void portraitReelFillsExposedAreaWithoutZoom() {
         assertEquals(-216, GlassSheetHook.previewShift(216, 2560, 2992, 1200));
         assertEquals(-435, GlassSheetHook.previewShift(435, 2560, 2992, 1900));

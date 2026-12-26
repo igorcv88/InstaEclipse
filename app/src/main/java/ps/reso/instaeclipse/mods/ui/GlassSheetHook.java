@@ -18,6 +18,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.SurfaceView;
+import android.view.MotionEvent;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.utils.core.JitGuard;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -52,7 +56,7 @@ public final class GlassSheetHook {
     private static final Map<Drawable, Integer> bubbleOriginal = new WeakHashMap<>();
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
     private static int storyRootId;
-    private static int storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
+    private static int actionId, optionId, saveId, storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
     private static boolean idsResolved, logged, clearedLogged, blurFailLogged, softwareLogged;
@@ -83,6 +87,9 @@ public final class GlassSheetHook {
         try {
             if (!idsResolved) {
                 String pkg = a.getPackageName();
+                actionId = a.getResources().getIdentifier("action_sheet_container", "id", pkg);
+                optionId = a.getResources().getIdentifier("control_option_text", "id", pkg);
+                saveId = a.getResources().getIdentifier("pinned_save_row", "id", pkg);
                 storyListId = a.getResources().getIdentifier("mimicry_menu_bottom_sheet_list", "id", pkg);
                 storyRootId = a.getResources().getIdentifier("reel_viewer_root", "id", pkg);
                 sheetId = a.getResources().getIdentifier("layout_container_bottom_sheet", "id", pkg);
@@ -156,6 +163,10 @@ public final class GlassSheetHook {
             int left = position[0], top = position[1] - origin;
             comments.getLocationInWindow(position);
             int exposed = position[1] - origin;
+            // A full-height translated sheet or fragment may report its origin at zero.
+            // The pager and its player still have a measurable, centered letterbox.
+            if (exposed <= 0 && comments.getHeight() >= clips.getHeight() * .85f)
+                exposed = Math.min(video.getHeight(), clips.getHeight() - 1);
             if (Math.abs(left - originX) > clips.getWidth() * .2f) { restoreShift(); return; }
             if (shifted != null) top -= Math.round(appliedY - originalY);
             int delta = previewShift(top, Math.round(video.getHeight() * video.getScaleY()),
@@ -169,7 +180,14 @@ public final class GlassSheetHook {
             commentStatus = "preview aligned";
         }
 
+        final Map<View,Float> displaced = new WeakHashMap<>();
         void resetFill() {
+            for (Map.Entry<View,Float> e : displaced.entrySet()) {
+                View v = e.getKey();
+                if (v != null && v.getTranslationY() == 0f && v.isAttachedToWindow()
+                        && comments.isShown()) v.setTranslationY(e.getValue());
+            }
+            displaced.clear();
             restoreShift();
             if (filledVideo != null && filledVideo.getScaleX() == appliedScale && filledVideo.getScaleY() == appliedScale) {
                 filledVideo.setScaleX(1f);
@@ -198,6 +216,11 @@ public final class GlassSheetHook {
                     return true;
                 }
                 View decor = comments.getRootView();
+                if (actionId != 0 && optionId != 0 && comments.findViewById(actionId) != null
+                        && comments.findViewById(optionId) != null) {
+                    resetFill();
+                    return true;
+                }
                 if (video == null || !video.isShown() || !video.getGlobalVisibleRect(visible)) {
                     long now = SystemClock.uptimeMillis();
                     if (now < nextLookup) return true;
@@ -230,6 +253,20 @@ public final class GlassSheetHook {
                             }
                         }
                         break;
+                    }
+                }
+                // Centering can occur inside a translated Litho host. Compensate pure
+                // preview offsets separately from simultaneous scale/translation.
+                if (video.getId() == clipsVideoId) {
+                    for (View v = video.getParent() instanceof View q ? q : null;
+                         v != null && v != decor; v = v.getParent() instanceof View q ? q : null) {
+                        if (v.getWidth() >= clips.getWidth() * .95f && v.getHeight() >= clips.getHeight() * .9f
+                                && v.getTranslationY() > 0 && v.getTranslationY() < clips.getHeight() * .4f
+                                && Math.abs(v.getTranslationX()) < 1 && v.getScaleY() == 1f) {
+                            displaced.put(v, v.getTranslationY());
+                            v.setTranslationY(0f);
+                        }
+                        if (v == clips) break;
                     }
                 }
                 alignPreview();
@@ -368,12 +405,126 @@ public final class GlassSheetHook {
                     // Collections and comments both reduce the live Reel behind a bottom sheet.
                     View pager = clipsPagerId == 0 ? null : root.findViewById(clipsPagerId);
                     if (pager != null && pager.isShown() && pager.getHeight() >= root.getHeight() * .8f
-                            && pager.getWidth() >= root.getWidth() * .9f) commentsOpened(sheet);
+                            && pager.getWidth() >= root.getWidth() * .9f
+                            && pager.getGlobalVisibleRect(new Rect())) {
+                        View action = actionId == 0 ? null : sheet.findViewById(actionId);
+                        if (action != null && action.isShown() && optionId != 0
+                                && action.findViewById(optionId) != null) {
+                            ReelMenu.attach(sheet, action);
+                        } else {
+                            commentsOpened(sheet);
+                            if (saveId != 0 && sheet.findViewById(saveId) != null)
+                                GlassProbe.record("reelSave", sheet, pager);
+                        }
+                    }
                 }
             }
         } catch (Throwable t) {
             ModuleLog.error(TAG + "⚠️ " + t);
         }
+    }
+
+    static int menuRest(int viewport, int height) {
+        return viewport > 0 && height >= viewport * .9f ? Math.round(viewport * (2f / 3f)) : 0;
+    }
+
+    /** A temporary lower bound on the top of a full-height Reel options sheet.
+     * Observe the swipe without consuming it or replacing Instagram's touch listeners. */
+    private static final class ReelMenu implements android.view.ViewTreeObserver.OnPreDrawListener,
+            View.OnAttachStateChangeListener {
+        private static final Map<View, WeakReference<ReelMenu>> menus = new WeakHashMap<>();
+        private static final Set<java.lang.reflect.Method> installed = new java.util.HashSet<>();
+        final View sheet, action, decor;
+        final int[] pos = new int[2];
+        float down, distance, applied = Float.NaN;
+        boolean tracking, expanded;
+        long release;
+
+        ReelMenu(View sheet, View action) {
+            this.sheet = sheet;
+            this.action = action;
+            decor = sheet.getRootView();
+        }
+
+        static void attach(View sheet, View action) {
+            View root = sheet.getRootView();
+            WeakReference<ReelMenu> ref = menus.get(root);
+            ReelMenu old = ref == null ? null : ref.get();
+            if (old != null && old.action == action && old.sheet == sheet) return;
+            if (old != null) old.remove();
+            android.content.Context ctx = sheet.getContext();
+            for (int i = 0; i < 12 && !(ctx instanceof Activity)
+                    && ctx instanceof android.content.ContextWrapper w; i++) ctx = w.getBaseContext();
+            if (!(ctx instanceof Activity a)) return;
+            try {
+                java.lang.reflect.Method method = a.getClass().getMethod("dispatchTouchEvent", MotionEvent.class);
+                if (!installed.contains(method)) {
+                    XposedBridge.hookMethod(method, new XC_MethodHook() {
+                        @Override protected void beforeHookedMethod(MethodHookParam param) {
+                            JitGuard.tick(param.method);
+                            if (menus.isEmpty() || !(param.thisObject instanceof Activity owner)
+                                    || owner.getWindow() == null) return;
+                            WeakReference<ReelMenu> r = menus.get(owner.getWindow().peekDecorView());
+                            ReelMenu menu = r == null ? null : r.get();
+                            if (menu != null && param.args[0] instanceof MotionEvent event) menu.observe(event);
+                        }
+                    });
+                    installed.add(method);
+                }
+                ReelMenu m = new ReelMenu(sheet, action);
+                menus.put(root, new WeakReference<>(m));
+                action.addOnAttachStateChangeListener(m);
+                sheet.getViewTreeObserver().addOnPreDrawListener(m);
+            } catch (Throwable t) { ModuleLog.errorOnce(TAG + "Reel menu " + t.getClass().getSimpleName()); }
+        }
+
+        void observe(MotionEvent e) {
+            if (expanded || !on() || !sheet.isShown()) return;
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                sheet.getLocationOnScreen(pos);
+                down = e.getRawY();
+                tracking = down >= pos[1];
+            } else if (tracking && e.getActionMasked() == MotionEvent.ACTION_MOVE) {
+                distance = Math.max(0, down - e.getRawY());
+                if (distance > 18 * sheet.getResources().getDisplayMetrics().density) {
+                    expanded = true;
+                    release = SystemClock.uptimeMillis();
+                }
+                sheet.invalidate();
+            } else if (e.getActionMasked() != MotionEvent.ACTION_MOVE) {
+                tracking = false;
+                distance = 0;
+                sheet.invalidate();
+            }
+        }
+
+        @Override public boolean onPreDraw() {
+            if (!on() || !action.isShown() || !sheet.isShown() || !(sheet.getParent() instanceof View parent)
+                    || parent.getWidth() >= parent.getHeight()) { remove(); return true; }
+            int rest = menuRest(parent.getHeight(), sheet.getHeight());
+            float minimum = Math.max(0f, rest - distance - sheet.getTop());
+            if (expanded) {
+                float remaining = Math.max(0f, 1f - (SystemClock.uptimeMillis() - release) / 210f);
+                minimum *= remaining * remaining;
+                if (remaining > 0f) sheet.postInvalidateOnAnimation();
+            }
+            float nativeY = sheet.getTranslationY();
+            if (nativeY == applied) nativeY = 0f;
+            float next = Math.max(nativeY, minimum);
+            applied = next > nativeY ? next : Float.NaN;
+            if (sheet.getTranslationY() != next) sheet.setTranslationY(next);
+            GlassProbe.record("reelMenu", sheet, action);
+            return true;
+        }
+
+        private void remove() {
+            action.removeOnAttachStateChangeListener(this);
+            if (sheet.getViewTreeObserver().isAlive()) sheet.getViewTreeObserver().removeOnPreDrawListener(this);
+            if (sheet.getTranslationY() == applied) sheet.setTranslationY(0);
+            menus.remove(decor);
+        }
+        @Override public void onViewAttachedToWindow(View v) {}
+        @Override public void onViewDetachedFromWindow(View v) { remove(); }
     }
 
     private static void applySheet(View sheet, boolean fromResume) {

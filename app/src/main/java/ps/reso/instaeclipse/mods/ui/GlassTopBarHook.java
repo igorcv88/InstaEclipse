@@ -684,6 +684,17 @@ public final class GlassTopBarHook {
             return scope;
         }
 
+        private static View visibleCompose(View v, int width, int height, int depth) {
+            if (depth > 8 || v.getVisibility() != View.VISIBLE || v.getWidth() < .8f * width
+                    || v.getHeight() < height || !(v instanceof ViewGroup group)) return null;
+            if (v.getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView")) return v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View match = visibleCompose(group.getChildAt(i), width, height, depth + 1);
+                if (match != null) return match;
+            }
+            return null;
+        }
+
         static PageBar create(View top, int kind) {
             if (!(top.getParent() instanceof ViewGroup frame)) return null;
             String what = kind == EXPLORE ? "Explore" : kind == SEARCH ? "Search" : kind == INBOX ? "Inbox" : "Profile";
@@ -702,6 +713,18 @@ public final class GlassTopBarHook {
                 int c = fillColor(bg);
                 if (carrier == null && c != 0 && Color.alpha(c) > 0) { carrier = v; color = c; }
                 else if (carrier == null && bg != null && c == 0 && !(bg instanceof ColorDrawable)) {
+                    if (kind == PROFILE || kind == INBOX) {
+                        int sampled = GlassMenuHook.sampleColor(bg, v.getWidth(), v.getHeight());
+                        int hi = Math.max(Color.red(sampled), Math.max(Color.green(sampled), Color.blue(sampled)));
+                        int lo = Math.min(Color.red(sampled), Math.min(Color.green(sampled), Color.blue(sampled)));
+                        if (Color.alpha(sampled) >= 200 && hi - lo <= 36) {
+                            carrier = v;
+                            color = sampled;
+                            continue;
+                        }
+                        if (Color.alpha(sampled) == 0) continue;
+                        return null;
+                    }
                     skipped.add(top);
                     ModuleLog.line(TAG + what + " bar background not plain, left alone:" + seen);
                     return null;
@@ -742,6 +765,17 @@ public final class GlassTopBarHook {
                 clip = list;
             } else if (kind == INBOX) {
                 View list = inboxListId != 0 ? scope.findViewById(inboxListId) : null;
+                if (list != null && (list.getHeight() == 0 || !list.isShown())) {
+                    // The legacy RecyclerView stays GONE next to the Compose inbox.
+                    View parent = list.getParent() instanceof View v ? v : null;
+                    list = null;
+                    for (int i = 0; parent != null && i < 3 && list == null; i++) {
+                        list = visibleCompose(parent, top.getWidth(), top.getRootView().getHeight() / 3, 0);
+                        if (parent == scope) break;
+                        parent = parent.getParent() instanceof View v ? v : null;
+                    }
+                    if (list == null) return null; // Retry on the next layout.
+                }
                 if (list == null && gridId != 0) list = scope.findViewById(gridId);
                 if (list == null) list = scope.findViewById(android.R.id.list);
                 if (list == null) {
@@ -766,6 +800,9 @@ public final class GlassTopBarHook {
             float density = carrier.getResources().getDisplayMetrics().density;
             PageBar p = new PageBar(kind, top, watch, clip, color, density);
             p.apply(chain, carrier, frame, pillTop, pillHost, pills);
+            if (kind == INBOX && watch != null && !p.glasses.isEmpty()
+                    && watch.getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView"))
+                p.glasses.get(0).edgeSource = new WeakReference<>(watch);
             if (scope != frame && !p.glasses.isEmpty()) {
                 View branch = top;
                 while (branch.getParent() instanceof View q && q != scope) branch = q;
@@ -963,6 +1000,7 @@ public final class GlassTopBarHook {
 
         private final GlassLook.Damage damage = new GlassLook.Damage();
         private final GlassPinnedBar pinned = new GlassPinnedBar();
+        private WeakReference<View> gridRef = new WeakReference<>(null);
 
         /** Profile: the bar stays, the tabs stop under it, and its glass fades out over what scrolls by. */
         private void stay(View top) {
@@ -987,6 +1025,21 @@ public final class GlassTopBarHook {
                         pane.fadeFraction = 0f;
                         pane.backdropOwnRect = true;
                         pane.profileGradient = true;
+                    }
+                    // In the offset profile layout, the grid begins below the pinned tabs.
+                    // The regular full-bleed profile still uses normal sibling sampling.
+                    if (appBar.getParent() instanceof View coordinator && coordinator.getTop() > 0
+                            && tabs.getBackground() instanceof TopGlass pane) {
+                        boolean pinnedNow = Math.abs(appBar.getY() + tabs.getTop()) <= 2 * density;
+                        View grid = gridRef.get();
+                        if (pinnedNow && (grid == null || !grid.isAttachedToWindow() || !grid.isShown())) {
+                            grid = coordinator.findViewById(android.R.id.list);
+                            if (grid != null && grid.isShown() && !inside(grid, appBar))
+                                gridRef = new WeakReference<>(grid);
+                        }
+                        pane.edgeSource = pinnedNow ? gridRef : null;
+                        glasses.get(0).edgeSource = pane.edgeSource;
+                        GlassProbe.record("tabs", tabs, gridRef.get());
                     }
                     clearNestedFills(tabs, tabs.getWidth(), 0);
                     // Clear solid bands on every wrapper up through profile_header_container and tab_appbar
@@ -1251,6 +1304,7 @@ public final class GlassTopBarHook {
          */
         boolean noPage;
         boolean photoOnly;
+        WeakReference<View> edgeSource;
         /** Where the soft end of a bar starts, from its foot; the icons stay above it. */
         static final float SOFT_END = 0.38f;
         /** Drawn beyond the bar's own box: up behind the clock, and down over the page. */
@@ -1500,7 +1554,8 @@ public final class GlassTopBarHook {
                 boolean previousTexture = GlassLook.sawTextureVideo;
                 GlassLook.sawTextureVideo = false;
                 try {
-                    if (!noPage) drawBehind(rc, pageBranch == null ? branch.get() : pageBranch.get(), ox, oy, bw, bh);
+                    if (!noPage && !sampleEdge(rc, v, ox, oy, m, h))
+                        drawBehind(rc, pageBranch == null ? branch.get() : pageBranch.get(), ox, oy, bw, bh);
                     textureBehind = GlassLook.sawTextureVideo;
                     if (!noPage && !profileGradient) lastTopSource = textureBehind ? "texture" : "view";
                     if (textureBehind && v.isShown()) v.postInvalidateDelayed(33);
@@ -1522,6 +1577,23 @@ public final class GlassTopBarHook {
             } finally {
                 clip.endRecording();
             }
+        }
+
+        // Extend the first visible band of content into an adjacent header only in the
+        // offscreen recording. The real list and its touch coordinates stay unchanged.
+        private boolean sampleEdge(Canvas rc, View hostView, float ox, float oy, int margin, int height) {
+            View source = edgeSource == null ? null : edgeSource.get();
+            if (source == null || !source.isShown() || source.getWidth() <= 0 || source.getHeight() <= 0
+                    || source.getRootView() != hostView.getRootView() || inside(hostView, source)) return false;
+            source.getLocationInWindow(other);
+            float dx = other[0] - ox, dy = other[1] - oy;
+            if (Math.abs(dx - margin) > source.getWidth() * .2f || dy > margin + height + 100 * density) return false;
+            int save = rc.save();
+            try {
+                rc.translate(dx - source.getScrollX(), Math.min(margin, dy) - source.getScrollY());
+                GlassLook.drawSkippingVideo(rc, source);
+            } finally { rc.restoreToCount(save); }
+            return true;
         }
 
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {

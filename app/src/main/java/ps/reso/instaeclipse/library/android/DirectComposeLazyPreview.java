@@ -385,6 +385,9 @@ final class DirectComposeLazyPreview {
                 float rowHeight = bottom - top;
                 entry.lastRowHeight = rowHeight;
                 if (entry.displayed == null || entry.displayed.bitmap == null) continue;
+                // Permanent ("Keep in chat") tall tiles are already rendered natively by Compose;
+                // overlaying them causes a double image. Only render view-once/replayable or compact pills.
+                if (!entry.displayed.viewOnce && rowHeight >= compactCutoff) continue;
                 int bw = entry.displayed.bitmap.getWidth();
                 int bh = entry.displayed.bitmap.getHeight();
                 // Only compact "(1) Photo" pills (< 100dp) need height expansion; already-tall tiles

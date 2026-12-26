@@ -84,6 +84,7 @@ public final class DirectComposeLazyPreviewTest {
         int a00; // width
         int a01; // height
         long a02; // packed IntSize
+        int a03 = 2; // small layout state flag that collides with item.index == 2
     }
 
     static final class FakeMeasurePassDelegate extends FakePlaceableBase {
@@ -120,8 +121,9 @@ public final class DirectComposeLazyPreviewTest {
 
     @Test public void resolvesSizeAndSpacedFieldsOnObfuscatedMeasuredItem() throws Exception {
         FakeMeasurePassDelegate placeable = new FakeMeasurePassDelegate(1440, 132);
-        FakeMeasuredItem item = new FakeMeasuredItem(4, 0, 0, 12, 132, 1440);
-        Object[] args = new Object[] { 4, List.of(placeable), true, true, 0, 0, 12, "key" };
+        // index == 2 collides with FakePlaceableBase.a03 == 2; must never pick index.
+        FakeMeasuredItem item = new FakeMeasuredItem(2, 0, 0, 12, 132, 1440);
+        Object[] args = new Object[] { 2, List.of(placeable), true, true, 0, 0, 12, "key" };
         java.lang.reflect.Field[] fields = ComposeLazyRowExpander.resolveSizeFields(item, args, List.of(placeable));
         assertNotNull(fields);
         assertEquals(2, fields.length);
@@ -129,8 +131,8 @@ public final class DirectComposeLazyPreviewTest {
         assertEquals(144, fields[1].getInt(item));
 
         // Also works when spacing == 0 (both fields equal 132).
-        FakeMeasuredItem zeroSpacing = new FakeMeasuredItem(4, 0, 0, 0, 132, 1440);
-        Object[] argsZero = new Object[] { 4, List.of(placeable), true, true, 0, 0, 0, "key" };
+        FakeMeasuredItem zeroSpacing = new FakeMeasuredItem(2, 0, 0, 0, 132, 1440);
+        Object[] argsZero = new Object[] { 2, List.of(placeable), true, true, 0, 0, 0, "key" };
         java.lang.reflect.Field[] fieldsZero = ComposeLazyRowExpander.resolveSizeFields(zeroSpacing, argsZero, List.of(placeable));
         assertNotNull(fieldsZero);
         assertEquals(2, fieldsZero.length);

@@ -274,11 +274,12 @@ final class ComposeLazyRowExpander {
      */
     static Field[] resolveSizeFields(Object item, Object[] args, List<?> placeables)
             throws IllegalAccessException {
-        // 1) Collect all positive non-sentinel int fields on item (excluding constructor arg copies).
+        // 1) Collect constructor int arguments (index, beforePadding, afterPadding, spacing).
         List<Integer> intArgs = new ArrayList<>();
         for (Object arg : args) {
             if (arg instanceof Integer v) intArgs.add(v);
         }
+        int itemIndex = intArgs.isEmpty() ? -1 : intArgs.get(0);
         Set<Integer> spacingCandidates = new HashSet<>();
         spacingCandidates.add(0);
         for (int i = 1; i < intArgs.size(); i++) {
@@ -286,57 +287,49 @@ final class ComposeLazyRowExpander {
             if (v >= 0 && v <= 96) spacingCandidates.add(v);
         }
 
-        // 2) Inspect the actual Placeable instance's superclass hierarchy for its (width, height) ints.
-        //    In Compose, Placeable holds measuredWidth & measuredHeight (int) and/or measuredSize (packed long).
+        // 2) Inspect the actual Placeable instance's superclass hierarchy for pixel dimensions (>= 48px).
         Set<Integer> placeableDims = collectPlaceableInts(placeables);
 
-        // 3) Find item int fields whose values are positive, non-sentinel, not trivial (0/1), and
-        //    not equal to the constructor's index/padding/spacing args.
+        // 3) Collect item int fields with real pixel-scale values (>= 48px).
         List<Field> itemInts = new ArrayList<>();
         int maxVal = 0;
         for (Field f : item.getClass().getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers()) || f.getType() != int.class) continue;
             f.setAccessible(true);
             int val = f.getInt(item);
-            if (val <= 1 || val == Integer.MIN_VALUE) continue;
+            if (val < 48 || val == Integer.MIN_VALUE) continue;
             itemInts.add(f);
             if (val > maxVal) maxVal = val;
         }
         // In a vertical LazyColumn row, crossAxisSize is the full width (largest int on the item, e.g. 1440px).
-        // Compute candidate expected sizes from placeableDims that also appear on item (and != maxVal when maxVal >= 600).
+        // Pick a placeable dimension (>= 48px, != maxVal, != itemIndex) that appears as a pair
+        // (size, size + spacing) on item.
         int expectedSize = -1;
         for (Field f : itemInts) {
             int val = f.getInt(item);
             if (maxVal >= 600 && val == maxVal) continue;
-            if (placeableDims.contains(val)) {
-                if (expectedSize < 0 || val < expectedSize) expectedSize = val;
+            if (val == itemIndex) continue;
+            if (!placeableDims.contains(val)) continue;
+            if (countSizePair(itemInts, item, val, maxVal, spacingCandidates) >= 2) {
+                expectedSize = val;
+                break;
             }
         }
-        // Fallback when placeables.size() > 1 or Placeable packs size into long: find a positive int
-        // field on item that is not a constructor arg copy and appears as (val) and (val + spacing).
+        // Fallback when placeables.size() > 1 or Placeable packs size differently: find a pixel-scale
+        // int field on item (not a constructor arg copy) that appears as (val) and (val + spacing).
         if (expectedSize < 0) {
             Set<Integer> argValues = new HashSet<>(intArgs);
             for (Field f : itemInts) {
                 int val = f.getInt(item);
                 if (maxVal >= 600 && val == maxVal) continue;
-                if (val < 24 || argValues.contains(val)) continue;
-                int matches = 0;
-                for (Field other : itemInts) {
-                    int ov = other.getInt(item);
-                    if (ov == val) matches++;
-                    else {
-                        for (int sp : spacingCandidates) {
-                            if (sp > 0 && ov == val + sp) { matches++; break; }
-                        }
-                    }
-                }
-                if (matches >= 2) {
+                if (argValues.contains(val)) continue;
+                if (countSizePair(itemInts, item, val, maxVal, spacingCandidates) >= 2) {
                     expectedSize = val;
                     break;
                 }
             }
         }
-        if (expectedSize <= 0) return null;
+        if (expectedSize < 48) return null;
 
         List<Field> exactMatches = new ArrayList<>();
         List<Field> spacedMatches = new ArrayList<>();
@@ -354,16 +347,30 @@ final class ComposeLazyRowExpander {
                 }
             }
         }
+        // Always require BOTH size and mainAxisSizeWithSpacings (never mutate a single unrelated field).
         if (exactMatches.size() == 2 && spacedMatches.isEmpty()) {
             return new Field[] { exactMatches.get(0), exactMatches.get(1) };
         }
         if (exactMatches.size() == 1 && spacedMatches.size() == 1) {
             return new Field[] { exactMatches.get(0), spacedMatches.get(0) };
         }
-        if (exactMatches.size() == 1 && spacedMatches.isEmpty()) {
-            return new Field[] { exactMatches.get(0) };
-        }
         return null;
+    }
+
+    private static int countSizePair(List<Field> itemInts, Object item, int val, int maxVal,
+                                     Set<Integer> spacingCandidates) throws IllegalAccessException {
+        int matches = 0;
+        for (Field other : itemInts) {
+            int ov = other.getInt(item);
+            if (maxVal >= 600 && ov == maxVal) continue;
+            if (ov == val) matches++;
+            else {
+                for (int sp : spacingCandidates) {
+                    if (sp > 0 && ov == val + sp) { matches++; break; }
+                }
+            }
+        }
+        return matches;
     }
 
     private static Set<Integer> collectPlaceableInts(List<?> placeables) {
@@ -384,10 +391,10 @@ final class ComposeLazyRowExpander {
                             Object p = placeables.get(i);
                             if (p == null || !c.isInstance(p)) { ok = false; break; }
                             int v = f.getInt(p);
-                            if (v <= 1 || v > 10_000) { ok = false; break; }
+                            if (v < 48 || v > 10_000) { ok = false; break; }
                             sum += v;
                         }
-                        if (ok && sum > 1) dims.add(sum);
+                        if (ok && sum >= 48) dims.add(sum);
                     } else if (f.getType() == long.class) {
                         // Compose packs IntSize as (width << 32) | (height & 0xFFFFFFFFL).
                         int sumHi = 0, sumLo = 0;
@@ -398,11 +405,11 @@ final class ComposeLazyRowExpander {
                             long v = f.getLong(p);
                             int hi = (int) (v >> 32);
                             int lo = (int) (v & 0xFFFFFFFFL);
-                            if (hi <= 1 || hi > 10_000) hiOk = false; else sumHi += hi;
-                            if (lo <= 1 || lo > 10_000) loOk = false; else sumLo += lo;
+                            if (hi < 48 || hi > 10_000) hiOk = false; else sumHi += hi;
+                            if (lo < 48 || lo > 10_000) loOk = false; else sumLo += lo;
                         }
-                        if (hiOk && sumHi > 1) dims.add(sumHi);
-                        if (loOk && sumLo > 1) dims.add(sumLo);
+                        if (hiOk && sumHi >= 48) dims.add(sumHi);
+                        if (loOk && sumLo >= 48) dims.add(sumLo);
                     }
                 } catch (Throwable ignored) {}
             }

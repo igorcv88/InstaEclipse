@@ -5,6 +5,15 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void profileGapIsFilledOnlyDuringDocking() {
+        assertEquals(25, GlassTopBarHook.bridge(321 - 296, 168));
+        assertEquals(39, GlassTopBarHook.bridge(335 - 296, 168));
+        assertEquals(84, GlassTopBarHook.bridge(84, 168));
+        assertEquals(63, GlassTopBarHook.bridge(126, 168));
+        assertEquals(0, GlassTopBarHook.bridge(168, 168));
+        assertEquals(0, GlassTopBarHook.bridge(-1, 168));
+    }
+
     @Test public void profileRejectsNeighbouringPagerLists() {
         org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(-1440, 1440, 1440));
         org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(1440, 1440, 1440));

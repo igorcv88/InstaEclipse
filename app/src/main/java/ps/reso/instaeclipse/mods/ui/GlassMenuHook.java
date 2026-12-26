@@ -251,14 +251,6 @@ public final class GlassMenuHook {
         View root = content.getRootView();
         Object vri = root != null ? root.getParent() : null;
         if (vri == null) return;
-        if (root.getLayoutParams() instanceof WindowManager.LayoutParams lp) {
-            try {
-                if ((lp.flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0) {
-                    lp.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
-                    wm.updateViewLayout(root, lp);
-                }
-            } catch (Throwable ignored) {}
-        }
         Drawable bbd = null;
         if (!createBlurFailed) {
             try {

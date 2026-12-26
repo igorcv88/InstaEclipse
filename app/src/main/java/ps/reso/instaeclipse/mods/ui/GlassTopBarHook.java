@@ -1465,8 +1465,6 @@ public final class GlassTopBarHook {
             }
         }
 
-        private final GlassLook.BackdropIntercept coverIntercept = GlassSheetHook.videoCoverIntercept();
-
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {
             if (branch == null) return;
             for (int up = 0; up < 3 && branch.getParent() instanceof ViewGroup p && p.getChildCount() == 1
@@ -1490,7 +1488,7 @@ public final class GlassTopBarHook {
                 if (dx >= bw || dy >= bh || dx + s.getWidth() <= 0 || dy + s.getHeight() <= 0) continue;
                 int save = rc.save();
                 rc.translate(dx - s.getScrollX(), dy - s.getScrollY());
-                GlassLook.drawSkippingVideo(rc, s, coverIntercept);
+                GlassLook.drawSkippingVideo(rc, s);
                 rc.restoreToCount(save);
             }
         }

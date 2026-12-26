@@ -195,7 +195,7 @@ public final class GlassSheetHook {
                         break;
                     }
                 }
-                if (video.getScaleX() == 1f && video.getScaleY() == 1f
+                if (adjusted && video.getScaleX() == 1f && video.getScaleY() == 1f
                         && !(video instanceof SurfaceView) && clips.getHeight() > 0 && video.getWidth() >= .95f * clips.getWidth()) {
                     float scale = previewFill(video.getTop(), video.getHeight(), clips.getHeight());
                     if (scale > 1f) {
@@ -203,7 +203,6 @@ public final class GlassSheetHook {
                         appliedScale = scale;
                         video.setScaleX(scale);
                         video.setScaleY(scale);
-                        adjusted = true;
                     }
                 }
                 if (!adjusted) commentStatus = "no full-size scaled layer";
@@ -225,16 +224,12 @@ public final class GlassSheetHook {
 
     static boolean expandPreview(View v, int width, int height) {
         if (v instanceof SurfaceView || width <= 0 || height <= width
-                || v.getWidth() < width * .85f || v.getHeight() < height * .50f
+                || v.getWidth() < width * .88f || v.getHeight() < height * .65f
                 || v.getRotation() != 0f || Math.abs(v.getTranslationX()) > width * .20f) return false;
         float sx = v.getScaleX(), sy = v.getScaleY();
-        boolean scaledDown = sx >= .25f && sx < .9999f && Math.abs(sx - sy) <= .025f;
-        boolean pushedUp = sx >= .9999f && sy >= .9999f && v.getTranslationY() < -12f;
-        if (!scaledDown && !pushedUp) return false;
-        if (scaledDown) {
-            v.setScaleX(1f);
-            v.setScaleY(1f);
-        }
+        if (sx < .25f || sx >= .9999f || Math.abs(sx - sy) > .025f) return false;
+        v.setScaleX(1f);
+        v.setScaleY(1f);
         v.setTranslationX(0f);
         v.setTranslationY(0f);
         return true;
@@ -408,8 +403,7 @@ public final class GlassSheetHook {
                 try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
             }
             clearInner(carrier, color, remapped, carrier.getWidth(), 0);
-            boolean compactSheet = sheet.getHeight() > 0 && sheet.getHeight() < sheet.getRootView().getHeight() * .82f;
-            if (storyMenu || compactSheet) clearStoryCards(carrier, carrier.getWidth(), 0);
+            if (storyMenu) clearStoryCards(carrier, carrier.getWidth(), 0);
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
                 dumps++;
@@ -435,7 +429,6 @@ public final class GlassSheetHook {
                     int fill = fillColor(shape);
                     android.content.res.ColorStateList tint = item.getBackgroundTintList();
                     if (fill == 0 && tint != null) fill = tint.getDefaultColor();
-                    if (fill == 0) fill = sampleDrawableCenter(bg);
                     if (Color.alpha(fill) >= 200 && neutralNear(fill, ANY_NEUTRAL)) {
                         boolean dark = GlassLook.luminance(fill | 0xFF000000) < 0.5f;
                         int glassFill = dark ? 0x26FFFFFF : 0x16000000;
@@ -462,26 +455,6 @@ public final class GlassSheetHook {
                 }
             }
             clearStoryCards(item, width, depth + 1);
-        }
-    }
-
-    private static int sampleDrawableCenter(Drawable bg) {
-        try {
-            Rect b = bg.getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return 0;
-            if (probe == null) {
-                probe = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888);
-                probeCanvas = new Canvas(probe);
-            }
-            probe.eraseColor(Color.TRANSPARENT);
-            int save = probeCanvas.save();
-            probeCanvas.scale(4f / b.width(), 4f / b.height());
-            probeCanvas.translate(-b.left, -b.top);
-            bg.draw(probeCanvas);
-            probeCanvas.restoreToCount(save);
-            return probe.getPixel(2, 2);
-        } catch (Throwable ignored) {
-            return 0;
         }
     }
 

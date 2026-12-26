@@ -817,19 +817,7 @@ public final class PostReelDownloadButtons {
         }
         int saveId = ResIds.id(column.getContext(), "clips_action_bar_save_button");
         View save = saveId == 0 ? null : column.findViewById(saveId);
-        View next = nextAction(column, save, d);
-        if (next != null) return next;
-        // Fallback: on IG 460 Litho columns without a named menu id, the "..." action sits at the
-        // bottom of the column (e.g. top=975, h=132 in a 1107px column).
-        View bottom = null;
-        for (int i = 0; i < column.getChildCount(); i++) {
-            View ch = column.getChildAt(i);
-            if (ch.getVisibility() != View.VISIBLE || ch.getWidth() < 16 * d) continue;
-            if (ch.getHeight() < 24 * d || ch.getHeight() > 88 * d) continue;
-            if (ch.getTop() <= column.getHeight() * 0.5f) continue;
-            if (bottom == null || ch.getTop() > bottom.getTop()) bottom = ch;
-        }
-        return bottom;
+        return nextAction(column, save, d);
     }
 
     static View nextAction(ViewGroup column, View save, float d) {

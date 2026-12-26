@@ -1,17 +1,8 @@
-name: Build signed InstaEclipse APK
+name: Release signed InstaEclipse APK
 
 on:
-  workflow_run:
-    workflows: ['CI - tests, lint and build']
-    types: [completed]
   workflow_dispatch:
     inputs:
-      mode:
-        description: 'Artifact (expires after 1 day) or GitHub Release'
-        type: choice
-        options: [artifact, release]
-        default: artifact
-        required: true
       source_sha:
         description: 'Optional 40-character commit SHA already merged into main'
         type: string
@@ -21,41 +12,25 @@ permissions:
   contents: write
 
 concurrency:
-  group: insta-signed-apk
+  group: insta-signed-release
   cancel-in-progress: false
 
 jobs:
-  signed-apk:
-    if: >-
-      ${{ github.event_name == 'workflow_dispatch' ||
-          (github.event_name == 'workflow_run' &&
-           github.event.workflow_run.conclusion == 'success' &&
-           github.event.workflow_run.event == 'pull_request' &&
-           github.event.workflow_run.head_repository.full_name == github.repository &&
-           github.event.workflow_run.actor.login == 'igorcv88') }}
-    name: Test, build, sign and verify
+  release-apk:
+    name: Test, build, sign and publish release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Validate trusted event and source
+      - name: Validate post-merge main release request
         shell: bash
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
-          MODE: ${{ github.event_name == 'workflow_run' && 'artifact' || inputs.mode }}
+          REQUESTED: ${{ inputs.source_sha }}
           RUN_EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = "igorcv88/InstaEclipse"
-          if [[ "$RUN_EVENT" == workflow_dispatch ]]; then
-            test "$GITHUB_REF" = "refs/heads/main"
-          elif [[ "$RUN_EVENT" != workflow_run ]]; then
-            echo "::error::Unsupported workflow event" >&2
-            exit 1
-          fi
-          if [[ "$MODE" != artifact && "$MODE" != release ]]; then
-            echo "::error::Unsupported mode" >&2
-            exit 1
-          fi
+          test "$RUN_EVENT" = "workflow_dispatch"
+          test "$GITHUB_REF" = "refs/heads/main"
           if [[ -n "$REQUESTED" && ! "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::source_sha must be a full 40-character commit SHA" >&2
             exit 1
@@ -64,31 +39,24 @@ jobs:
       - name: Checkout pinned source with tags
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Enforce exact pinned commit and main-only manual builds
+      - name: Enforce commit is merged into main
         shell: bash
         env:
-          REQUESTED: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source_sha }}
+          REQUESTED: ${{ inputs.source_sha }}
         run: |
           set -euo pipefail
           git fetch origin main --tags --force
           SOURCE_SHA="${REQUESTED:-$GITHUB_SHA}"
           git cat-file -e "${SOURCE_SHA}^{commit}"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
-            if [[ "$SOURCE_SHA" != "$(git rev-parse HEAD)" ]]; then
-              echo "::error::CI source changed since the successful workflow" >&2
-              exit 1
-            fi
-          else
-            if ! git merge-base --is-ancestor "$SOURCE_SHA" origin/main; then
-              echo "::error::Manual signing requires a commit already merged into main" >&2
-              exit 1
-            fi
-            git checkout --detach "$SOURCE_SHA"
+          if ! git merge-base --is-ancestor "$SOURCE_SHA" origin/main; then
+            echo "::error::Release signing requires a commit already merged into main" >&2
+            exit 1
           fi
+          git checkout --detach "$SOURCE_SHA"
           echo "SOURCE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Require same four signing secrets used by OneUILiquidGlass
@@ -107,30 +75,22 @@ jobs:
             fi
           done
 
-      - name: Select version and prevent tag collisions
+      - name: Select release version and prevent tag collisions
         shell: bash
-        env:
-          MODE: ${{ github.event_name == 'workflow_run' && 'artifact' || inputs.mode }}
         run: |
           set -euo pipefail
           # 1.0.0 is versionCode 102, as upstream; every release adds one to both.
           LAST_PATCH="$(git tag --list 'v1.0.*' | sed -nE 's/^v1[.]0[.]([0-9]+)$/\1/p' | sort -n | tail -1)"
           PATCH=$(( ${LAST_PATCH:--1} + 1 ))
-          if [[ "$MODE" == "release" ]]; then
-            VERSION_NAME="1.0.$PATCH"
-            VERSION_CODE=$((102 + PATCH))
-            RELEASE_TAG="v$VERSION_NAME"
-            if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
-              echo "::error::Tag already exists: $RELEASE_TAG" >&2
-              exit 1
-            fi
-            echo "RELEASE_TAG=$RELEASE_TAG" >> "$GITHUB_ENV"
-          else
-            # A preview comes before the release it is named after, which then installs over it.
-            VERSION_NAME="1.0.$PATCH-pr.${GITHUB_RUN_NUMBER}"
-            VERSION_CODE=$((101 + PATCH))
+          VERSION_NAME="1.0.$PATCH"
+          VERSION_CODE=$((102 + PATCH))
+          RELEASE_TAG="v$VERSION_NAME"
+          if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
+            echo "::error::Tag already exists: $RELEASE_TAG" >&2
+            exit 1
           fi
           {
+            echo "RELEASE_TAG=$RELEASE_TAG"
             echo "VERSION_NAME=$VERSION_NAME"
             echo "VERSION_CODE=$VERSION_CODE"
             echo "APK_NAME=InstaEclipse-$VERSION_NAME-signed.apk"
@@ -157,17 +117,13 @@ jobs:
             "$SDK" 'platforms;android-35' 'build-tools;35.0.0'
           fi
 
-      - name: Compile release; reuse green CI for trusted PR builds
+      - name: Test, lint and compile release APK
         shell: bash
         run: |
           set -euo pipefail
           chmod +x gradlew
-          TASKS=(:app:assembleRelease)
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            TASKS=(:app:testDebugUnitTest :app:lintDebug :app:assembleRelease)
-          fi
           ./gradlew --build-cache --parallel --max-workers=3 \
-            "${TASKS[@]}" \
+            :app:testDebugUnitTest :app:lintDebug :app:assembleRelease \
             -PreleaseVersionCode="$VERSION_CODE" \
             -PreleaseVersionName="$VERSION_NAME"
 
@@ -205,19 +161,8 @@ jobs:
           grep -F "versionName='$VERSION_NAME'" <<< "$BADGING"
           echo "APK_SHA256=$(sha256sum "$APK_NAME" | cut -d ' ' -f 1)" >> "$GITHUB_ENV"
 
-      # This is the only uploaded APK. It is signed, verified and kept for just one day.
-      - name: Upload signed APK for one day
-        uses: actions/upload-artifact@v7
-        with:
-          name: InstaEclipse-${{ env.VERSION_NAME }}-signed
-          path: ${{ env.APK_NAME }}
-          if-no-files-found: error
-          retention-days: 1
-          archive: false
-
-      # Releases are durable GitHub Release assets, not GitHub Actions artifacts.
+      # Releases are durable GitHub Release assets published exclusively post-merge on main.
       - name: Publish persistent GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'release'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

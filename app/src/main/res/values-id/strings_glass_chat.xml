@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Pesan kaca</string>
+    <string name="ig_glass_chat_bubbles_sub">Gelembung, balasan, dan reaksi menjadi kaca. Juga menyalakan header obrolan dan bilah pesan kaca.</string>
+    <string name="ig_glass_chat_look">Tampilan pesan kaca</string>
+    <string name="ig_glass_chat_blur">Kekuatan blur</string>
+    <string name="ig_glass_chat_tint">Warna</string>
+    <string name="ig_glass_chat_tint_theme">Ikuti tema</string>
+    <string name="ig_glass_chat_tint_custom">Warna sendiri</string>
+    <string name="ig_glass_chat_readable">Teks tetap terbaca (WCAG AA) di wallpaper apa pun.</string>
+    <string name="ig_glass_chat_preview_in">Kamu datang malam ini?</string>
+    <string name="ig_glass_chat_preview_out">Lagi di jalan!</string>
+    <string name="ig_glass_chat_preview_reply">Membalas kamu</string>
+    <string name="ig_glass_chat_preview_title">Pratinjau</string>
+</resources>

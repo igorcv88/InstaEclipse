@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d aktif</string>
-    <string name="menu_inactive_all_good">Semua fitur yang dinyalakan berjalan di versi Instagram ini.</string>
-    <string name="menu_inactive_hint">Fitur ini sudah dinyalakan, tetapi tidak bisa berjalan di versi Instagram ini:</string>
+    <string name="feat_group_browsing">Jelajah</string>
+    <string name="feat_group_messages">Pesan</string>
+    <string name="menu_lock_hidden">Kunci &amp; chat tersembunyi</string>
+    <string name="menu_hidden_chats">Chat tersembunyi</string>
+    <string name="menu_explore_search">Jelajahi &amp; pencarian</string>
+    <string name="ig_dialog_unsent_clear_all">Hapus semua pesan yang dibatalkan</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Hapus pesan batal yang tersimpan dari semua chat? Ini tidak bisa dibatalkan.</string>
+    <string name="ig_menu_open_full_settings">Buka semua pengaturan</string>
+    <string name="menu_health_title">Kesehatan fitur</string>
 </resources>

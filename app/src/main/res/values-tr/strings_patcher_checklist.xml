@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Dosyayı kopyala</string>
+    <string name="patch_check_check">Dosyayı denetle</string>
+    <string name="patch_check_patch">Instagram\'ı yamala</string>
+    <string name="patch_check_sign">Anahtarınla imzala</string>
+    <string name="patch_check_pack">Parçaları paketle</string>
+    <string name="patch_check_save">Bir kopya kaydet</string>
+    <string name="patch_check_waiting">Bekliyor</string>
+    <string name="patch_check_running">Çalışıyor</string>
+    <string name="patch_check_done">Bitti</string>
+    <string name="patch_check_failed">Başarısız</string>
+    <string name="patch_check_stopped">Durduruldu</string>
+    <string name="patch_part_of">Bölüm %1$d / %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Bu telefondaki imzalama anahtarı okunamıyor, bu yüzden onunla hiçbir şey imzalanamaz. Anahtar yedeğini geri yükle, sonra yeniden yamala.</string>
+    <string name="patch_key_broken_title">İmzalama anahtarı okunamıyor</string>
+    <string name="patcher_err_full">Yamalama sırasında telefonun depolama alanı doldu. Biraz yer aç, sonra tekrar dene.</string>
+    <string name="patcher_err_memory">Yamalama sırasında telefonun belleği bitti. Diğer uygulamaları kapat, sonra tekrar dene.</string>
+    <string name="patcher_err_file_gone">Instagram dosyası artık okunamıyor. Taşınmış ya da silinmiş olabilir. Yeniden seç.</string>
+    <string name="install_err_memory">Uygulamayı Android\'e vermek için yeterli bellek yoktu. Diğer uygulamaları kapat, sonra tekrar dene.</string>
+    <string name="patch_time_limit">Android\'in arka plan işleri için günlük sınırı doldu, bu yüzden yamalama durdu. Hazır olduğunda yeniden yamala.</string>
+    <string name="patch_ask_title">Bu sürüm yamalansın mı?</string>
+    <string name="patch_ask_newer">Instagram %1$s, InstaEclipse\'in denendiği sürümlerden daha yeni. Bazı özellikler bir güncellemeye kadar çalışmayabilir.</string>
+    <string name="patch_ask_older">Instagram %1$s, InstaEclipse\'in desteklediği sürümlerden daha eski. Birçok özellik çalışmaz.</string>
+    <string name="patch_ask_unknown">Dosya hangi Instagram sürümü olduğunu söylemiyor, bu yüzden InstaEclipse destekleniyor mu anlayamıyor.</string>
+    <string name="patch_ask_below_installed">Bu dosya (%1$s), telefonundaki Instagram\'dan (%2$s) daha eski. Android onu ancak yenisi kaldırıldıktan sonra yükler ve bu oturumunu kapatır.</string>
+    <string name="patch_ask_go">Yine de yamala</string>
+    <string name="patch_version_unknown_name">bu sürüm</string>
+    <string name="patch_note_channel">Yamalama</string>
+    <string name="patch_note_channel_desc">InstaEclipse Instagram\'ı yamalarken ilerleme ve yüklemeye hazır olduğunda bildirim</string>
+    <string name="patch_note_running">Instagram yamalanıyor</string>
+    <string name="patch_note_waiting">Cevabın bekleniyor. Devam etmek için InstaEclipse\'i aç.</string>
+    <string name="patch_note_ready">Yamalı Instagram hazır</string>
+    <string name="patch_note_ready_sub">%1$s sürümü yüklemeye hazır. Açmak için dokun.</string>
+    <string name="patch_note_open">Devam etmek için InstaEclipse\'i aç.</string>
+    <string name="patch_killed_title">Yamalama bitmedi</string>
+    <string name="patch_killed_body">Android, yamalama sırasında InstaEclipse\'i kapattı, bu yüzden yama durdu. Bu, telefonun belleğe ihtiyacı olduğunda ya da pil tasarrufu yaptığında olabilir. Hiçbir şey yüklenmedi. Yeniden yamalama baştan başlar.</string>
+    <string name="patch_killed_again">Yeniden yamala</string>
+    <string name="patch_killed_over">Baştan başla</string>
+    <string name="patch_killed_pick">Dosya artık açılamıyor. Yeniden seç.</string>
+</resources>

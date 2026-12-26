@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">اختر صورة أو GIF أو فيديو قصيرًا</string>
+    <string name="wp_picker_failed">تعذّر فتح المعرض</string>
+    <string name="wp_too_big_image">هذه الصورة كبيرة جدًا (أكثر من %1$d ميغابايت)</string>
+    <string name="wp_too_big_gif">ملف GIF هذا كبير جدًا (أكثر من %1$d ميغابايت)</string>
+    <string name="wp_too_big_video">هذا الفيديو كبير جدًا (أكثر من %1$d ميغابايت)</string>
+    <string name="wp_too_long_video">هذا الفيديو طويل جدًا (أكثر من %1$d ثانية)</string>
+    <string name="wp_not_media">هذا الملف ليس صورة أو GIF أو فيديو</string>
+    <string name="wp_import_failed">تعذّرت إضافة هذا الملف</string>
+</resources>

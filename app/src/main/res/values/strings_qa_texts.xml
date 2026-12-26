@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- qa_ig_*: the words Instagram itself shows; "|" between variants, the first one is shown. Match Instagram's own wording. -->
+    <string name="qa_json_too_large">Can\'t read this file. A settings file can have up to 200,000 characters.</string>
+    <string name="qa_dl_bad_request">the selected media couldn\'t be read</string>
+    <string name="qa_dl_save_failed">the file couldn\'t be saved</string>
+    <string name="qa_export_failed">the export couldn\'t be finished</string>
+    <string name="qa_translate_chooser">Translate</string>
+    <string name="qa_hue_a11y">Hue, %1$s</string>
+    <string name="qa_companion_unreachable">Can\'t reach the InstaEclipse app. Install or open InstaEclipse, then try again.</string>
+    <string name="qa_companion_busy">InstaEclipse is busy. Try again in a moment.</string>
+    <string name="qa_companion_failed">InstaEclipse couldn\'t do that. Try again.</string>
+    <string name="qa_companion_denied">InstaEclipse didn\'t allow this. Open InstaEclipse and check that this Instagram is approved.</string>
+    <string name="qa_companion_open_screen">Go back to that screen and try again.</string>
+    <string name="qa_companion_bad_request">This request couldn\'t be read. Try again.</string>
+    <string name="qa_ig_no_answer">Instagram didn\'t answer. Open Instagram and try again.</string>
+    <string name="qa_config_none">Instagram has no developer config yet. Import one first.</string>
+    <string name="qa_config_export_failed">Instagram couldn\'t read its developer config.</string>
+    <string name="qa_ig_follow_words">Follow|Follow back</string>
+    <string name="qa_ig_message">Message</string>
+    <string name="qa_ig_edit_profile">Edit profile</string>
+    <string name="qa_ig_share_profile">Share profile</string>
+    <string name="qa_ig_options_words">Options|More options</string>
+    <string name="qa_ig_note_prompt">Today\'s vibe...</string>
+    <string name="qa_legacy_hide_save">Hide Save everywhere</string>
+    <string name="qa_legacy_hide_save_sub">Older switch. Removes the Save button from all posts, like both Save rows above.</string>
+    <string name="qa_legacy_hide_repost">Hide Repost everywhere</string>
+    <string name="qa_legacy_hide_repost_sub">Older switch. Removes the Repost button from all posts, like both Repost rows above.</string>
+    <string name="qa_legacy_highlights">Hide highlights (older switch)</string>
+    <string name="qa_legacy_highlights_sub">Older switch. Works like Hide highlights tray above.</string>
+    <string name="qa_legacy_chat_calls">Hide call buttons (older switch)</string>
+    <string name="qa_legacy_chat_calls_sub">Older switch. Works like Hide call buttons under More options.</string>
+</resources>

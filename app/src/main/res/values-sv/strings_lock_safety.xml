@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Stänga av %1$s?</string>
+    <string name="lock_safety_ask_message">InstaEclipse-appen bad om att stänga av det här låset. Ange din kod för att tillåta det.</string>
+    <string name="lock_safety_turn_off">Stäng av</string>
+    <string name="lock_safety_turned_off">%1$s är av</string>
+    <string name="lock_safety_kept_on">%1$s förblir på</string>
+    <string name="lock_safety_set_first">Ange en kod först. Låset fungerar bara när en kod är angiven.</string>
+    <string name="lock_safety_not_active">Inte aktivt: ange först en kod i Instagram</string>
+    <string name="lock_safety_confirm_in_ig">Ange din kod i Instagram för att stänga av det</string>
+    <string name="lock_safety_open_ig">Öppna Instagram för att stänga av det. Där frågas efter din kod.</string>
+    <string name="lock_safety_restore_kept">Lås som är på förblir på. För att stänga av ett, använd Instagram, som frågar efter din kod.</string>
+    <string name="lock_safety_restore_not_active">En säkerhetskopia innehåller aldrig koden. Återställda lås fungerar först när du anger en kod i Instagram.</string>
+</resources>

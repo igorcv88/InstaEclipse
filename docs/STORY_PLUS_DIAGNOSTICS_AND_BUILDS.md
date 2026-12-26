@@ -12,16 +12,16 @@ The viewer-list probe and tray probe are **off by default**. They do not unlock 
 1. After installing a build containing this branch, enable **Story Viewer Diagnostics (experimental)** in the module's Stories settings. Leave it off at other times.
 2. Restart Instagram and publish a new story from account A.
 3. Use account B to watch it once. Open account A's viewer sheet and keep it displayed for at least three seconds.
-4. Close the viewer sheet, have account B watch it **again**, then reopen the sheet. Compare `(IE|ViewerDiag)` snapshots, focusing on the same pseudonym's timestamp candidates and position.
+4. Close the viewer sheet, have account B watch it **again**, then reopen the sheet. Compare `(InstaEclipse | ViewerDiag)` snapshots, focusing on the same pseudonym's timestamp candidates and position.
 5. Repeat without B watching again as a control, and repeat with a separate new spectator to test whether updates are only ranking changes.
-6. Export the in-app InstaEclipse log or use `adb logcat -d -s InstaEclipse:I`. Share only the `(IE|ViewerDiag)` entries. Turn the diagnostic toggle off after collecting data.
+6. Export the in-app InstaEclipse log or use `adb logcat -d -s InstaEclipse:I`. Share only the `(InstaEclipse | ViewerDiag)` entries. Turn the diagnostic toggle off after collecting data.
 
 The probe limits records to 150 and emits at most 35 changed items per snapshot, with a 2.5-second throttle. Results cannot prove that the server tracks individual replays unless an independently validated event or field corroborates them.
 
 ## Pre-viewer tray model test
 1. Enable **Story Preview Diagnostics (experimental)**, then restart Instagram.
 2. Visit Home with unseen stories, scroll the horizontal story tray and switch tabs back to Home. Do **not** open the stories for this test.
-3. Collect only `(IE|StoryPreviewDiag)` lines: list, adapter, row and holder class names. No account or story content is logged.
+3. Collect only `(InstaEclipse | StoryPreviewDiag)` lines: list, adapter, row and holder class names. No account or story content is logged.
 4. Turn the diagnostic off. These classes are starting points for finding the preloaded media models; they do not confirm a safe preview path.
 
 ## GitHub Actions

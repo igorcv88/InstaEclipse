@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Включает адреса за вас одним нажатием</string>
+    <string name="links_shizuku_missing">Для этого нужен Shizuku. Установите Shizuku, запустите его, вернитесь и нажмите «Включить». Или включите адреса сами в настройках Android.</string>
+    <string name="setup_patch_sub">Здесь InstaEclipse работает не через фреймворк Xposed. Он встроен в Instagram, и нужно ещё раз войти в аккаунт.</string>
+</resources>

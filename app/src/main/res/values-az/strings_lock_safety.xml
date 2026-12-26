@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">%1$s söndürülsün?</string>
+    <string name="lock_safety_ask_message">InstaEclipse tətbiqi bu kilidin söndürülməsini istədi. İcazə vermək üçün parolunuzu daxil edin.</string>
+    <string name="lock_safety_turn_off">Söndür</string>
+    <string name="lock_safety_turned_off">%1$s söndürüldü</string>
+    <string name="lock_safety_kept_on">%1$s açıq qalır</string>
+    <string name="lock_safety_set_first">Əvvəlcə parol təyin edin. Kilid yalnız parol təyin edildikdən sonra işləyir.</string>
+    <string name="lock_safety_not_active">Aktiv deyil: əvvəlcə Instagram-da parol təyin edin</string>
+    <string name="lock_safety_confirm_in_ig">Bunu söndürmək üçün Instagram-da parolunuzu daxil edin</string>
+    <string name="lock_safety_open_ig">Bunu söndürmək üçün Instagram-ı açın. Parolu orada soruşacaq.</string>
+    <string name="lock_safety_restore_kept">Açıq olan kilidlər açıq qalır. Birini söndürmək üçün parolu soruşan Instagram-dan istifadə edin.</string>
+    <string name="lock_safety_restore_not_active">Ehtiyat nüsxə heç vaxt parolu gətirmir. Bərpa olunan kilidlər yalnız Instagram-da parol təyin etdikdən sonra işləyir.</string>
+</resources>

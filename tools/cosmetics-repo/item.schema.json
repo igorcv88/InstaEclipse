@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "item.schema.json",
+  "title": "InstaEclipse cosmetics item (repo side)",
+  "description": "items/<Id>/item.json. File values are local file names in the same folder. validate.py runs the full checks (sizes, images, shaders, packs, blocked words).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "kind", "title", "author", "licence", "tags", "min_module", "params", "files"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9]{1,48}$"},
+    "kind": {"enum": ["wallpaper.static", "wallpaper.moving", "wallpaper.live", "ring", "chatscene", "storybar", "typingdots", "pack"]},
+    "title": {"type": "string", "minLength": 1, "maxLength": 60},
+    "author": {"type": "string", "minLength": 1, "maxLength": 60},
+    "licence": {"enum": ["SIL OFL 1.1", "Apache 2.0", "MIT", "CC BY 4.0", "CC BY-SA 4.0", "Ubuntu Font Licence", "Eclipse Mods original"]},
+    "tags": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {"type": "string", "pattern": "^[a-z0-9 -]{1,20}$"}
+    },
+    "min_module": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "example": {"type": "boolean"},
+    "files": {
+      "type": "object",
+      "required": ["main", "preview"],
+      "propertyNames": {"pattern": "^[a-z0-9_]{1,24}$"},
+      "additionalProperties": {"$ref": "#/$defs/localFile"},
+      "properties": {
+        "main": {"$ref": "#/$defs/localFile"},
+        "preview": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}\\.(png|webp)$"}
+      }
+    },
+    "params": {"type": "object"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"enum": ["wallpaper.static"]}}},
+      "then": {
+        "properties": {
+          "files": {"properties": {"main": {"pattern": "\\.(png|jpg|webp)$"}}},
+          "params": {
+            "additionalProperties": false,
+            "properties": {"dim_light": {"$ref": "#/$defs/unit"}, "dim_dark": {"$ref": "#/$defs/unit"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"enum": ["wallpaper.moving"]}}},
+      "then": {
+        "properties": {
+          "files": {"properties": {"main": {"pattern": "\\.(mp4|webm)$"}}},
+          "params": {
+            "additionalProperties": false,
+            "properties": {"dim_light": {"$ref": "#/$defs/unit"}, "dim_dark": {"$ref": "#/$defs/unit"}, "muted": {"type": "boolean"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"enum": ["wallpaper.live", "chatscene", "storybar", "typingdots"]}}},
+      "then": {
+        "properties": {
+          "files": {"properties": {"main": {"pattern": "\\.agsl$"}}},
+          "params": {
+            "additionalProperties": false,
+            "properties": {"fps": {"$ref": "#/$defs/fps"}, "uniforms": {"$ref": "#/$defs/uniforms"}}
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "ring"}}},
+      "then": {
+        "properties": {
+          "files": {"properties": {"main": {"pattern": "\\.agsl$"}}},
+          "params": {
+            "additionalProperties": false,
+            "properties": {
+              "fps": {"$ref": "#/$defs/fps"},
+              "uniforms": {"$ref": "#/$defs/uniforms"},
+              "small": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}\\.agsl$"}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"kind": {"const": "pack"}}},
+      "then": {
+        "properties": {
+          "files": {"properties": {"main": {"pattern": "\\.zip$"}}},
+          "params": {"maxProperties": 0}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"licence": {"not": {"const": "Eclipse Mods original"}}}},
+      "then": {"description": "LICENCE.txt with the full licence text must be in the folder (checked by validate.py)."}
+    }
+  ],
+  "$defs": {
+    "localFile": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}\\.[a-z0-9]{1,5}$"},
+    "unit": {"type": "number", "minimum": 0, "maximum": 1},
+    "fps": {"type": "integer", "minimum": 10, "maximum": 30},
+    "imageName": {"type": "string", "pattern": "^iImage[0-3]$"},
+    "uniforms": {
+      "oneOf": [
+        {
+          "type": "object",
+          "maxProperties": 4,
+          "propertyNames": {"pattern": "^iImage[0-3]$"},
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file"],
+            "properties": {"file": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}\\.(png|jpg|webp)$"}}
+          }
+        },
+        {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "file"],
+            "properties": {
+              "name": {"$ref": "#/$defs/imageName"},
+              "file": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,48}\\.(png|jpg|webp)$"}
+            }
+          }
+        }
+      ]
+    }
+  }
+}

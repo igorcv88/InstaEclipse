@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Tin nhắn kính</string>
+    <string name="ig_glass_chat_bubbles_sub">Bong bóng, trả lời và cảm xúc thành kính. Cũng bật thanh tiêu đề và thanh nhắn tin kính.</string>
+    <string name="ig_glass_chat_look">Giao diện tin nhắn kính</string>
+    <string name="ig_glass_chat_blur">Độ mờ</string>
+    <string name="ig_glass_chat_tint">Sắc màu</string>
+    <string name="ig_glass_chat_tint_theme">Theo chủ đề</string>
+    <string name="ig_glass_chat_tint_custom">Màu tùy chọn</string>
+    <string name="ig_glass_chat_readable">Chữ luôn dễ đọc (WCAG AA) trên mọi hình nền.</string>
+    <string name="ig_glass_chat_preview_in">Tối nay bạn đến không?</string>
+    <string name="ig_glass_chat_preview_out">Mình đang tới!</string>
+    <string name="ig_glass_chat_preview_reply">Đã trả lời bạn</string>
+    <string name="ig_glass_chat_preview_title">Xem trước</string>
+</resources>

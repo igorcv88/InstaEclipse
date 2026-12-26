@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Настроить</string>
+    <string name="home_get_vector">Получить Vector</string>
+    <string name="home_not_set_up">Ещё не настроено</string>
+    <string name="home_not_set_up_sub">InstaEclipse пока нет в вашем Instagram. Это займёт несколько шагов.</string>
+    <string name="home_not_active">Ещё не активен в Instagram</string>
+    <string name="home_not_active_sub">В Vector откройте InstaEclipse, отметьте Instagram, затем перезапустите Instagram.</string>
+    <string name="home_paused">Приостановлено после сбоев</string>
+    <string name="home_paused_sub">Большинство функций выключено, чтобы Instagram мог открыться. Чтобы снова их включить, удерживайте вкладку «Поиск» в Instagram, откройте «Решение проблем» и нажмите «Сбросить и перезапустить».</string>
+    <string name="home_repatch_body_shared">Пропатчьте его заново, чтобы получить всё из этой версии. Вы останетесь в аккаунте. До тех пор у него ключ, которым может воспользоваться любой, поэтому настройки из этого приложения до него не доходят, а загрузки приостановлены.</string>
+    <string name="setup_root_steps">1. Установите Vector 2.2 или новее.\n2. В Vector включите InstaEclipse.\n3. Отметьте Instagram в его списке.\n4. Перезапустите Instagram.</string>
+    <string name="get_which_file">Какой файл выбрать</string>
+    <string name="get_which_file_sub">На APKMirror выберите файл для %1$s, это тип, который использует этот телефон. Большинству телефонов нужен arm64-v8a.</string>
+    <string name="get_back_to_patcher">Пропатчите скачанный файл</string>
+    <string name="get_back_to_patcher_sub">Скачайте его на APKMirror, затем вернитесь и выберите его в патчере. Не устанавливайте его здесь.</string>
+    <string name="get_back_to_patcher_button">Назад к патчеру</string>
+    <string name="get_next_patch">Далее: пропатчить Instagram</string>
+    <string name="get_next_patch_sub">Без root InstaEclipse работает только после этого шага.</string>
+    <string name="patch_done_menu">Затем откройте меню</string>
+    <string name="patch_done_menu_sub">В Instagram нажмите и удерживайте вкладку «Поиск» (лупа).</string>
+    <string name="setup_framework_alt">На моём телефоне есть root</string>
+</resources>

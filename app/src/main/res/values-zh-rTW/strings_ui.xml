@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">點一下就幫你開啟這些網址</string>
+    <string name="links_shizuku_missing">這需要 Shizuku。請安裝並啟動 Shizuku，然後回來點一下「開啟」。或者自行在 Android 設定中開啟這些網址。</string>
+    <string name="setup_patch_sub">InstaEclipse 在這裡不是透過 Xposed 框架執行，而是內建在 Instagram 中，你需要再登入一次。</string>
+</resources>

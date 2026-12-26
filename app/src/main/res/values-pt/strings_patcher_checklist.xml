@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Copiar o arquivo</string>
+    <string name="patch_check_check">Verificar o arquivo</string>
+    <string name="patch_check_patch">Aplicar patch no Instagram</string>
+    <string name="patch_check_sign">Assinar com sua chave</string>
+    <string name="patch_check_pack">Juntar as partes</string>
+    <string name="patch_check_save">Salvar uma cópia</string>
+    <string name="patch_check_waiting">Aguardando</string>
+    <string name="patch_check_running">Em andamento</string>
+    <string name="patch_check_done">Pronto</string>
+    <string name="patch_check_failed">Falhou</string>
+    <string name="patch_check_stopped">Parado</string>
+    <string name="patch_part_of">Parte %1$d de %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">A chave de assinatura deste celular não pode ser lida, então nada pode ser assinado com ela. Restaure o backup da sua chave e aplique o patch de novo.</string>
+    <string name="patch_key_broken_title">A chave de assinatura não pode ser lida</string>
+    <string name="patcher_err_full">O celular ficou sem armazenamento durante o patch. Libere um pouco de espaço e tente de novo.</string>
+    <string name="patcher_err_memory">O celular ficou sem memória durante o patch. Feche outros apps e tente de novo.</string>
+    <string name="patcher_err_file_gone">O arquivo do Instagram não pode mais ser lido. Ele pode ter sido movido ou apagado. Escolha de novo.</string>
+    <string name="install_err_memory">Não havia memória suficiente para passar o app ao Android. Feche outros apps e tente de novo.</string>
+    <string name="patch_time_limit">O limite diário do Android para trabalho em segundo plano acabou, então o patch parou. Aplique o patch de novo quando quiser.</string>
+    <string name="patch_ask_title">Aplicar patch nesta versão?</string>
+    <string name="patch_ask_newer">O Instagram %1$s é mais novo que as versões em que o InstaEclipse foi testado. Alguns recursos podem não funcionar até uma atualização.</string>
+    <string name="patch_ask_older">O Instagram %1$s é mais antigo que as versões que o InstaEclipse suporta. Muitos recursos não vão funcionar.</string>
+    <string name="patch_ask_unknown">O arquivo não diz qual versão do Instagram ele é, então o InstaEclipse não consegue saber se é suportada.</string>
+    <string name="patch_ask_below_installed">Este arquivo (%1$s) é mais antigo que o Instagram do seu celular (%2$s). O Android só instala depois que o mais novo é removido, e isso desconecta você.</string>
+    <string name="patch_ask_go">Aplicar mesmo assim</string>
+    <string name="patch_version_unknown_name">esta versão</string>
+    <string name="patch_note_channel">Patch</string>
+    <string name="patch_note_channel_desc">O progresso enquanto o InstaEclipse aplica o patch no Instagram, e quando está pronto para instalar</string>
+    <string name="patch_note_running">Aplicando patch no Instagram</string>
+    <string name="patch_note_waiting">Aguardando sua resposta. Abra o InstaEclipse para continuar.</string>
+    <string name="patch_note_ready">O Instagram com patch está pronto</string>
+    <string name="patch_note_ready_sub">A versão %1$s está pronta para instalar. Toque para abrir.</string>
+    <string name="patch_note_open">Abra o InstaEclipse para continuar.</string>
+    <string name="patch_killed_title">O patch não terminou</string>
+    <string name="patch_killed_body">O Android fechou o InstaEclipse durante o patch, então ele parou. Isso pode acontecer quando o celular precisa de memória ou economiza bateria. Nada foi instalado. Aplicar o patch de novo começa do início.</string>
+    <string name="patch_killed_again">Aplicar o patch de novo</string>
+    <string name="patch_killed_over">Começar de novo</string>
+    <string name="patch_killed_pick">O arquivo não pode mais ser aberto. Escolha de novo.</string>
+</resources>

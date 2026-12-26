@@ -10,6 +10,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
 import ps.reso.instaeclipse.utils.core.DexKitCache;
+import ps.reso.instaeclipse.utils.core.IgModels;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
@@ -55,8 +56,7 @@ import ps.reso.instaeclipse.xposedcompat.XposedBridge;
  */
 public final class ProfileSpoofHook {
 
-    private static final String TAG = "(IE|ProfileSpoof) ";
-    private static final String USER = "com.instagram.user.model.User";
+    private static final String TAG = "(InstaEclipse | ProfileSpoof) ";
     private static final String TOKEN = "IgSessionManager.SESSION_TOKEN_KEY";
 
     private static volatile String selfId;
@@ -67,14 +67,17 @@ public final class ProfileSpoofHook {
     private static volatile boolean idFieldSearched;
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
+        IgModels.ensure(bridge, cl);
         infoUntil = System.currentTimeMillis() + 30_000;
         int hooked = 0;
         StringBuilder log = new StringBuilder();
-        hooked += hook(bridge, cl, "follower_count", "ProfileSpoofFollowers", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 0);
-        hooked += hook(bridge, cl, "following_count", "ProfileSpoofFollowing", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 1);
-        hooked += hook(bridge, cl, "media_count", "ProfileSpoofPosts", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 2);
-        hooked += hook(bridge, cl, "is_verified", "ProfileSpoofVerified", log, new String[]{"java.lang.Boolean", "boolean"}, 3);
-        hook(bridge, cl, "is_private", "ProfileSpoofPrivate", log, new String[]{"java.lang.Boolean", "boolean"}, 4);
+        int[] typed = new int[4];
+        typed[0] = hook(bridge, cl, "follower_count", "ProfileSpoofFollowers", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 0);
+        typed[1] = hook(bridge, cl, "following_count", "ProfileSpoofFollowing", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 1);
+        typed[2] = hook(bridge, cl, "media_count", "ProfileSpoofPosts", log, new String[]{"java.lang.Integer", "int", "java.lang.Long", "long"}, 2);
+        typed[3] = hook(bridge, cl, "is_verified", "ProfileSpoofVerified", log, new String[]{"java.lang.Boolean", "boolean"}, 3);
+        for (int n : typed) hooked += n;
+        hook(bridge, cl, "is_private", "ProfileSpoofPrivate", log, new String[]{"java.lang.Boolean", "boolean"}, 5);
         boolean session = trackAccount(cl);
         hookHeaderViews();
         hookCountTaps();
@@ -82,6 +85,21 @@ public final class ProfileSpoofHook {
         hookListArguments(cl);
         hookAvatarView();
         hookBioState(bridge, cl, log);
+        hooked += hookHashedAccessor(cl, log, typed);
+        if (accessorHooked) {
+            // Fields the accessor hook covers are found, not missing: drop their typed-miss
+            // segments so the summary line does not read as a partial failure.
+            String[] covered = {"follower_count", "following_count", "media_count", "is_verified"};
+            java.util.List<String> strip = new java.util.ArrayList<>();
+            for (int i = 0; i < covered.length; i++) if (typed[i] == 0) strip.add(covered[i]);
+            strip.add("biography");
+            strip.add("bio");
+            for (String f : strip) {
+                String seg = ", " + f + "=not found";
+                int idx;
+                while ((idx = log.indexOf(seg)) >= 0) log.delete(idx, idx + seg.length());
+            }
+        }
         if (hooked > 0 && session) FeatureStatusTracker.setHooked("ProfileSpoofer");
         ModuleLog.line(TAG + (hooked > 0 && session ? "✅" : "❌") + " getters hooked=" + hooked + log
                 + ", account tracking=" + session);
@@ -115,7 +133,14 @@ public final class ProfileSpoofHook {
             }
             java.lang.reflect.Constructor<?> ctor = state != null ? bioConstructor(state) : null;
             if (ctor == null) {
-                log.append(", bio=not found");
+                // 457+: the Compose bio state class changed shape and no longer resolves.
+                // Fall back to the User model's bio getter, gated to the own-profile screen
+                // in hook() so Edit Profile never reads the fake text.
+                int n = hook(bridge, cl, "biography", "ProfileSpoofBiographyGetter", log,
+                        new String[]{"java.lang.String"}, 4);
+                if (n == 0) n = hook(bridge, cl, "bio", "ProfileSpoofBioGetter", log,
+                        new String[]{"java.lang.String"}, 4);
+                log.append(n > 0 ? ", bio via User getter" : ", bio=not found");
                 return;
             }
             Class<?>[] types = ctor.getParameterTypes();
@@ -182,7 +207,7 @@ public final class ProfileSpoofHook {
                 found = new java.util.ArrayList<>();
                 for (String type : types) {
                     for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                            .declaredClass(USER).paramCount(0).returnType(type).usingNumbers(field.hashCode())))) {
+                            .declaredClass(IgModels.userClassName()).paramCount(0).returnType(type).usingNumbers(field.hashCode())))) {
                         Method m = md.getMethodInstance(cl);
                         if (!Modifier.isStatic(m.getModifiers())) found.add(m);
                     }
@@ -192,9 +217,12 @@ public final class ProfileSpoofHook {
             XC_MethodHook hook = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     if (which == 0) ps.reso.instaeclipse.mods.misc.FollowersAlert.observe(param.thisObject, param.getResult());
+                    if (which <= 1 && FeatureFlags.ownAnalyzer && !param.hasThrowable())
+                        ps.reso.instaeclipse.mods.misc.OwnAnalyzer.count(param.thisObject, which, param.getResult());
                     if (!FeatureFlags.profileSpoofer) return;
                     Object value = spoofed(which, ((Method) param.method).getReturnType());
-                    if (value != null && isSelf(param.thisObject)) param.setResult(value);
+                    if (value != null && isSelf(param.thisObject)
+                            && (which != 4 || ownProfileInFront())) param.setResult(value);
                 }
             };
             if (!found.isEmpty()) getters[which] = found.get(0);
@@ -211,16 +239,73 @@ public final class ProfileSpoofHook {
         }
     }
 
+    private static volatile boolean accessorHooked;
+    private static final int PIC_KEY = "profile_pic_url".hashCode();
+
+    /**
+     * 458+: the User model has no typed per-field getters, only the generic {@code Object x(int)}
+     * accessor keyed by the JSON field name's hash. Hook it once and spoof by key hash, with the
+     * same own-account (and, for bio, own-profile-screen) gates as the typed getters above.
+     *
+     * @return how many of the count/verified fields the typed lookup missed and this hook covers.
+     */
+    private static int hookHashedAccessor(ClassLoader cl, StringBuilder log, int[] typedMissing) {
+        try {
+            if (accessorHooked) return 0;
+            Class<?> userCls = IgModels.userClass(cl);
+            Method accessor = userCls != null ? IgModels.accessor(userCls) : null;
+            if (accessor == null) return 0;
+            accessorHooked = true;
+            XposedBridge.hookMethod(accessor, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    if (param.args == null || param.args.length != 1 || !(param.args[0] instanceof Integer)) return;
+                    int key = (Integer) param.args[0];
+                    if (FeatureFlags.followersHistory && key == "follower_count".hashCode() && !param.hasThrowable()) {
+                        ps.reso.instaeclipse.mods.misc.FollowersAlert.observe(param.thisObject, param.getResult());
+                    }
+                    if (FeatureFlags.ownAnalyzer && !param.hasThrowable()) {
+                        if (key == "follower_count".hashCode())
+                            ps.reso.instaeclipse.mods.misc.OwnAnalyzer.count(param.thisObject, 0, param.getResult());
+                        else if (key == "following_count".hashCode())
+                            ps.reso.instaeclipse.mods.misc.OwnAnalyzer.count(param.thisObject, 1, param.getResult());
+                        else if (key == PIC_KEY)
+                            ps.reso.instaeclipse.mods.misc.OwnAnalyzer.picture(param.thisObject, param.getResult());
+                    }
+                    if (!FeatureFlags.profileSpoofer) return;
+                    int which = -1;
+                    Class<?> type = Integer.class;
+                    if (key == "follower_count".hashCode()) which = 0;
+                    else if (key == "following_count".hashCode()) which = 1;
+                    else if (key == "media_count".hashCode()) which = 2;
+                    else if (key == "is_verified".hashCode()) { which = 3; type = Boolean.class; }
+                    else if (key == "biography".hashCode() || key == "bio".hashCode()) { which = 4; type = String.class; }
+                    if (which < 0) return;
+                    Object value = spoofed(which, type);
+                    if (value != null && !param.hasThrowable() && isSelf(param.thisObject)
+                            && (which != 4 || ownProfileInFront())) param.setResult(value);
+                }
+            });
+            int covered = 0;
+            for (int n : typedMissing) if (n == 0) covered++;
+            log.append(", hashed accessor=").append(accessor.getName()).append(" covers=").append(covered);
+            return covered;
+        } catch (Throwable t) {
+            log.append(", hashed accessor=").append(t);
+            return 0;
+        }
+    }
+
     /** The value to show for getter {@code which}, boxed to {@code type}; null = leave it alone. */
     private static Object spoofed(int which, Class<?> type) {
-        if (which == 4) return null;
+        if (which == 4) return type == String.class && !FeatureFlags.spoofBio.isEmpty() ? FeatureFlags.spoofBio : null;
+        if (which == 5) return null;
         if (which == 3) return FeatureFlags.spoofVerified ? Boolean.TRUE : null;
         int v = which == 0 ? FeatureFlags.spoofFollowers : which == 1 ? FeatureFlags.spoofFollowing : FeatureFlags.spoofPosts;
         if (v < 0) return null;
         return type == long.class || type == Long.class ? (Object) (long) v : (Object) v;
     }
 
-    private static final Method[] getters = new Method[5];
+    private static final Method[] getters = new Method[6];
     private static volatile long redirectUntil;
     private static volatile long infoUntil;
 
@@ -287,7 +372,7 @@ public final class ProfileSpoofHook {
                 }
             });
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "list arguments hook failed: " + t);
+            ModuleLog.error(TAG + "list arguments hook failed: " + t);
         }
     }
 
@@ -376,8 +461,7 @@ public final class ProfileSpoofHook {
             android.view.View root = a.getWindow().getDecorView();
             if (followersId == 0) resolveIds(root);
             int posts = number(user, 2), followers = number(user, 0), following = number(user, 1);
-            Boolean verified = null;
-            if (getters[3] != null) verified = (Boolean) getters[3].invoke(user);
+            Boolean verified = flag(user, 3, "is_verified");
             String name = "";
             for (int vid : new int[]{nameId, nameAltId}) {
                 if (vid == 0) continue;
@@ -408,32 +492,39 @@ public final class ProfileSpoofHook {
             FeatureFlags.spoofFollowers = followers;
             FeatureFlags.spoofFollowing = following;
             FeatureFlags.spoofVerified = Boolean.TRUE.equals(verified);
-            Boolean priv = getters[4] != null ? (Boolean) getters[4].invoke(user) : null;
+            Boolean priv = flag(user, 5, "is_private");
             FeatureFlags.spoofPrivate = Boolean.TRUE.equals(priv);
             FeatureFlags.profileSpoofer = true;
             ps.reso.instaeclipse.utils.core.SettingsManager.saveAllFlags();
             refreshNow();
             return true;
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "copy failed: " + t);
+            ModuleLog.error(TAG + "copy failed: " + t);
             return false;
         }
     }
 
     /** The "Follows you" label is drawn into the name view: never copy it with the name. */
     private static String withoutFollowLabel(android.content.Context c, String name) {
-        for (int res : new int[]{ps.reso.instaeclipse.R.string.ig_profile_follows_you, ps.reso.instaeclipse.R.string.ig_profile_not_following_you}) {
+        for (int res : new int[]{ps.reso.instaeclipse.R.string.ig_profile_follows_you, ps.reso.instaeclipse.R.string.ig_profile_not_following_you,
+                ps.reso.instaeclipse.R.string.ig_profile_follow_each_other, ps.reso.instaeclipse.R.string.ig_profile_you_follow_them}) {
             String tail = " · " + ps.reso.instaeclipse.utils.i18n.I18n.t(c, res);
             if (name.endsWith(tail)) return name.substring(0, name.length() - tail.length());
         }
         return name;
     }
 
+    private static final String[] COUNT_FIELDS = {"follower_count", "following_count", "media_count"};
+
+    /** A yes/no field through its typed getter, or the generic accessor of 458+. */
+    private static Boolean flag(Object user, int which, String field) throws Exception {
+        return getters[which] != null ? (Boolean) getters[which].invoke(user) : IgModels.readBoolean(user, field);
+    }
+
     private static int number(Object user, int which) {
         try {
             Method m = getters[which];
-            if (m == null) return -1;
-            Object v = m.invoke(user);
+            Object v = m != null ? m.invoke(user) : IgModels.read(user, COUNT_FIELDS[which]);
             return v instanceof Number n ? (int) Math.min(n.longValue(), Integer.MAX_VALUE) : -1;
         } catch (Throwable t) {
             return -1;
@@ -447,6 +538,9 @@ public final class ProfileSpoofHook {
     }
 
     /** The User's id: its final String field holding digits (A06 on 452). */
+    /** The user id of an Instagram User, or null. */
+    public static String idOf(Object user) { return user == null ? null : userId(user); }
+
     private static String userId(Object user) {
         Field f = idField;
         if (f == null) {
@@ -479,6 +573,8 @@ public final class ProfileSpoofHook {
             XposedBridge.hookMethod(resume, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
                     // Always kept (cheap, only on resume), so turning the feature on applies at once.
+                    try { ps.reso.instaeclipse.mods.misc.OwnAnalyzer.resumed(param.thisObject); } catch (Throwable ignored) {}
+                    ps.reso.instaeclipse.mods.media.HistoryCapture.resumed(param.thisObject);
                     try {
                         Object b = args.invoke(param.thisObject);
                         if (!(b instanceof android.os.Bundle bundle) || !(bundle.get(TOKEN) instanceof String t)) return;
@@ -491,7 +587,7 @@ public final class ProfileSpoofHook {
             });
             return true;
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "⚠️ account tracking: " + t);
+            ModuleLog.error(TAG + "⚠️ account tracking: " + t);
             return false;
         }
     }
@@ -595,7 +691,7 @@ public final class ProfileSpoofHook {
     private static void messageButton(android.widget.TextView button) {
         try {
             CharSequence now = button.getText();
-            if (now == null || !(now.toString().equalsIgnoreCase("Follow") || now.toString().equalsIgnoreCase("Follow back"))) {
+            if (now == null || !ps.reso.instaeclipse.utils.i18n.IgLabels.is(button.getContext(), now, ps.reso.instaeclipse.R.string.qa_ig_follow_words, "Follow", "Follow back")) {
                 Object[] look = MESSAGE_LOOK.remove(button);
                 if (look != null) {
                     button.setTextColor((Integer) look[0]);
@@ -614,7 +710,7 @@ public final class ProfileSpoofHook {
             if (!(name instanceof android.widget.TextView n)) return;
             String user = n.getText().toString().trim();
             if (!user.matches("[A-Za-z0-9._]{1,30}")) return;
-            setText(button, "Message");
+            setText(button, ps.reso.instaeclipse.utils.i18n.IgLabels.label(button.getContext(), ps.reso.instaeclipse.R.string.qa_ig_message, "Message"));
             boolean dark = (button.getResources().getConfiguration().uiMode
                     & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
             MESSAGE_LOOK.putIfAbsent(button, new Object[]{button.getCurrentTextColor(), button.getBackground()});
@@ -646,7 +742,7 @@ public final class ProfileSpoofHook {
                 android.widget.TextView tv = (android.widget.TextView) param.thisObject;
                 if (followButtonId == 0 || tv.getId() != followButtonId || SETTING.get() == Boolean.TRUE
                         || !FeatureFlags.profileSpoofer || FeatureFlags.spoofTargetId.isEmpty()
-                        || !"Edit profile".contentEquals(tv.getText())) return;
+                        || !ps.reso.instaeclipse.utils.i18n.IgLabels.is(tv.getContext(), tv.getText(), ps.reso.instaeclipse.R.string.qa_ig_edit_profile, "Edit profile")) return;
                 tv.post(() -> {
                     SETTING.set(Boolean.TRUE);
                     try { tv.setCompoundDrawablesRelative(null, null, null, null); } finally { SETTING.remove(); }
@@ -703,7 +799,7 @@ public final class ProfileSpoofHook {
             android.view.View options = null;
             for (int i = 0; i < right.getChildCount(); i++) {
                 android.view.View c = right.getChildAt(i);
-                if (c instanceof android.widget.ImageView && c.getTag() == null && "Options".contentEquals(String.valueOf(c.getContentDescription()))) options = c;
+                if (c instanceof android.widget.ImageView && c.getTag() == null && ps.reso.instaeclipse.utils.i18n.IgLabels.is(c.getContext(), c.getContentDescription(), ps.reso.instaeclipse.R.string.qa_ig_options_words, "Options", "More options")) options = c;
             }
             if (options instanceof android.widget.ImageView o) {
                 o.setImageDrawable(ps.reso.instaeclipse.utils.dialog.DialogUtils.moduleIcon(ps.reso.instaeclipse.R.drawable.ie_top_menu, color));
@@ -732,7 +828,7 @@ public final class ProfileSpoofHook {
             avatarPlus(root, d);
             noteBubble(root, d, color);
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "top bar: " + t);
+            ModuleLog.error(TAG + "top bar: " + t);
         }
     }
 
@@ -756,7 +852,7 @@ public final class ProfileSpoofHook {
                 new android.view.ContextThemeWrapper(root.getContext(), android.R.style.Theme_DeviceDefault));
         bubble.setTag(BUBBLE_TAG);
         bubble.setId(android.view.View.generateViewId());
-        bubble.setText("Today's vibe...");
+        bubble.setText(ps.reso.instaeclipse.utils.i18n.IgLabels.label(root.getContext(), ps.reso.instaeclipse.R.string.qa_ig_note_prompt, "Today's vibe..."));
         bubble.setTextSize(13);
         bubble.setGravity(android.view.Gravity.CENTER);
         bubble.setTextColor(dark ? 0xFFA8A8A8 : 0xFF737373);
@@ -767,6 +863,7 @@ public final class ProfileSpoofHook {
         bubble.setBackground(bg);
         bubble.setMaxWidth(Math.round(84 * d));
         bubble.setMinWidth(Math.round(84 * d));
+        fitLongestWord(bubble, 84 * d - 28 * d);
         android.view.ViewGroup.MarginLayoutParams lp = new android.view.ViewGroup.MarginLayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = Math.round(18 * d);
@@ -774,6 +871,22 @@ public final class ProfileSpoofHook {
         row.setClipChildren(false);
         row.addView(bubble, lp);
         bubble.setTranslationY(-34 * d);
+    }
+
+    /** Shrinks the text (down to 9sp) until its longest word fits on one line, so "Stimmung" doesn't break mid-word. */
+    private static void fitLongestWord(android.widget.TextView tv, float width) {
+        String text = String.valueOf(tv.getText());
+        android.text.TextPaint p = new android.text.TextPaint(tv.getPaint());
+        float sp = 13f;
+        while (sp > 9f) {
+            p.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp,
+                    tv.getResources().getDisplayMetrics()));
+            float longest = 0;
+            for (String w : text.split("\\s+")) longest = Math.max(longest, p.measureText(w));
+            if (longest <= width) break;
+            sp -= 0.5f;
+        }
+        tv.setTextSize(sp);
     }
 
     private static android.widget.ImageView icon(android.content.Context ctx, android.graphics.drawable.Drawable d, String tag) {
@@ -808,7 +921,7 @@ public final class ProfileSpoofHook {
             int text = dark ? 0xFFFFFFFF : 0xFF000000;
             android.view.View follow = row.findViewById(followButtonId);
             if (follow instanceof android.widget.TextView f) {
-                setText(f, "Edit profile");
+                setText(f, ps.reso.instaeclipse.utils.i18n.IgLabels.label(f.getContext(), ps.reso.instaeclipse.R.string.qa_ig_edit_profile, "Edit profile"));
                 f.setCompoundDrawablesRelative(null, null, null, null);
                 android.view.View share = buttonContainerId != 0 ? row.findViewById(buttonContainerId) : null;
                 int color = text;
@@ -849,7 +962,7 @@ public final class ProfileSpoofHook {
             android.view.View message = buttonContainerId != 0 ? row.findViewById(buttonContainerId) : null;
             if (message instanceof android.view.ViewGroup mg) {
                 for (int i = 0; i < mg.getChildCount(); i++)
-                    if (mg.getChildAt(i) instanceof android.widget.TextView t) setText(t, "Share profile");
+                    if (mg.getChildAt(i) instanceof android.widget.TextView t) setText(t, ps.reso.instaeclipse.utils.i18n.IgLabels.label(t.getContext(), ps.reso.instaeclipse.R.string.qa_ig_share_profile, "Share profile"));
                 message.setOnClickListener(v -> {
                     String link = "https://www.instagram.com/" + FeatureFlags.spoofUsername + "/";
                     android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
@@ -934,7 +1047,7 @@ public final class ProfileSpoofHook {
             };
             h.post(watch);
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "mutual page lock failed: " + t);
+            ModuleLog.error(TAG + "mutual page lock failed: " + t);
         }
     }
 
@@ -1086,8 +1199,31 @@ public final class ProfileSpoofHook {
         if (!(iv.getDrawable() instanceof ps.reso.instaeclipse.utils.profile.SpoofAvatar.CircleDrawable))
             TAB_REAL.put(iv, iv.getDrawable()); // Instagram set its own picture: remember it
         if (TAB_WATCHED.add(iv))
-            iv.getViewTreeObserver().addOnGlobalLayoutListener(() -> syncTabAvatar(iv));
+            iv.getViewTreeObserver().addOnGlobalLayoutListener(new TabWatcher(iv));
         iv.post(() -> syncTabAvatar(iv));
+    }
+
+    /**
+     * Per-layout sync of the tab avatar, debounced: the window lays out continuously (video,
+     * scrolling) and each sync walks the root looking for the account-switcher chevron.
+     */
+    private static final class TabWatcher implements android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        private final java.lang.ref.WeakReference<android.widget.ImageView> ref;
+        private boolean pending;
+
+        TabWatcher(android.widget.ImageView iv) { ref = new java.lang.ref.WeakReference<>(iv); }
+
+        @Override public void onGlobalLayout() {
+            android.widget.ImageView iv = ref.get();
+            if (iv == null) return;
+            if (!iv.isAttachedToWindow()) {
+                iv.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                return;
+            }
+            if (pending) return;
+            pending = true;
+            iv.postDelayed(() -> { pending = false; syncTabAvatar(iv); }, 200);
+        }
     }
 
     private static void syncTabAvatar(android.widget.ImageView iv) {

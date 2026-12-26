@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.media;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -35,30 +36,31 @@ import java.util.List;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.mods.feed.ZoomableImageView;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
+import ps.reso.instaeclipse.utils.core.IgModels;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
- * Profile picture downloader.
+ * Profile Picture Downloader
  *
- * Hook View.onAttachedToWindow() globally, filter for "expanded_profile_pic" by resource name
- * (cached as an int ID after first resolution), then long-press to open the picture full-screen
- * and square (pinch to zoom) with a Download button.
+ * Strategy:
+ *   Hook View.onAttachedToWindow() globally, filter for "expanded_profile_pic" by resource name
+ *   (cached as an int ID after first resolution). When found, attach a long-press listener that
+ *   opens the picture full-screen and square (pinch to zoom) with a Download button.
  *
- * The circle shows a small copy (ImageUrl from IgImageView). The viewed profile's User
- * (UserDetailFragment -> UserDetailViewModel -> User, tracked on resume) carries the original as
- * hd_profile_pic_url_info (User ()ProfilePicUrlInfo using that string; ProfilePicUrlInfo keeps a
- * plain getUrl()), used when it is the same picture (same file name as the circle's URL),
- * otherwise the circle's URL is kept.
+ *   Full size: the circle shows a small copy (ImageUrl from IgImageView). The viewed profile's User
+ *   (UserDetailFragment -> UserDetailViewModel -> User, tracked on resume) carries the original as
+ *   hd_profile_pic_url_info (User ()ProfilePicUrlInfo using that string; ProfilePicUrlInfo keeps a
+ *   plain getUrl()). It's used when it is the same picture (same file name as the circle's URL),
+ *   otherwise the circle's URL is kept.
  *
  * Gated by FeatureFlags.enableProfileDownload.
  */
@@ -74,8 +76,9 @@ public class ProfilePicDownloadHook {
 
     private static final String FRAGMENT = "com.instagram.profile.fragment.UserDetailFragment";
     private static final String VIEW_MODEL = "com.instagram.profile.fragment.UserDetailViewModel";
-    private static final String USER = "com.instagram.user.model.User";
     private static volatile Method hdGetter;
+    /** IG 458+: no typed getter left; read hd_profile_pic_url_info through the generic accessor. */
+    private static volatile boolean hdHashed;
     private static volatile WeakReference<Object> lastProfile;
 
     public static void install(DexKitBridge bridge, ClassLoader cl) {
@@ -94,22 +97,29 @@ public class ProfilePicDownloadHook {
                 }
             });
         } catch (Throwable t) {
-            ModuleLog.line("(IE|ProfileDL) ⚠️ profile tracking: " + t);
+            ModuleLog.error("(InstaEclipse | ProfileDL) ⚠️ profile tracking: " + t);
         }
         install();
     }
 
     private static void resolveHdGetter(DexKitBridge bridge, ClassLoader cl) {
         try {
+            IgModels.ensure(bridge, cl);
             Method m = DexKitCache.isCacheValid() ? DexKitCache.loadMethod("ProfilePic_hdGetter", cl) : null;
             if (m == null) {
                 List<MethodData> found = DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
-                        .declaredClass(USER)
+                        .declaredClass(IgModels.userClassName())
                         .usingEqStrings(List.of("hd_profile_pic_url_info"))
                         .returnType("com.instagram.api.schemas.ProfilePicUrlInfo")
                         .paramCount(0)));
                 if (found.size() != 1) {
-                    ModuleLog.line("(IE|ProfileDL) ⚠️ hd_profile_pic_url_info getter: " + found.size() + " matches");
+                    Class<?> user = IgModels.userClass(cl);
+                    if (found.isEmpty() && user != null && IgModels.accessor(user) != null) {
+                        hdHashed = true;
+                        ModuleLog.line("(InstaEclipse | ProfileDL) ✅ HD url via " + user.getName() + " hash(hd_profile_pic_url_info)");
+                        return;
+                    }
+                    ModuleLog.line("(InstaEclipse | ProfileDL) ⚠️ hd_profile_pic_url_info getter: " + found.size() + " matches");
                     return;
                 }
                 m = found.get(0).getMethodInstance(cl);
@@ -117,9 +127,9 @@ public class ProfilePicDownloadHook {
             }
             m.setAccessible(true);
             hdGetter = m;
-            ModuleLog.line("(IE|ProfileDL) ✅ HD getter User." + m.getName());
+            ModuleLog.line("(InstaEclipse | ProfileDL) ✅ HD getter User." + m.getName());
         } catch (Throwable t) {
-            ModuleLog.line("(IE|ProfileDL) ⚠️ HD getter: " + t);
+            ModuleLog.error("(InstaEclipse | ProfileDL) ⚠️ HD getter: " + t);
         }
     }
 
@@ -129,21 +139,65 @@ public class ProfilePicDownloadHook {
             Method getter = hdGetter;
             WeakReference<Object> ref = lastProfile;
             Object frag = ref != null ? ref.get() : null;
-            if (getter == null || frag == null) return null;
+            if ((getter == null && !hdHashed) || frag == null) return null;
             Object vm = fieldOfType(frag, VIEW_MODEL);
-            Object user = vm != null ? fieldOfType(vm, USER) : null;
-            Object info = user != null ? getter.invoke(user) : null;
-            if (info == null) return null;
-            Object url = info.getClass().getMethod("getUrl").invoke(info);
-            if (!(url instanceof String hd) || !hd.startsWith("http")) return null;
-            if (!fileName(hd).equals(fileName(displayedUrl))) {
-                ModuleLog.line("(IE|ProfileDL) HD picture belongs to another profile, keeping the displayed one");
-                return null;
+            if (vm == null) return null;
+            // The view model keeps the User directly (older builds) or inside a state holder
+            // (458: a StateFlow / state object), so look a couple of levels deep and keep every
+            // User found. The file-name check below picks the one that is on screen.
+            List<Object> users = new java.util.ArrayList<>();
+            collectUsers(vm, 3, java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()), users);
+            boolean otherProfile = false;
+            for (Object user : users) {
+                Object info = getter != null ? getter.invoke(user)
+                        : IgModels.read(user, "hd_profile_pic_url_info");
+                if (info == null) continue;
+                String hd = infoUrl(info);
+                if (hd == null) continue;
+                if (fileName(hd).equals(fileName(displayedUrl))) return hd;
+                otherProfile = true;
             }
-            return hd;
-        } catch (Throwable t) {
-            ModuleLog.line("(IE|ProfileDL) ⚠️ HD url: " + t);
+            if (otherProfile) {
+                ModuleLog.line("(InstaEclipse | ProfileDL) HD picture belongs to another profile, keeping the displayed one");
+            }
             return null;
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse | ProfileDL) ⚠️ HD url: " + t);
+            return null;
+        }
+    }
+
+    /** ProfilePicUrlInfo.getUrl(), or its "url" field through the generic accessor. */
+    private static String infoUrl(Object info) {
+        Object url = null;
+        try {
+            url = info.getClass().getMethod("getUrl").invoke(info);
+        } catch (Throwable ignored) {
+            url = IgModels.readString(info, "url");
+        }
+        return url instanceof String s && s.startsWith("http") ? s : null;
+    }
+
+    /** Every User model reachable from {@code o} within {@code depth} field hops (at most 8). */
+    public static void collectUsers(Object o, int depth, java.util.Set<Object> seen, List<Object> out) {
+        if (o == null || depth < 0 || out.size() >= 8 || !seen.add(o)) return;
+        if (IgModels.isUser(o)) {
+            out.add(o);
+            return;
+        }
+        if (depth == 0) return;
+        for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+            if (c.getName().startsWith("java.") || c.getName().startsWith("android.")) return;
+            for (Field f : c.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(o);
+                    if (v == null || v instanceof String || v instanceof Number || v instanceof Boolean) continue;
+                    if (v instanceof View || v instanceof Context) continue;
+                    collectUsers(v, depth - 1, seen, out);
+                } catch (Throwable ignored) {}
+            }
         }
     }
 
@@ -154,7 +208,7 @@ public class ProfilePicDownloadHook {
 
     private static Object fieldOfType(Object o, String type) throws IllegalAccessException {
         for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+            for (Field f : c.getDeclaredFields()) {
                 if (!f.getType().getName().equals(type)) continue;
                 f.setAccessible(true);
                 Object v = f.get(o);
@@ -171,7 +225,7 @@ public class ProfilePicDownloadHook {
             FeatureStatusTracker.setHooked("ProfileDownload");
         }
 
-        // Hook View.onAttachedToWindow — fires once per view attachment, works for any
+        // Hook View.onAttachedToWindow - fires once per view attachment, works for any
         // window type (Activity, Dialog, BottomSheet) without relying on layout listeners.
         XposedHelpers.findAndHookMethod(View.class, "onAttachedToWindow", new XC_MethodHook() {
             @Override
@@ -203,25 +257,25 @@ public class ProfilePicDownloadHook {
         try {
             view.setTag(HOOKED_TAG);
             view.setOnLongClickListener(v -> {
-                // Resolve activity lazily at tap time — context is valid at this point
+                // Resolve activity lazily at tap time - context is valid at this point
                 Context ctx = v.getContext();
                 Activity activity = activityFromContext(ctx);
 
                 String url = extractUrl(v);
                 if (url == null) {
                     ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_toast_profile_pic_url_not_found), Toast.LENGTH_SHORT).show();
-                    ModuleLog.line("(IE|ProfileDL) ❌ URL extraction failed");
+                    ModuleLog.line("(InstaEclipse | ProfileDL) ❌ URL extraction failed");
                     return true;
                 }
                 String username = activity != null ? extractUsername(activity) : null;
                 String hd = hdUrl(url);
-                ModuleLog.line("(IE|ProfileDL) viewer: " + (hd != null ? "HD original" : "displayed copy"));
+                ModuleLog.line("(InstaEclipse | ProfileDL) viewer: " + (hd != null ? "HD original" : "displayed copy"));
                 showViewer(ctx, hd != null ? hd : url, username);
                 return true;
             });
 
         } catch (Throwable t) {
-            ModuleLog.line("(IE|ProfileDL) ❌ injectLongPress: " + t.getMessage());
+            ModuleLog.error("(InstaEclipse | ProfileDL) ❌ injectLongPress: " + t.getMessage());
         }
     }
 
@@ -232,52 +286,119 @@ public class ProfilePicDownloadHook {
         android.app.Dialog dialog = new android.app.Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         FrameLayout root = new FrameLayout(ctx);
-        root.setBackgroundColor(Color.BLACK);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(root);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            root.setBackgroundColor(Color.BLACK);
+        });
 
         ZoomableImageView image = new ZoomableImageView(ctx);
         image.setOnDismissRequest(dialog::dismiss);
         root.addView(image, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         ProgressBar spinner = new ProgressBar(ctx);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
+                () -> spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.WHITE)));
         root.addView(spinner, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         float dp = ctx.getResources().getDisplayMetrics().density;
+        int accent = ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.accentOr(0xFFFFB1C2);
+        int onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(accent);
+
         TextView size = new TextView(ctx);
-        size.setTextColor(0xB3FFFFFF);
-        size.setTextSize(12);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> size.setTextColor(0xD9FFFFFF));
+        size.setTextSize(13);
         FrameLayout.LayoutParams sizeLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        sizeLp.topMargin = (int) (40 * dp);
+        int baseTop = (int) (18 * dp);
+        sizeLp.topMargin = baseTop;
         root.addView(size, sizeLp);
+
+        android.widget.ImageView closeBtn = new android.widget.ImageView(ctx);
+        android.graphics.drawable.Drawable closeIc = I18n.drawable(ctx, R.drawable.m3_close);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            if (closeIc != null) {
+                closeBtn.setImageDrawable(closeIc);
+                closeBtn.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+            }
+            closeBtn.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+            int cp = (int) (12 * dp);
+            closeBtn.setPadding(cp, cp, cp, cp);
+            GradientDrawable closeBg = new GradientDrawable();
+            closeBg.setShape(GradientDrawable.OVAL);
+            closeBg.setColor(0x661C2126);
+            closeBg.setStroke(Math.max(1, (int) dp), 0x33FFFFFF);
+            closeBtn.setBackground(closeBg);
+        });
+        closeBtn.setContentDescription(I18n.t(ctx, R.string.ig_dialog_close));
+        closeBtn.setOnClickListener(v -> dialog.dismiss());
+        int closeSz = (int) (48 * dp);
+        FrameLayout.LayoutParams closeLp = new FrameLayout.LayoutParams(closeSz, closeSz, Gravity.TOP | Gravity.END);
+        closeLp.topMargin = (int) (10 * dp);
+        closeLp.setMarginEnd((int) (12 * dp));
+        root.addView(closeBtn, closeLp);
 
         TextView download = new TextView(ctx);
         download.setText(I18n.t(ctx, R.string.ig_download_choice_title));
-        download.setTextColor(Color.WHITE);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> download.setTextColor(onAccent));
         download.setTextSize(15);
+        download.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         download.setGravity(Gravity.CENTER);
+        download.setMinHeight((int) (48 * dp));
         int ph = (int) (28 * dp), pv = (int) (12 * dp);
         download.setPadding(ph, pv, ph, pv);
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0x33FFFFFF);
-        pill.setCornerRadius(24 * dp);
-        download.setBackground(pill);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(accent);
+            pill.setCornerRadius(24 * dp);
+            download.setBackground(pill);
+        });
+        int baseBottom = (int) (24 * dp);
         FrameLayout.LayoutParams dlLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        dlLp.bottomMargin = (int) (56 * dp);
+        dlLp.bottomMargin = baseBottom;
         root.addView(download, dlLp);
         download.setOnClickListener(v -> {
             dialog.dismiss();
             save(ctx, url, username);
         });
 
+        final boolean isRtl = ctx.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int top = 0, bottom = 0, left = 0, right = 0;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = insets.getInsets(
+                        android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+                top = bars.top;
+                bottom = bars.bottom;
+                left = bars.left;
+                right = bars.right;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
+            }
+            sizeLp.topMargin = baseTop + top;
+            size.setLayoutParams(sizeLp);
+            closeLp.topMargin = (int) (10 * dp) + top;
+            closeLp.setMarginEnd((int) (12 * dp) + (isRtl ? left : right));
+            closeBtn.setLayoutParams(closeLp);
+            dlLp.bottomMargin = baseBottom + bottom;
+            download.setLayoutParams(dlLp);
+            return insets;
+        });
+
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(root);
         dialog.setContentView(root);
         Window w = dialog.getWindow();
         if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+            ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
+                    () -> w.setBackgroundDrawable(new ColorDrawable(Color.BLACK)));
             w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
         dialog.show();
+        root.requestApplyInsets();
 
         new Thread(() -> {
             Bitmap bmp = null;
@@ -287,7 +408,7 @@ public class ProfilePicDownloadHook {
                 byte[] bytes = buf.toByteArray();
                 bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
             } catch (Throwable t) {
-                ModuleLog.line("(IE|ProfileDL) ⚠️ viewer load: " + t);
+                ModuleLog.error("(InstaEclipse | ProfileDL) ⚠️ viewer load: " + t);
             }
             final Bitmap b = bmp;
             mainHandler.post(() -> {
@@ -313,7 +434,7 @@ public class ProfilePicDownloadHook {
                             I18n.t(ctx, R.string.ig_toast_profile_pic_saved), Toast.LENGTH_SHORT).show());
                 }
             } catch (Throwable e) {
-                ModuleLog.line("(IE|ProfileDL) ❌ download: " + e.getMessage());
+                ModuleLog.error("(InstaEclipse | ProfileDL) ❌ download: " + e.getMessage());
                 mainHandler.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx,
                         I18n.t(ctx, R.string.ig_toast_download_failed, e.getMessage()), Toast.LENGTH_SHORT).show());
             }
@@ -351,7 +472,7 @@ public class ProfilePicDownloadHook {
             if (tag instanceof String s && s.startsWith("http")) return s;
         } catch (Throwable ignored) {}
 
-        ModuleLog.line("(IE|ProfileDL) ❌ all URL strategies failed for " + view.getClass().getName());
+        ModuleLog.line("(InstaEclipse | ProfileDL) ❌ all URL strategies failed for " + view.getClass().getName());
         return null;
     }
 
@@ -362,7 +483,7 @@ public class ProfilePicDownloadHook {
      */
     private static String getUrlFromImageUrlFields(View view) {
         for (Class<?> cls = view.getClass(); cls != null && cls != Object.class; cls = cls.getSuperclass()) {
-            for (Field f : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+            for (Field f : cls.getDeclaredFields()) {
                 if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
                 if (!IMAGE_URL.equals(f.getType().getName())) continue;
                 try {

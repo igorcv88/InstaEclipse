@@ -247,7 +247,7 @@ public final class ReelLanguageMatcher {
         // Our app still supports Android 9; bypass this optional fallback there.
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return null;
         try {
-            Context context = ps.reso.instaeclipse.xposedcompat.AndroidAppHelper.currentApplication();
+            Context context = ps.reso.instaeclipse.compat.AndroidAppHelper.currentApplication();
             if (context == null) return null;
             TextClassificationManager manager = context.getSystemService(TextClassificationManager.class);
             if (manager == null) return null;

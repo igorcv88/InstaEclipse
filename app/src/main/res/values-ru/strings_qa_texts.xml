@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Не удаётся прочитать файл. В файле настроек может быть не больше 200 000 символов.</string>
+    <string name="qa_dl_bad_request">не удалось прочитать выбранные медиа</string>
+    <string name="qa_dl_save_failed">не удалось сохранить файл</string>
+    <string name="qa_export_failed">не удалось завершить экспорт</string>
+    <string name="qa_translate_chooser">Перевести</string>
+    <string name="qa_hue_a11y">Оттенок, %1$s</string>
+    <string name="qa_companion_unreachable">Не удаётся связаться с приложением InstaEclipse. Установите или откройте InstaEclipse и попробуйте снова.</string>
+    <string name="qa_companion_busy">InstaEclipse занят. Попробуйте ещё раз через минуту.</string>
+    <string name="qa_companion_failed">InstaEclipse не смог это сделать. Попробуйте снова.</string>
+    <string name="qa_companion_denied">InstaEclipse не разрешил это. Откройте InstaEclipse и проверьте, что этот Instagram одобрен.</string>
+    <string name="qa_companion_open_screen">Вернитесь на тот экран и попробуйте снова.</string>
+    <string name="qa_companion_bad_request">Не удалось прочитать запрос. Попробуйте снова.</string>
+    <string name="qa_ig_no_answer">Instagram не ответил. Откройте Instagram и попробуйте снова.</string>
+    <string name="qa_config_none">В Instagram ещё нет конфигурации разработчика. Сначала импортируйте её.</string>
+    <string name="qa_config_export_failed">Instagram не смог прочитать свою конфигурацию разработчика.</string>
+    <string name="qa_ig_follow_words">Подписаться|Подписаться в ответ</string>
+    <string name="qa_ig_message">Сообщение|Отправить сообщение</string>
+    <string name="qa_ig_edit_profile">Редактировать профиль</string>
+    <string name="qa_ig_share_profile">Поделиться профилем</string>
+    <string name="qa_ig_options_words">Параметры|Другие параметры</string>
+    <string name="qa_ig_note_prompt">Настроение дня...</string>
+    <string name="qa_legacy_hide_save">Скрыть «Сохранить» везде</string>
+    <string name="qa_legacy_hide_save_sub">Старый переключатель. Убирает кнопку «Сохранить» у всех публикаций, как обе строки «Сохранить» выше.</string>
+    <string name="qa_legacy_hide_repost">Скрыть «Репост» везде</string>
+    <string name="qa_legacy_hide_repost_sub">Старый переключатель. Убирает кнопку «Репост» у всех публикаций, как обе строки «Репост» выше.</string>
+    <string name="qa_legacy_highlights">Скрыть актуальное (старый переключатель)</string>
+    <string name="qa_legacy_highlights_sub">Старый переключатель. Работает как «Скрыть ленту актуального» выше.</string>
+    <string name="qa_legacy_chat_calls">Скрыть кнопки звонков (старый переключатель)</string>
+    <string name="qa_legacy_chat_calls_sub">Старый переключатель. Работает как «Скрыть кнопки звонков» в разделе «Другие параметры».</string>
+</resources>

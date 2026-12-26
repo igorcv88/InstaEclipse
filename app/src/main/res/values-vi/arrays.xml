@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Nhật thực nửa đêm</item>
+        <item>OLED thuần</item>
+        <item>Băng giá Bắc Cực</item>
+        <item>Vàng hồng</item>
+        <item>Đại dương sâu</item>
+        <item>Tán rừng</item>
+        <item>Hổ phách hoàng hôn</item>
+        <item>Giấc mơ oải hương</item>
+        <item>Hoa anh đào</item>
+        <item>Neon Cyber</item>
+        <item>Cà phê Mocha</item>
+        <item>Tím hoàng gia</item>
+        <item>Bạc hà tươi</item>
+        <item>Đá phiến Pro</item>
+        <item>Rạn san hô</item>
+        <item>Băng Bắc Âu</item>
+        <item>Giờ vàng</item>
+        <item>Xanh Matrix</item>
+        <item>Đêm thạch anh tím</item>
+        <item>Đào dịu</item>
+        <item>Xám thép</item>
+        <item>Xanh nhiệt đới</item>
+        <item>Đỏ rượu vang</item>
+        <item>Xanh da trời</item>
+        <item>Đụn cát</item>
+        <item>Bão tím</item>
+        <item>Thành phố ngọc lục bảo</item>
+        <item>Hồng phấn</item>
+        <item>Sợi carbon</item>
+        <item>Cực quang</item>
+    </string-array>
+</resources>

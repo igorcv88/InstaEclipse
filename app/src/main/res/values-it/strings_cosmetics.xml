@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Estetica</string>
+    <string name="cos_hint">Come appare e si muove Instagram: personaggi, mi piace, anelli delle storie, font ed emoji.</string>
+    <string name="cos_characters">Personaggi</string>
+    <string name="cos_studio_hint">Scegli un posto, poi una scheda. Tieni premuta una scheda per vederla animarsi, proprio come in Instagram.</string>
+    <string name="cos_show_in">Mostra in</string>
+    <string name="cos_like_in_instagram">Le animazioni dei mi piace di Instagram si scelgono nel menu dentro Instagram, in Estetica.</string>
+</resources>

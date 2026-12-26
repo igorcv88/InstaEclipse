@@ -1,0 +1,17 @@
+{
+  "id": "CharCute",
+  "kind": "pack",
+  "title": "Cute",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "cute"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

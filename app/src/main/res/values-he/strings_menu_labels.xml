@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">סטוריז שלא נצפו, לא במגש הבית</string>
+    <string name="menu_sub_free_app_icons">לחיצה ארוכה על הלוגו של Instagram</string>
+    <string name="menu_sub_photo_zoom">לחיצה ארוכה על תמונה</string>
+    <string name="menu_sub_extreme_mode">נועל את המתגים האלה עד שתתקינו מחדש את Instagram</string>
+    <string name="menu_sub_saved_collections">מוסיף כפתור נעילה לכל אוסף</string>
+    <string name="menu_hdr_links">קישורים</string>
+    <string name="menu_hdr_meta">Meta AI והנחיות</string>
+    <string name="menu_hdr_uploads">העלאות</string>
+</resources>

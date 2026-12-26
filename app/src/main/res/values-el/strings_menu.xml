@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d ενεργές</string>
-    <string name="menu_inactive_all_good">Όλες οι ενεργοποιημένες λειτουργίες δουλεύουν σε αυτή την έκδοση του Instagram.</string>
-    <string name="menu_inactive_hint">Αυτές είναι ενεργοποιημένες, αλλά δεν λειτούργησαν σε αυτή την έκδοση του Instagram:</string>
+    <string name="feat_group_browsing">Περιήγηση</string>
+    <string name="feat_group_messages">Μηνύματα</string>
+    <string name="menu_lock_hidden">Κλείδωμα &amp; κρυφές συνομιλίες</string>
+    <string name="menu_hidden_chats">Κρυφές συνομιλίες</string>
+    <string name="menu_explore_search">Εξερεύνηση &amp; αναζήτηση</string>
+    <string name="ig_dialog_unsent_clear_all">Διαγραφή όλων των μηνυμάτων που αναιρέθηκαν</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Να διαγραφούν τα αποθηκευμένα μηνύματα που αναιρέθηκαν από όλες τις συνομιλίες; Δεν αναιρείται.</string>
+    <string name="ig_menu_open_full_settings">Άνοιγμα όλων των ρυθμίσεων</string>
+    <string name="menu_health_title">Κατάσταση λειτουργιών</string>
 </resources>

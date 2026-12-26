@@ -38,6 +38,8 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class StreamingAead {
     private static final byte[] MAGIC = "IELIB001".getBytes(StandardCharsets.US_ASCII);
+    /** A full backup: the same container, so neither kind of file can be taken for the other. */
+    private static final byte[] FULL_MAGIC = "IEFULL01".getBytes(StandardCharsets.US_ASCII);
     private static final int VERSION = 1;
     private static final int SALT_BYTES = 16;
     private static final int PREFIX_BYTES = 7;
@@ -48,9 +50,13 @@ public final class StreamingAead {
 
     private StreamingAead() { }
 
-    public static boolean looksLikeBackup(byte[] prefix) {
-        if (prefix == null || prefix.length < MAGIC.length) return false;
-        for (int i = 0; i < MAGIC.length; i++) if (prefix[i] != MAGIC[i]) return false;
+    public static boolean looksLikeBackup(byte[] prefix) { return startsWith(prefix, MAGIC); }
+
+    public static boolean looksLikeFullBackup(byte[] prefix) { return startsWith(prefix, FULL_MAGIC); }
+
+    private static boolean startsWith(byte[] prefix, byte[] magic) {
+        if (prefix == null || prefix.length < magic.length) return false;
+        for (int i = 0; i < magic.length; i++) if (prefix[i] != magic[i]) return false;
         return true;
     }
 
@@ -60,6 +66,19 @@ public final class StreamingAead {
 
     /** Package-visible parameters let tests use small chunks and a fast KDF. */
     static OutputStream encrypt(OutputStream sink, char[] password, int iterations, int chunkSize) throws IOException {
+        return encrypt(sink, password, MAGIC, iterations, chunkSize);
+    }
+
+    public static OutputStream encryptFull(OutputStream sink, char[] password) throws IOException {
+        return encrypt(sink, password, FULL_MAGIC, DEFAULT_ITERATIONS, DEFAULT_CHUNK);
+    }
+
+    public static DecryptingInputStream decryptFull(InputStream source, char[] password) throws IOException {
+        return decrypt(source, password, FULL_MAGIC, 2_000_000);
+    }
+
+    private static OutputStream encrypt(OutputStream sink, char[] password, byte[] kind, int iterations, int chunkSize)
+            throws IOException {
         requirePassword(password);
         SecureRandom random = new SecureRandom();
         byte[] salt = new byte[SALT_BYTES];
@@ -67,7 +86,7 @@ public final class StreamingAead {
         random.nextBytes(salt);
         random.nextBytes(prefix);
         ByteBuffer header = ByteBuffer.allocate(HEADER_BYTES);
-        header.put(MAGIC).put((byte) VERSION).putInt(iterations).putInt(chunkSize).put(salt).put(prefix);
+        header.put(kind).put((byte) VERSION).putInt(iterations).putInt(chunkSize).put(salt).put(prefix);
         byte[] headerBytes = header.array();
         byte[] key = derive(password, salt, iterations);
         sink.write(headerBytes);
@@ -79,6 +98,11 @@ public final class StreamingAead {
     }
 
     static InputStream decrypt(InputStream source, char[] password, int maxIterations) throws IOException {
+        return decrypt(source, password, MAGIC, maxIterations);
+    }
+
+    private static DecryptingInputStream decrypt(InputStream source, char[] password, byte[] kind, int maxIterations)
+            throws IOException {
         requirePassword(password);
         DataInputStream input = new DataInputStream(source);
         byte[] headerBytes = new byte[HEADER_BYTES];
@@ -90,7 +114,7 @@ public final class StreamingAead {
         ByteBuffer header = ByteBuffer.wrap(headerBytes);
         byte[] magic = new byte[MAGIC.length];
         header.get(magic);
-        if (!Arrays.equals(magic, MAGIC)) throw invalid("Not a media library backup", null);
+        if (!Arrays.equals(magic, kind)) throw invalid("Not a backup of this kind", null);
         if (header.get() != VERSION) throw invalid("Unsupported media library backup version", null);
         int iterations = header.getInt();
         int chunkSize = header.getInt();

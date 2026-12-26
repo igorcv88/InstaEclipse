@@ -18,9 +18,9 @@ import android.widget.Toast;
 import java.util.List;
 import java.util.Map;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.Xposed.Module;
 import ps.reso.instaeclipse.mods.devops.config.ConfigManager;
@@ -42,7 +42,83 @@ public class UIHookManager {
 
     @SuppressLint("StaticFieldLeak")
     private static Activity currentActivity;
+    private static java.lang.ref.WeakReference<Activity> lastResumedActivity = new java.lang.ref.WeakReference<>(null);
+    /** Set once installLifecycleHooks has run (attach-time early call, then the sweep's
+     *  mainActivity call is a no-op for this half). */
+    private static volatile boolean lifecycleInstalled;
     public static Activity getCurrentActivity() {
+        return currentActivity;
+    }
+
+    /** Every Instagram activity coming to the front (reels and posts opened from a profile run in
+     *  their own activities), so dialogs open on the screen the user is looking at. */
+    public static void noteResumed(Activity a) {
+        lastResumedActivity = new java.lang.ref.WeakReference<>(a);
+        watchMainFallback(a);
+        // Glass sheets and pop-up menus in every Instagram activity, not only the main and modal
+        // ones setupHooks() runs for (both calls are cheap and repeat-safe).
+        try {
+            ps.reso.instaeclipse.mods.ui.GlassSheetHook.watchActivity(a);
+            ps.reso.instaeclipse.mods.ui.GlassMenuHook.watchActivity(a);
+            // Glass call screen: the call activity and the minimised call pill over Instagram.
+            ps.reso.instaeclipse.mods.ui.GlassCallHook.watchActivity(a);
+        } catch (Throwable ignored) {}
+    }
+
+    /** The main activity's resume as seen by the onResume hook, to tell whether it ran. */
+    private static java.lang.ref.WeakReference<Activity> hookResumed = new java.lang.ref.WeakReference<>(null);
+    private static long hookResumedAt;
+    private static boolean fallbackLogged;
+    private static final java.util.Set<String> seenActivities = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    private static void onMainResumed(Activity activity) {
+        currentActivity = activity;
+        lastResumedActivity = new java.lang.ref.WeakReference<>(activity);
+        hookResumed = new java.lang.ref.WeakReference<>(activity);
+        hookResumedAt = android.os.SystemClock.uptimeMillis();
+        activity.runOnUiThread(() -> {
+            try {
+                ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.onResume(activity);
+                setupHooks(activity);
+            } catch (Exception e) {
+                ModuleLog.error("(InstaEclipse) UI Error: " + e);
+            }
+        });
+    }
+
+    private static boolean isMainActivity(Activity a) {
+        for (Class<?> c = a.getClass(); c != null; c = c.getSuperclass())
+            if (INSTAGRAM_MAIN_ACTIVITY.equals(c.getName())) return true;
+        return false;
+    }
+
+    /**
+     * Some Instagram starts never call the hooked main onCreate / onResume (seen on IG 460.0.0.45
+     * with a root module: every other restart showed the chat without glass, the eye out of the
+     * tab bar, nothing from setupHooks in the log). Android's own activity callback still comes,
+     * so when the hook stayed silent for this resume, run the same setup from here.
+     */
+    private static void watchMainFallback(Activity a) {
+        try {
+            boolean main = isMainActivity(a);
+            if (seenActivities.add(a.getClass().getName()))
+                ModuleLog.line("(InstaEclipse): screen opened: " + a.getClass().getName() + (main ? " (main)" : ""));
+            if (!main) return;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (a.isFinishing() || a.isDestroyed()) return;
+                if (hookResumed.get() == a && android.os.SystemClock.uptimeMillis() - hookResumedAt < 3000) return;
+                if (!fallbackLogged) {
+                    fallbackLogged = true;
+                    ModuleLog.line("(InstaEclipse): ⚠️ main onResume hook didn't run, setting up from the activity callback");
+                }
+                onMainResumed(a);
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    public static Activity getLastResumedActivity() {
+        Activity a = lastResumedActivity.get();
+        if (a != null && !a.isFinishing() && !a.isDestroyed()) return a;
         return currentActivity;
     }
 
@@ -53,25 +129,30 @@ public class UIHookManager {
         android.content.Context c = ctx;
         while (c instanceof android.content.ContextWrapper) {
             if (c instanceof Activity a) {
-                if (!a.isFinishing()) return a;
+                if (!a.isFinishing() && !a.isDestroyed()) return a;
                 break;
             }
             c = ((android.content.ContextWrapper) c).getBaseContext();
         }
         Activity main = currentActivity;
-        return main != null && !main.isFinishing() ? main : ctx;
+        return main != null && !main.isFinishing() && !main.isDestroyed() ? main : ctx;
     }
 
-    /** Activities with a pending OnGlobalLayoutListener, to avoid duplicate registrations when the
-     *  search view isn't visible yet at setup. */
+    /**
+     * Activities that already have a pending OnGlobalLayoutListener registered.
+     * Used only to prevent duplicate listener registrations when the search view
+     * is not yet visible at setup time.
+     */
     private static final java.util.WeakHashMap<Activity, Boolean> sGlobalListenerPending =
             new java.util.WeakHashMap<>();
-    /** Marks the GlobalLayoutListener path as completed for an activity, so new listeners aren't
-     *  registered on every resume after search is found. */
+    /**
+     * Tracks whether the GlobalLayoutListener path has completed for an activity,
+     * so we don't keep registering new listeners on every resume after search is found.
+     */
     private static final java.util.WeakHashMap<Activity, Boolean> sSearchWiringDone =
             new java.util.WeakHashMap<>();
 
-    // Resource IDs are constant for a given IG install — cache them statically.
+    // Resource IDs are constant for a given IG install - cache them statically.
     private static volatile int sSearchTabId = 0;
     private static volatile int sActionBarEndId = 0;
     private static volatile int sInboxButtonId = 0;
@@ -101,7 +182,7 @@ public class UIHookManager {
         ps.reso.instaeclipse.utils.core.CacheAutoClear.maybeClear(activity);
 
         // Lock DMs: arm the inbox passcode watcher on the main activity (its onCreate is
-        // obfuscated, so a direct hook fails — this runs from the module's resolved main hook).
+        // obfuscated, so a direct hook fails - this runs from the module's resolved main hook).
         ps.reso.instaeclipse.mods.ui.LockDirectMessagesHook.watchActivity(activity);
 
         // Remove Meta AI: collapse the "About this reel" Content Deep Dive section (AI summary +
@@ -112,20 +193,46 @@ public class UIHookManager {
         // Distraction Free: collapse the story tray / Reels tab at the view level (the network drop
         // alone leaves IG's cached stories/reels visible on IG 447.0.0.39+).
         ps.reso.instaeclipse.mods.ui.DistractionFreeUIHook.watchActivity(activity);
+
+        // Fancy bio fonts: the bio's "Change font" button opens the module's font picker.
+        ps.reso.instaeclipse.mods.ui.FancyBioFontHook.watchActivity(activity);
+        ps.reso.instaeclipse.mods.extras.ReelsLimiter.watchActivity(activity);
+        ps.reso.instaeclipse.mods.media.HistoryCapture.watchActivity(activity);
+
+        // Hold Reels for quality: the Reels tab's hold opens the playback quality choice.
+        ps.reso.instaeclipse.mods.media.ReelsQualityHold.watchActivity(activity);
+
+        // Story tray size: re-apply scaling on every resume (was never wired - dead path).
         ps.reso.instaeclipse.mods.ui.StoryTrayHook.watchActivity(activity);
 
         // Glass navigation bar: draw Instagram's floating tab bar as blurred glass.
         ps.reso.instaeclipse.mods.ui.GlassTabBarHook.watchActivity(activity);
+        // Glass sheets: comments, share and the menus that slide up.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassSheetHook")) ps.reso.instaeclipse.mods.ui.GlassSheetHook.watchActivity(activity);
+        // Glass top bar: Home's feed scrolls under a glass logo row.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassTopBarHook")) ps.reso.instaeclipse.mods.ui.GlassTopBarHook.watchActivity(activity);
+        // Glass chats: DM header with round glass buttons, glass message bar.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassChatHook")) ps.reso.instaeclipse.mods.ui.GlassChatHook.watchActivity(activity);
+        // Glass messages: bubbles, replies and reactions over a blurred chat background.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassBubbleHook")) ps.reso.instaeclipse.mods.ui.GlassBubbleHook.watchActivity(activity);
+        // Living chat background: slow colours behind DMs that react when you send.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("ChatBackdropHook")) ps.reso.instaeclipse.mods.extras.ChatBackdropHook.watchActivity(activity);
+        // Stories over the whole screen, behind the header and the reply bar.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("FullScreenStoryHook")) ps.reso.instaeclipse.mods.media.FullScreenStoryHook.watchActivity(activity);
+        // Glass story reply bar: the reply pill and buttons under a story.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassStoryBarHook")) ps.reso.instaeclipse.mods.ui.GlassStoryBarHook.watchActivity(activity);
+        // Glass pop-up menus: small menus that open next to a button.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassMenuHook")) ps.reso.instaeclipse.mods.ui.GlassMenuHook.watchActivity(activity);
 
-        // Fancy bio fonts: the bio's "Change font" button opens the module's font picker.
-        ps.reso.instaeclipse.mods.ui.FancyBioFontHook.watchActivity(activity);
+        // Edge to edge: pages run behind the status bar and the navigation bar.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("EdgeToEdgeHook")) ps.reso.instaeclipse.mods.ui.EdgeToEdgeHook.watchActivity(activity);
 
         // Cache resource IDs once per IG install (string table lookup is non-trivial).
         ensureIdsCached(activity);
 
-        // Always re-apply the search long-press listener. Instagram may overwrite it after a config
-        // change (e.g. when InstaEclipse settings are toggled), so it can't be skipped on resume —
-        // only the expensive getIdentifier() call is avoided via the cache.
+        // Always re-apply the search long-press listener. Instagram may overwrite it after
+        // a config change (e.g. when InstaEclipse settings are toggled), so we cannot skip
+        // this on resume - we just avoid the expensive getIdentifier() call via the cache.
         boolean anySearchFound = false;
         if (sSearchTabId != 0) {
             View v = activity.findViewById(sSearchTabId);
@@ -136,9 +243,9 @@ public class UIHookManager {
             if (v != null) { processSearchView(activity, v, "action_bar_end_action_buttons"); anySearchFound = true; }
         }
 
-        // Register at most ONE GlobalLayoutListener per activity to retry search wiring when the
-        // view isn't inflated yet. Skip if search was already found, a listener is already pending,
-        // or the listener already completed.
+        // Register at most ONE GlobalLayoutListener per activity to retry search wiring
+        // when the view isn't inflated yet. Skip if we already found search, if a listener
+        // is already pending, or if the listener already completed successfully.
         if (!anySearchFound
                 && !Boolean.TRUE.equals(sGlobalListenerPending.get(activity))
                 && !Boolean.TRUE.equals(sSearchWiringDone.get(activity))) {
@@ -167,119 +274,182 @@ public class UIHookManager {
 
     }
 
+    /** Sweep-time entry: the lifecycle half is normally already installed from
+     *  Application.attach (guarded no-op here); the DexKit bottom-sheet half runs now. */
     public void mainActivity(ClassLoader classLoader) {
+        installLifecycleHooks(classLoader);
+        installBottomSheetHook(Module.dexKitBridge);
+    }
+
+    /**
+     * Hooks that must exist before Instagram's first activity is created. Reflection-only and
+     * cheap: call this from {@code Application.attach}, so the settings entry works immediately
+     * instead of after the background DexKit discovery sweep (minutes on a cold cache).
+     */
+    public void installLifecycleHooks(ClassLoader classLoader) {
+        if (lifecycleInstalled) return;
+        synchronized (UIHookManager.class) {
+            if (lifecycleInstalled) return;
+            lifecycleInstalled = true;
+        }
         // Hook onCreate / onResume of Instagram Main.
         // IG 448+ no longer declares these overrides on InstagramMainActivity (they live in the
         // shared base com.instagram.base.activity.IgFragmentActivity, and the activity only has
         // obfuscated delegates like A1p(Bundle, X)). The old DexKit lookup (declaredClass +
         // "onCreate"/(Bundle)V, then a "public void() with >=20 opcodes" guess for onResume) found
-        // nothing there, so setupHooks() — the settings entry, ghost emoji, Distraction-Free view
-        // hooks, feature toast — never ran from the main activity. LifecycleHookUtil hooks the
+        // nothing there, so setupHooks() - the settings entry, ghost emoji, Distraction-Free view
+        // hooks, feature toast - never ran from the main activity. LifecycleHookUtil hooks the
         // class that actually declares the method and filters by instance, so it resolves on old
         // builds (declared override, same as before) and new ones alike.
-        try {
+        // Debug builds: `setprop debug.instaeclipse.skip MainLifecycleHook` leaves both out, to test
+        // the activity-callback fallback (watchMainFallback) on a phone where the hooks work.
+        boolean skipMain = ps.reso.instaeclipse.Xposed.Module.skip("MainLifecycleHook");
+        if (!skipMain) try {
             String where = LifecycleHookUtil.hookAfter(classLoader, INSTAGRAM_MAIN_ACTIVITY, "onCreate",
                     (activity, param) -> onMainActivityCreated(activity), Bundle.class);
             ModuleLog.line("(InstaEclipse): ✅ main onCreate hooked via " + where);
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse): ❌ main onCreate hook failed: " + t);
+            ModuleLog.error("(InstaEclipse): ❌ main onCreate hook failed: " + t);
+        }
+
+        if (!skipMain) try {
+            String where = LifecycleHookUtil.hookAfter(classLoader, INSTAGRAM_MAIN_ACTIVITY, "onResume",
+                    (activity, param) -> onMainResumed(activity));
+            ModuleLog.line("(InstaEclipse): ✅ main onResume hooked via " + where);
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse): ❌ main onResume hook failed: " + t);
         }
 
         try {
-            String where = LifecycleHookUtil.hookAfter(classLoader, INSTAGRAM_MAIN_ACTIVITY, "onResume",
+            LifecycleHookUtil.hookAfter(classLoader, INSTAGRAM_MAIN_ACTIVITY, "onDestroy",
                     (activity, param) -> {
-                        currentActivity = activity;
-                        activity.runOnUiThread(() -> {
-                            try {
-                                setupHooks(activity);
-                            } catch (Exception e) {
-                                ModuleLog.line("(InstaEclipse) UI Error: " + e);
-                            }
-                        });
+                        // Static field: never keep a destroyed activity alive.
+                        if (currentActivity == activity) currentActivity = null;
                     });
-            ModuleLog.line("(InstaEclipse): ✅ main onResume hooked via " + where);
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse): ❌ main onResume hook failed: " + t);
+            ModuleLog.error("(InstaEclipse): ❌ main onDestroy hook failed: " + t);
         }
 
-        // Hook getBottomSheetNavigator - Instagram Main
-        BottomSheetHookUtil.hookBottomSheetNavigator(Module.dexKitBridge);
+        // The getBottomSheetNavigator DexKit lookup stays out of this early path: a cold
+        // query here would scan the dex on the attach thread. installBottomSheetHook runs
+        // it from the background sweep (see mainActivity).
 
-        // Hook View.performLongClick — inbox long-press override.
+
+        // Hook View.performLongClick - inbox long-press override.
         // setOnLongClickListener is unreliable when Instagram has a parent-level touch
         // interceptor or a custom view that overrides long-press dispatch. Hooking
         // performLongClick() fires BEFORE any listener/interceptor chain and lets us
         // fully own the event by returning true via setResult.
-        // This only fires when the user actually long-presses something — not a hot path.
-        XposedHelpers.findAndHookMethod(View.class, "performLongClick", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                if (sInboxButtonId == 0 && sDirectTabId == 0) return;
-                View view = (View) param.thisObject;
-                int id = view.getId();
-                if (id != sInboxButtonId && id != sDirectTabId) return;
-                Activity activity = currentActivity;
-                if (activity == null) return;
-                GhostModeUtils.toggleSelectedGhostOptions(activity);
-                VibrationUtil.vibrate(activity);
-                param.setResult(true); // consume — skip Instagram's handler entirely
-            }
-        });
+        // This only fires when the user actually long-presses something - not a hot path.
+        try {
+            XposedHelpers.findAndHookMethod(View.class, "performLongClick", new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    View view = (View) param.thisObject;
+                    int id = view.getId();
+                    if (id == 0) return;
+                    // Search tab hold opens the menu. Instagram can rebind the tab bar after
+                    // resume and replace our long-click listener, so catch the hold here too.
+                    if (id == sSearchTabId) {
+                        Activity host = activityOf(view);
+                        if (host == null) return;
+                        MenuHoldTip.markMenuOpened(host);
+                        DialogUtils.showEclipseOptionsDialog(host);
+                        VibrationUtil.vibrate(host);
+                        param.setResult(true);
+                        return;
+                    }
+                    if (id != sInboxButtonId && id != sDirectTabId) return;
+                    Activity activity = currentActivity;
+                    if (activity == null) return;
+                    GhostModeUtils.toggleSelectedGhostOptions(activity);
+                    VibrationUtil.vibrate(activity);
+                    param.setResult(true); // consume - skip Instagram's handler entirely
+                }
+            });
+        } catch (Throwable t) {
+            ModuleLog.error("(InstaEclipse): ❌ performLongClick hook failed: " + t);
+        }
 
         // Hook onResume - Modal
         try {
             LifecycleHookUtil.hookAfter(classLoader, "com.instagram.modal.ModalActivity", "onResume",
-                    (activity, param) -> activity.runOnUiThread(() -> {
-                        try {
-                            setupHooks(activity);
-                        } catch (Exception ignored) {
-                        }
-                    }));
+                    (activity, param) -> {
+                        lastResumedActivity = new java.lang.ref.WeakReference<>(activity);
+                        activity.runOnUiThread(() -> {
+                            try {
+                                setupHooks(activity);
+                            } catch (Exception e) {
+                                ModuleLog.error("(InstaEclipse) modal UI error: " + e);
+                            }
+                        });
+                    });
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse): ⚠️ ModalActivity onResume hook failed: " + t);
+            ModuleLog.error("(InstaEclipse): ⚠️ ModalActivity onResume hook failed: " + t);
         }
+    }
+
+    /**
+     * DexKit lookup for InstagramMainActivity's bottom-sheet navigator. Deferred to the
+     * background sweep: the first cold query scans Instagram's dex, and the sheet cannot be
+     * opened until the user interacts anyway.
+     */
+    public void installBottomSheetHook(org.luckypray.dexkit.DexKitBridge bridge) {
+        BottomSheetHookUtil.hookBottomSheetNavigator(bridge);
     }
 
     private static void onMainActivityCreated(Activity activity) {
         currentActivity = activity;
 
-        // Touch the UI on the UI thread.
+        // Use runOnUiThread to ensure we are touching the UI safely
         activity.runOnUiThread(() -> {
             try {
+                // 1. Initialize Hooks
                 setupHooks(activity);
 
-                // Delay UI injections: Instagram's Main is complex, the Inbox/UI might not be inflated yet.
+                // 2. Delay UI injections slightly.
+                // Instagram's Main is complex; the Inbox/UI might not be inflated immediately.
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     try {
                         // Add the Ghost Emoji next to Inbox
                         addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
 
-                        // Durable health summary (independent of the toast setting).
-                        if (!CustomToast.toastShown) FeatureStatusTracker.logHealth(activity.getApplicationContext());
-
+                        // 3. Show Success Toast
                         if (FeatureFlags.showFeatureToasts && !CustomToast.toastShown) {
                             CustomToast.toastShown = true;
 
-                            // Pass the raw KEY -> hooked map; showFeatureGrid resolves
-                            // each key's label and groups it into a category itself.
-                            java.util.LinkedHashMap<String, Boolean> status =
-                                    new java.util.LinkedHashMap<>(FeatureStatusTracker.getStatus());
-                            CustomToast.showFeatureGrid(activity.getApplicationContext(),
+                            // Compact status banner; the full per-feature list is opt-in via Details.
+                            java.util.LinkedHashMap<String, FeatureStatusTracker.HealthState> status =
+                                    new java.util.LinkedHashMap<>(FeatureStatusTracker.getHealthStatus());
+                            CustomToast.showFeatureSummary(activity,
                                     I18n.t(activity, R.string.ig_toast_features_loaded), status);
                         }
                     } catch (Exception innerE) {
-                        ModuleLog.line("(InstaEclipse): UI Injection Error: " + innerE.getMessage());
+                        ModuleLog.error("(InstaEclipse): UI Injection Error: " + innerE.getMessage());
                     }
                 }, 1500); // 1.5s delay to let the UI settle
 
+                // First start with the module: how to open its menu (once, never blocks).
+                MenuHoldTip.maybeSchedule(activity);
+
             } catch (Exception e) {
-                ModuleLog.line("(InstaEclipse): UI logic error in onCreate: " + e);
+                ModuleLog.error("(InstaEclipse): UI logic error in onCreate: " + e);
             }
         });
     }
 
+    private static Activity activityOf(View view) {
+        android.content.Context c = view.getContext();
+        while (c instanceof android.content.ContextWrapper) {
+            if (c instanceof Activity a) return a;
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        return currentActivity;
+    }
+
     private static void applySearchHook(Activity activity, View v) {
         v.setOnLongClickListener(view -> {
+            MenuHoldTip.markMenuOpened(activity);
             DialogUtils.showEclipseOptionsDialog(activity);
             VibrationUtil.vibrate(activity);
             return true;
@@ -291,7 +461,7 @@ public class UIHookManager {
             for (int i = 0; i < container.getChildCount(); i++) {
                 View child = container.getChildAt(i);
                 CharSequence description = child.getContentDescription();
-                if (description != null && description.toString().toLowerCase().contains("search")) {
+                if (description != null && description.toString().toLowerCase(java.util.Locale.ROOT).contains("search")) {
                     applySearchHook(activity, child);
                 }
             }
@@ -302,17 +472,25 @@ public class UIHookManager {
 
     /** Registers a broadcast receiver in the Instagram process to handle config imports. */
     public static void registerConfigImportReceiver(android.content.Context context) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
+        ps.reso.instaeclipse.utils.ipc.CompanionReceiver receiver = new ps.reso.instaeclipse.utils.ipc.CompanionReceiver() {
             @Override
-            public void onReceive(android.content.Context ctx, Intent intent) {
+            protected void onCommand(android.content.Context ctx, Intent intent) {
+                if (intent.getBooleanExtra(ConfigManager.EXTRA_RESTORE_DEFAULT, false) && ps.reso.instaeclipse.Xposed.Module.moduleSourceDir != null) {
+                    // The defaults of the code running here, which may be an over-the-air update.
+                    ConfigManager.restoreDefaultConfig(ctx, ps.reso.instaeclipse.Xposed.Module.moduleSourceDir, intent);
+                    return;
+                }
                 String json = intent.getStringExtra("json_content");
                 try { ps.reso.instaeclipse.utils.ipc.BrokerPayload.validateConfig(json); }
                 catch (IllegalArgumentException malformed) {
-                    ModuleLog.line("(IE|Config) Invalid or oversized configuration rejected");
+                    ModuleLog.error("(InstaEclipse | Config) Invalid or oversized configuration rejected");
+                    ps.reso.instaeclipse.utils.ipc.HostCommands.answerConfig(intent, false);
                     return;
                 }
                 if (json != null && !json.isEmpty()) {
-                    ConfigManager.importConfigFromJson(ctx, json);
+                    ConfigManager.importConfigFromJson(ctx, json, intent);
+                } else {
+                    ps.reso.instaeclipse.utils.ipc.HostCommands.answerConfig(intent, false);
                 }
             }
         };
@@ -322,15 +500,17 @@ public class UIHookManager {
 
     /** Shows the companion app's download toasts in Instagram, in the InstaEclipse style. */
     public static void registerToastRelayReceiver(android.content.Context context) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
+        ps.reso.instaeclipse.utils.ipc.CompanionReceiver receiver = new ps.reso.instaeclipse.utils.ipc.CompanionReceiver() {
             @Override
-            public void onReceive(android.content.Context ctx, Intent intent) {
+            protected void onCommand(android.content.Context ctx, Intent intent) {
                 String text = intent.getStringExtra(ps.reso.instaeclipse.utils.toast.IeToast.EXTRA_TEXT);
                 if (text == null || text.isEmpty() || text.length() > 500) return;
-                if (!ps.reso.instaeclipse.utils.toast.IeToast.inForeground(ctx)) return; // the companion shows its own
+                if (!ps.reso.instaeclipse.utils.toast.IeToast.inForeground()) return; // the companion shows its own
                 ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx.getApplicationContext(), text,
                         intent.getBooleanExtra(ps.reso.instaeclipse.utils.toast.IeToast.EXTRA_LONG, false)
-                                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                                ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT)
+                        .icon(ps.reso.instaeclipse.utils.toast.ToastIcon.parse(
+                                intent.getStringExtra(ps.reso.instaeclipse.utils.toast.IeToast.EXTRA_ICON))).show();
                 if (isOrderedBroadcast()) setResultCode(1);
             }
         };
@@ -338,19 +518,49 @@ public class UIHookManager {
             ps.reso.instaeclipse.utils.core.IpcSecurity.registerCompanionOnlyReceiver(context, receiver,
                     new IntentFilter(ps.reso.instaeclipse.utils.toast.IeToast.ACTION_RELAY));
         } catch (Throwable e) {
-            ModuleLog.line("(InstaEclipse | ToastRelay): ❌ " + e.getMessage());
+            ModuleLog.error("(InstaEclipse | ToastRelay): ❌ " + e.getMessage());
         }
+    }
+
+    /** The picked files as Instagram has them (fonts and own wallpapers here, "Your picture" in the app). Blocking. */
+    static ps.reso.instaeclipse.utils.backup.RestoreRepick.Files instagramFiles(android.content.Context ctx) {
+        return new ps.reso.instaeclipse.utils.backup.RestoreRepick.Files() {
+            @Override public boolean font() { return isFile(ps.reso.instaeclipse.utils.feature.FeatureFlags.customFontPath); }
+            @Override public boolean emoji() { return isFile(ps.reso.instaeclipse.utils.feature.FeatureFlags.customEmojiPath); }
+            @Override public boolean ownWallpaper(String name) {
+                java.io.File f = ps.reso.instaeclipse.ui.wallpaper.WallpaperStore.ownFile(ctx, name);
+                return f != null && f.isFile();
+            }
+            @Override public boolean picture() {
+                try (android.os.ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(
+                        android.net.Uri.withAppendedPath(ps.reso.instaeclipse.utils.core.PrefsSyncProvider.URI,
+                                ps.reso.instaeclipse.ui.seekbar.CustomCharacter.FILE), "r")) {
+                    return pfd != null && pfd.getStatSize() != 0;
+                } catch (Throwable unreadable) {
+                    return false;
+                }
+            }
+        };
+    }
+
+    private static boolean isFile(String path) {
+        return path != null && !path.isEmpty() && new java.io.File(path).isFile();
     }
 
     /** Registers a receiver in the Instagram process to restore settings from a backup JSON. */
     public static void registerSettingsRestoreReceiver(android.content.Context context) {
-        BroadcastReceiver receiver = new BroadcastReceiver() {
+        ps.reso.instaeclipse.utils.ipc.CompanionReceiver receiver = new ps.reso.instaeclipse.utils.ipc.CompanionReceiver() {
             @Override
-            public void onReceive(android.content.Context ctx, Intent intent) {
+            protected void onCommand(android.content.Context ctx, Intent intent) {
+                if (intent.getBooleanExtra(ConfigManager.EXTRA_RESTORE_DEFAULT, false) && ps.reso.instaeclipse.Xposed.Module.moduleSourceDir != null) {
+                    // The defaults of the code running here, which may be an over-the-air update.
+                    ConfigManager.restoreDefaultConfig(ctx, ps.reso.instaeclipse.Xposed.Module.moduleSourceDir);
+                    return;
+                }
                 String json = intent.getStringExtra("json_content");
                 try { ps.reso.instaeclipse.utils.ipc.BrokerPayload.validateConfig(json); }
                 catch (IllegalArgumentException malformed) {
-                    ModuleLog.line("(IE|Config) Invalid or oversized configuration rejected");
+                    ModuleLog.error("(InstaEclipse | Config) Invalid or oversized configuration rejected");
                     return;
                 }
                 if (json == null || json.isEmpty()) return;
@@ -359,13 +569,20 @@ public class UIHookManager {
                         ps.reso.instaeclipse.utils.backup.SettingsBackupManager.fromJson(json);
                         SettingsManager.saveAllFlags();
                         ps.reso.instaeclipse.utils.feature.FeatureManager.refreshFeatureStatus();
+                        // A backup has no files: name the restored choices whose file must be picked again.
+                        String done = I18n.t(ctx, R.string.ig_toast_settings_restored);
+                        java.util.List<ps.reso.instaeclipse.utils.backup.RestoreRepick.Item> missing =
+                                ps.reso.instaeclipse.utils.backup.RestoreRepick.missing(
+                                        ps.reso.instaeclipse.utils.backup.SettingsRestore.parse(json), instagramFiles(ctx));
+                        String message = missing.isEmpty() ? done : done + "\n" + I18n.t(ctx, R.string.restore_repick_message,
+                                ps.reso.instaeclipse.utils.backup.RestoreRepick.names(ctx, missing));
                         Handler mainHandler = new Handler(Looper.getMainLooper());
                         mainHandler.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx.getApplicationContext(),
-                                "✅ " + I18n.t(ctx, R.string.ig_toast_settings_restored), Toast.LENGTH_SHORT).show());
+                                message, missing.isEmpty() ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show());
                     } catch (Exception e) {
                         Handler mainHandler = new Handler(Looper.getMainLooper());
                         mainHandler.post(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(ctx.getApplicationContext(),
-                                "❌ " + I18n.t(ctx, R.string.ig_toast_restore_failed, e.getMessage()), Toast.LENGTH_LONG).show());
+                                I18n.t(ctx, R.string.ig_toast_restore_failed, e.getMessage()), Toast.LENGTH_LONG).show());
                     }
                 }).start();
             }
@@ -374,7 +591,7 @@ public class UIHookManager {
             ps.reso.instaeclipse.utils.core.IpcSecurity.registerCompanionOnlyReceiver(context, receiver,
                     new IntentFilter("ps.reso.instaeclipse.ACTION_RESTORE_SETTINGS"));
             } catch (Throwable e) {
-            ModuleLog.line("(InstaEclipse | RestoreReceiver): ❌ " + e.getMessage());
+            ModuleLog.error("(InstaEclipse | RestoreReceiver): ❌ " + e.getMessage());
         }
     }
 

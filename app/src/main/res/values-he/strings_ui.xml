@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">מפעיל את הכתובות בשבילכם בהקשה אחת</string>
+    <string name="links_shizuku_missing">לזה צריך את Shizuku. התקינו את Shizuku, הפעילו אותו, ואז חזרו והקישו על הפעלה. או הפעילו את הכתובות בעצמכם בהגדרות של Android.</string>
+    <string name="setup_patch_sub">InstaEclipse לא פועלת כאן במסגרת Xposed. היא מובנית בתוך Instagram, ותצטרכו להתחבר פעם נוספת.</string>
+</resources>

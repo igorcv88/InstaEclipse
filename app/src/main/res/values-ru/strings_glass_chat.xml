@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Стеклянные сообщения</string>
+    <string name="ig_glass_chat_bubbles_sub">Пузыри, ответы и реакции становятся стеклянными. Также включает стеклянную шапку чата и строку сообщения.</string>
+    <string name="ig_glass_chat_look">Вид стеклянных сообщений</string>
+    <string name="ig_glass_chat_blur">Сила размытия</string>
+    <string name="ig_glass_chat_tint">Оттенок</string>
+    <string name="ig_glass_chat_tint_theme">Как в теме</string>
+    <string name="ig_glass_chat_tint_custom">Свой цвет</string>
+    <string name="ig_glass_chat_readable">Текст остаётся читаемым (WCAG AA) на любых обоях.</string>
+    <string name="ig_glass_chat_preview_in">Придёшь сегодня вечером?</string>
+    <string name="ig_glass_chat_preview_out">Уже еду!</string>
+    <string name="ig_glass_chat_preview_reply">Ответил(а) вам</string>
+    <string name="ig_glass_chat_preview_title">Предпросмотр</string>
+</resources>

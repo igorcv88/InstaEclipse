@@ -8,6 +8,8 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
+
 /**
  * Instagram 454: the visual "seen" for a kept view-once/twice copy.
  *
@@ -51,8 +53,8 @@ final class NativeVisualSeen {
             Object owner = processorFor(method.getDeclaringClass(), session);
             if (owner == null) { lastFailure = "no_processor"; return null; }
             Object telemetry = params[0].getDeclaredConstructor().newInstance();
-            Class<?> mutationType = Class.forName("X.0Ccr", false, loader);
-            Class<?> markerType = Class.forName("X.0AG9", false, loader);
+            Class<?> mutationType = Class.forName(IgNames.c("X.0Ccr"), false, loader);
+            Class<?> markerType = Class.forName(IgNames.c("X.0AG9"), false, loader);
             if (!params[2].isAssignableFrom(mutationType)) { lastFailure = "mutation_type"; return null; }
             // 454 bytecode: X.0AG9 has only ()V (it calls Object.<init>); Instagram fills the X.0A8H
             // fields afterwards: A04 thread, A02 item, A03 client context, A01 state, A00 micros.

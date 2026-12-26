@@ -1,6 +1,6 @@
 package ps.reso.instaeclipse.utils.ghost;
 
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 import android.content.Context;
 import android.util.AtomicFile;
 
@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /** Host-private history. The module mirror lives in another Android sandbox. */
@@ -28,10 +29,17 @@ public class UnsentLog {
         public final String sender;   // best-effort sender label (may be "")
         public final String text;
         public final String account, senderId;
-        public Entry(long time, String thread, String id, String sender, String text) {
-            this(time, thread, id, sender, text, "", "");
+        public final boolean own;     // unsent by this account itself ("Keep my own unsent messages")
+        public final String media;    // file name in UnsentMedia's folder, "" when nothing was saved
+        public Entry(long time, String thread, String sender, String text) {
+            this(time, thread, "", sender, text);
         }
-        Entry(long time, String thread, String id, String sender, String text, String account, String senderId) {
+        public Entry(long time, String thread, String id, String sender, String text) {
+            this(time, thread, id, sender, text, "", "", false, "");
+        }
+        Entry(long time, String thread, String id, String sender, String text, String account, String senderId,
+              boolean own, String media) {
+            this.own = own; this.media = media == null ? "" : media;
             this.account = account;
             this.senderId = senderId;
             this.time = time; this.thread = thread; this.id = id == null ? "" : id;
@@ -48,7 +56,7 @@ public class UnsentLog {
     }
 
     private static final String FILE_NAME = "ie_unsent_log.json";
-    static final int SCHEMA = 2;
+    static final int SCHEMA = 3;
     /** Instagram's message JSON is bounded by the mirror's own limit; larger payloads keep the description only. */
     static final int MAX_JSON_CHARS = ps.reso.instaeclipse.library.core.MirrorMessage.MAX_JSON_CHARS;
     private static android.database.sqlite.SQLiteDatabase db;
@@ -79,17 +87,30 @@ public class UnsentLog {
                     local.execSQL("ALTER TABLE history ADD COLUMN json TEXT");
                     local.setVersion(2);
                 }
+                if (local.getVersion() == 2) {
+                    // v3: own unsent messages and saved media files. Additive.
+                    local.execSQL("ALTER TABLE history ADD COLUMN own INTEGER NOT NULL DEFAULT 0");
+                    local.execSQL("ALTER TABLE history ADD COLUMN media TEXT");
+                    local.setVersion(3);
+                }
                 if (local.getVersion() != SCHEMA) throw new IllegalStateException();
                 local.setTransactionSuccessful();
             } finally { local.endTransaction(); }
-            if (upgrading) ModuleLog.line("(IE|UnsentLog) migration_committed");
+            if (upgrading) ModuleLog.line("(InstaEclipse | UnsentLog) migration_committed");
             db = local;
             return local;
         } catch (Exception failure) {
             local.close();
-            ModuleLog.line("(IE|UnsentLog) database initialization failed; migration rolled back");
+            ModuleLog.line("(InstaEclipse | UnsentLog) database initialization failed; migration rolled back");
             throw new IllegalStateException(failure);
         }
+    }
+
+    /** Tests only: the next call opens the database again. */
+    static synchronized void closeForTest() {
+        if (db != null) db.close();
+        db = null;
+        index.clear();
     }
 
     private static void migrate(Context context, android.database.sqlite.SQLiteDatabase local) throws Exception {
@@ -109,7 +130,7 @@ public class UnsentLog {
             if (body.length() >= 80 && body.matches("[A-Za-z0-9+/=_-]+")) body = "[Unavailable]";
             if (insert(local, account, thread, item, sender, row.optLong("t"), 0, "legacy", body)) imported++;
         }
-        ModuleLog.line("(IE|UnsentLog) migration staged imported=" + imported + " duplicates="
+        ModuleLog.line("(InstaEclipse | UnsentLog) migration staged imported=" + imported + " duplicates="
                 + (rows.length() - imported) + " ambiguous=" + ambiguous + " failures=0");
     }
 
@@ -138,6 +159,7 @@ public class UnsentLog {
                     new String[]{Long.toString(selected.rowId), selected.account}) != 1)
                 return RemovalResult.STALE;
         } catch (RuntimeException failure) { return RemovalResult.FAILED; }
+        dropMedia(selected.media);
         changed();
         index.remove(new Identity(selected.account, selected.thread, selected.id, selected.senderId));
         ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(
@@ -194,8 +216,13 @@ public class UnsentLog {
     public enum Outcome { inserted, already_present, invalid_scope, unsupported_type, serialize_failed, commit_failed }
 
     public static synchronized Outcome record(ps.reso.instaeclipse.library.core.MirrorMessage m, long event) {
+        return record(m, event, false);
+    }
+
+    /** @param own a message this account unsent itself: only those may have the account as their sender */
+    public static synchronized Outcome record(ps.reso.instaeclipse.library.core.MirrorMessage m, long event, boolean own) {
         if (m == null) return Outcome.serialize_failed;
-        if (m.senderId == null || m.senderId.isEmpty() || m.accountKey.equals(m.senderId)) return Outcome.invalid_scope;
+        if (m.senderId == null || m.senderId.isEmpty() || m.accountKey.equals(m.senderId) != own) return Outcome.invalid_scope;
         String body = HistoryBody.describe(m.itemType, m.text);
         if (body == null) return Outcome.unsupported_type;
         try {
@@ -207,8 +234,10 @@ public class UnsentLog {
                 local.execSQL("UPDATE history SET json=? WHERE account=? AND thread=? AND item=? AND sender=? AND json IS NULL",
                         new Object[]{m.json, m.accountKey, m.threadKey, m.itemId, m.senderId});
             }
+            if (own) local.execSQL("UPDATE history SET own=1 WHERE account=? AND thread=? AND item=? AND sender=?",
+                    new Object[]{m.accountKey, m.threadKey, m.itemId, m.senderId});
             index.put(new Identity(m.accountKey, m.threadKey, m.itemId, m.senderId), true);
-            if (inserted) changed();
+            if (inserted) { trim(local, m.accountKey); changed(); }
             return inserted ? Outcome.inserted : Outcome.already_present;
         } catch (RuntimeException failure) { return Outcome.commit_failed; }
     }
@@ -225,7 +254,7 @@ public class UnsentLog {
             boolean inserted = insert(database(), account, thread, item, sender, event, 0, HistoryBody.UNAVAILABLE,
                     HistoryBody.describe(HistoryBody.UNAVAILABLE, null));
             index.put(new Identity(account, thread, item, sender), true);
-            if (inserted) changed();
+            if (inserted) { trim(database(), account); changed(); }
             return inserted ? Outcome.inserted : Outcome.already_present;
         } catch (RuntimeException failure) { return Outcome.commit_failed; }
     }
@@ -251,7 +280,160 @@ public class UnsentLog {
         try {
             database().execSQL("UPDATE history SET json=? WHERE account=? AND thread=? AND item=? AND sender=? AND json IS NULL",
                     new Object[]{json, account, thread, item, sender});
-        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) attach_failed"); }
+        } catch (RuntimeException failure) { ModuleLog.line("(InstaEclipse | UnsentLog) attach_failed"); }
+    }
+
+    /** The saved photo, video, voice message or GIF of message {@code item} is on the phone now. */
+    public static synchronized boolean attach(String item, String media) {
+        if (item == null || item.isEmpty()) return false;
+        try (var statement = database().compileStatement("UPDATE history SET media=? WHERE item=?")) {
+            statement.bindString(1, media);
+            statement.bindString(2, item);
+            if (statement.executeUpdateDelete() == 0) return false;
+            changed();
+            return true;
+        } catch (RuntimeException failure) { ModuleLog.error("(InstaEclipse | UnsentLog) attach_failed"); return false; }
+    }
+
+    /** Deletes a saved file once no entry names it: two accounts in one chat share the file of a message. */
+    private static void dropMedia(String media) {
+        if (media == null || media.isEmpty()) return;
+        try (var c = database().rawQuery("SELECT 1 FROM history WHERE media=? LIMIT 1", new String[]{media})) {
+            if (c.moveToFirst()) return;
+        }
+        UnsentMedia.delete(media);
+    }
+
+    // ── "Messages to keep" and "Delete after" ───────────────────────────────────
+    private static final long DAY_MS = 24L * 60 * 60 * 1000;
+    private static int limit() { return FeatureCatalog.num("unsent_limit"); }
+    private static int keepDays() { return FeatureCatalog.num("unsent_keep_days"); }
+
+    /** Entries (oldest first) over the limit or older than {@code days}; 0 keeps them all, for either. */
+    static List<Entry> expired(List<Entry> entries, long now, int limit, int days) {
+        List<Entry> out = new ArrayList<>();
+        int over = limit <= 0 ? 0 : entries.size() - limit;
+        for (int i = 0; i < entries.size(); i++)
+            if (i < over || days > 0 && now - entries.get(i).time > days * DAY_MS) out.add(entries.get(i));
+        return out;
+    }
+
+    /** Applies both to one account. Rows that never got an account are left alone. */
+    private static boolean trim(android.database.sqlite.SQLiteDatabase local, String account) {
+        int limit = limit(), days = keepDays();
+        if (account == null || account.isEmpty() || limit <= 0 && days <= 0) return false;
+        List<Entry> all = new ArrayList<>();
+        try (var c = local.rawQuery("SELECT n,event,media FROM history WHERE account=? ORDER BY n", new String[]{account})) {
+            while (c.moveToNext()) {
+                Entry e = new Entry(c.getLong(1), "", "", "", "", account, "", false, c.getString(2));
+                e.rowId = c.getLong(0);
+                all.add(e);
+            }
+        }
+        List<Entry> old = expired(all, System.currentTimeMillis(), limit, days);
+        if (old.isEmpty()) return false;
+        local.beginTransaction();
+        try {
+            for (Entry e : old) local.delete("history", "n=?", new String[]{Long.toString(e.rowId)});
+            local.setTransactionSuccessful();
+        } finally { local.endTransaction(); }
+        for (Entry e : old) dropMedia(e.media);
+        index.clear();
+        return true;
+    }
+
+    /** Applies the limit and the age now (the settings changed, or the viewer opens). */
+    public static synchronized void cleanUp() { cleanUp(activeAccount()); }
+
+    static synchronized void cleanUp(String account) {
+        try { if (trim(database(), account)) changed(); }
+        catch (RuntimeException failure) { ModuleLog.error("(InstaEclipse | UnsentLog) cleanup failed"); }
+    }
+
+    // ── Data backup (DataBackup) ────────────────────────────────────────────────
+    /** Every row of every account, oldest first. Saved media files are not part of a backup. */
+    public static synchronized JSONArray exportRows() throws org.json.JSONException {
+        JSONArray out = new JSONArray();
+        try (var c = database().rawQuery("SELECT account,thread,item,sender,event,sent_us,kind,body,json,own FROM history ORDER BY n", null)) {
+            while (c.moveToNext()) {
+                JSONObject row = new JSONObject().put("account", c.getString(0)).put("th", c.getString(1))
+                        .put("id", c.getString(2)).put("sender_id", c.getString(3)).put("t", c.getLong(4))
+                        .put("sent_us", c.getLong(5)).put("kind", c.getString(6)).put("m", c.getString(7));
+                if (!c.isNull(8)) row.put("json", c.getString(8));
+                if (c.getInt(9) != 0) row.put("o", true);
+                out.put(row);
+            }
+        }
+        return out;
+    }
+
+    /** Adds the rows of a backup (this app's or an older one's) that the phone does not have. @return how many */
+    public static synchronized int importRows(JSONArray rows) {
+        var local = database();
+        int added = 0;
+        local.beginTransaction();
+        try {
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row == null) continue;
+                String account = row.optString("account", ""), sender = row.optString("sender_id", "");
+                String thread = row.optString("th", ""), item = row.optString("id", ""), body = row.optString("m", "");
+                boolean own = row.optBoolean("o");
+                long event = row.optLong("t");
+                boolean verified = !account.isEmpty() && !sender.isEmpty() && account.equals(sender) == own
+                        && !thread.isEmpty() && !item.isEmpty();
+                if (!verified) {
+                    // No unique index covers these: the same row is recognized by its time, chat and text.
+                    account = sender = "";
+                    try (var same = local.rawQuery("SELECT 1 FROM history WHERE event=? AND thread=? AND body=? LIMIT 1",
+                            new String[]{Long.toString(event), thread, body})) { if (same.moveToFirst()) continue; }
+                }
+                if (!insert(local, account, thread, item, sender, event, row.optLong("sent_us"),
+                        verified ? row.optString("kind", "legacy") : "legacy", body)) continue;
+                added++;
+                String json = row.optString("json", "");
+                if (!verified || json.length() > MAX_JSON_CHARS) json = "";
+                if (own || !json.isEmpty()) local.execSQL("UPDATE history SET own=?, json=? WHERE account=? AND thread=? AND item=? AND sender=?",
+                        new Object[]{verified && own ? 1 : 0, json.isEmpty() ? null : json, account, thread, item, sender});
+            }
+            local.setTransactionSuccessful();
+        } finally { local.endTransaction(); }
+        index.clear();
+        if (added > 0) changed();
+        return added;
+    }
+
+    /** The table itself, for the full backup. */
+    public static synchronized android.database.sqlite.SQLiteDatabase forBackup() { return database(); }
+
+    /**
+     * Rows of a backup were added behind the phone's own: puts all of them back in the order they
+     * were unsent, which is how the list is shown and which end of it the limit takes from.
+     */
+    public static synchronized void restored() {
+        var local = database();
+        local.beginTransaction();
+        try {
+            java.util.List<Long> order = new java.util.ArrayList<>();
+            try (var c = local.rawQuery("SELECT n FROM history ORDER BY event,n", null)) {
+                while (c.moveToNext()) order.add(c.getLong(0));
+            }
+            boolean sorted = true;
+            for (int i = 1; i < order.size() && sorted; i++) sorted = order.get(i) > order.get(i - 1);
+            if (!sorted) {
+                // Through negative numbers: a new number may still belong to another row.
+                try (var move = local.compileStatement("UPDATE history SET n=? WHERE n=?")) {
+                    for (int i = 0; i < order.size(); i++) {
+                        move.bindLong(1, -(i + 1L));
+                        move.bindLong(2, order.get(i));
+                        move.executeUpdateDelete();
+                    }
+                }
+                local.execSQL("UPDATE history SET n=-n");
+            }
+            local.setTransactionSuccessful();
+        } finally { local.endTransaction(); }
+        index.clear();
     }
 
     private static long scalar(String query, String... args) {
@@ -300,7 +482,7 @@ public class UnsentLog {
                     }
                 }
                 if (found) ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.historyReady();
-            } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read_failed"); }
+            } catch (RuntimeException failure) { ModuleLog.line("(InstaEclipse | UnsentLog) read_failed"); }
             finally { pending.remove(key); }
         });
         return false;
@@ -327,16 +509,16 @@ public class UnsentLog {
         if (account == null || account.isEmpty()) throw new IllegalArgumentException("Unresolved account");
         List<Entry> result = new ArrayList<>();
         String[] args = thread == null ? new String[]{account, Long.toString(before)} : new String[]{account, Long.toString(before), thread};
-        try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender,kind FROM history WHERE account=? AND n<?"
+        try (var c = database().rawQuery("SELECT n,event,thread,item,body,account,sender,kind,own,media FROM history WHERE account=? AND n<?"
                 + (thread == null ? "" : " AND thread=?") + " ORDER BY n DESC LIMIT " + Math.max(1, Math.min(count, 200)), args)) {
             while (c.moveToNext()) {
                 String body = HistoryBody.describe(c.getString(7), c.getString(4));
                 Entry e = new Entry(c.getLong(1), c.getString(2), c.getString(3), "", body == null ? c.getString(4) : body,
-                        c.getString(5), c.getString(6));
+                        c.getString(5), c.getString(6), c.getInt(8) != 0, c.getString(9));
                 e.rowId = c.getLong(0);
                 result.add(e);
             }
-        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) read_failed"); throw failure; }
+        } catch (RuntimeException failure) { ModuleLog.line("(InstaEclipse | UnsentLog) read_failed"); throw failure; }
         return result;
     }
 
@@ -357,7 +539,12 @@ public class UnsentLog {
         }
     }
 
-    public static synchronized int size() { return (int) scalar("SELECT COUNT(*) FROM history WHERE account=?", activeAccount()); }
+    public static synchronized int size() {
+        String account = activeAccount();
+        if (account == null || account.isEmpty()) return 0;
+        try { return (int) scalar("SELECT COUNT(*) FROM history WHERE account=?", account); }
+        catch (RuntimeException unavailable) { return 0; }
+    }
     public static synchronized int unassignedCount() {
         try (var c = database().rawQuery("SELECT COUNT(*) FROM history WHERE account='' OR sender=''", null)) {
             if (!c.moveToFirst()) throw new IllegalStateException();
@@ -370,13 +557,19 @@ public class UnsentLog {
     public static synchronized boolean delete(String account, String thread) {
         try {
             if (account == null || account.isEmpty()) return false;
+            List<String> files = new ArrayList<>();
+            try (var c = database().rawQuery("SELECT media FROM history WHERE media IS NOT NULL AND account=?"
+                    + (thread == null ? "" : " AND thread=?"), thread == null ? new String[]{account} : new String[]{account, thread})) {
+                while (c.moveToNext()) files.add(c.getString(0));
+            }
             if (database().delete("history", thread == null ? "account=?" : "account=? AND thread=?",
                     thread == null ? new String[]{account} : new String[]{account, thread}) == 0) return false;
+            for (String file : files) dropMedia(file);
             index.clear();
             changed();
             ps.reso.instaeclipse.mods.ghost.KeepUnsentMessagesHook.onHistoryRemoved(account, thread, null);
             return true;
-        } catch (RuntimeException failure) { ModuleLog.line("(IE|UnsentLog) delete failed"); return false; }
+        } catch (RuntimeException failure) { ModuleLog.line("(InstaEclipse | UnsentLog) delete failed"); return false; }
 
     }
 }

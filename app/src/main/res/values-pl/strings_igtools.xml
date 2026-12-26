@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram uruchamia się ponownie</string>
+    <string name="igtool_restart_opened">Instagram nie odpowiedział, więc został otwarty. Jeśli był już otwarty, zamknij go w Ostatnich i otwórz ponownie.</string>
+    <string name="igtool_dexkit_sub">Przy następnym starcie Instagram znów wyszuka swoje hooki (wolniejszy start)</string>
+    <string name="igtool_dexkit_not_running">Instagram nie odpowiedział. Otwórz Instagram i spróbuj ponownie: tylko uruchomiony Instagram może wyczyścić swoją pamięć podręczną.</string>
+    <string name="igtool_crashes">Zapisz oczekujące raporty awarii</string>
+    <string name="igtool_crashes_sub">Zapisuje raporty, których Instagram nie zdołał jeszcze przekazać</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">Zapisano %d raport awarii</item>
+        <item quantity="few">Zapisano %d raporty awarii</item>
+        <item quantity="many">Zapisano %d raportów awarii</item>
+        <item quantity="other">Zapisano %d raportu awarii</item>
+    </plurals>
+    <string name="igtool_crashes_none">Nie było oczekujących raportów awarii</string>
+    <string name="igtool_crashes_not_running">Instagram nie odpowiedział. Sam zapisze oczekujące raporty przy następnym uruchomieniu.</string>
+    <string name="igtool_crashes_off">Raporty awarii są wyłączone (Funkcje → Aplikacja i konto → Raporty awarii)</string>
+    <string name="igtool_no_instagram">Nie zainstalowano obsługiwanej aplikacji Instagram</string>
+    <string name="links_android">Ustawienia Androida</string>
+    <string name="links_android_sub">Bez Shizuku włącz adresy samodzielnie w sekcji \"Otwieraj domyślnie\". Android może później przełączyć spatchowany Instagram z powrotem na przeglądarkę.</string>
+</resources>

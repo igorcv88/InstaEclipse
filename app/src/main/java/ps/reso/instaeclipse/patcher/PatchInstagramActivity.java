@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -15,6 +16,9 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.documentfile.provider.DocumentFile;
 
@@ -94,6 +98,13 @@ public class PatchInstagramActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_patch_instagram);
+        // Below the status bar and the camera cutout, which can be taller, and above the navigation bar.
+        View root = ((ViewGroup) findViewById(android.R.id.content)).getChildAt(0);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
 
         MaterialToolbar toolbar = findViewById(R.id.patch_toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
@@ -127,7 +138,7 @@ public class PatchInstagramActivity extends AppCompatActivity {
         });
         getApkButton.setOnClickListener(v -> {
             try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ExportBrand.TESTED_INSTAGRAM_APK)));
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ExportBrand.apkMirrorUrl(ExportBrand.TARGET_INSTAGRAM))));
             } catch (Throwable t) {
                 IeToast.makeText(this, getString(R.string.patch_failed, String.valueOf(t)), Toast.LENGTH_SHORT).show();
             }
@@ -216,7 +227,7 @@ public class PatchInstagramActivity extends AppCompatActivity {
                     });
                 }
             } catch (Throwable t) {
-                ModuleLog.line("(IE|Patch) failed", t);
+                ModuleLog.line("(InstaEclipse | Patch) failed", t);
                 String reason = t.getMessage() != null ? t.getMessage() : t.toString();
                 log(getString(R.string.patch_failed, reason));
                 main.post(() -> {
@@ -369,7 +380,7 @@ public class PatchInstagramActivity extends AppCompatActivity {
                 log(getString(R.string.patch_saved, count));
                 main.post(() -> IeToast.makeText(this, getString(R.string.patch_saved, count), Toast.LENGTH_LONG).show());
             } catch (Throwable t) {
-                ModuleLog.line("(IE|Patch) save failed", t);
+                ModuleLog.line("(InstaEclipse | Patch) save failed", t);
                 String reason = t.getMessage() != null ? t.getMessage() : t.toString();
                 log(getString(R.string.patch_save_failed, reason));
                 main.post(() -> IeToast.makeText(this, getString(R.string.patch_save_failed, reason), Toast.LENGTH_LONG).show());
@@ -506,7 +517,7 @@ public class PatchInstagramActivity extends AppCompatActivity {
     }
 
     private void log(String line) {
-        ModuleLog.line("(IE|Patch) " + line);
+        ModuleLog.line("(InstaEclipse | Patch) " + line);
         main.post(() -> {
             CharSequence current = logView.getText();
             logView.setText(current.length() == 0 ? line : current + "\n" + line);

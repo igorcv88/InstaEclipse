@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">В резервной копии нет файлов. Выбери заново: %1$s</string>
+    <string name="restore_repick_font">Свой шрифт</string>
+    <string name="restore_repick_emoji">Свои эмодзи</string>
+    <string name="restore_repick_wallpaper">Свои обои чата</string>
+    <string name="restore_repick_picture">Твоя картинка</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

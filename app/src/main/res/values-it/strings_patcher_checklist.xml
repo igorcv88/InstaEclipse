@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Copia il file</string>
+    <string name="patch_check_check">Controlla il file</string>
+    <string name="patch_check_patch">Applica la patch a Instagram</string>
+    <string name="patch_check_sign">Firma con la tua chiave</string>
+    <string name="patch_check_pack">Unisci le parti</string>
+    <string name="patch_check_save">Salva una copia</string>
+    <string name="patch_check_waiting">In attesa</string>
+    <string name="patch_check_running">In corso</string>
+    <string name="patch_check_done">Fatto</string>
+    <string name="patch_check_failed">Non riuscito</string>
+    <string name="patch_check_stopped">Interrotto</string>
+    <string name="patch_part_of">Parte %1$d di %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">La chiave di firma su questo telefono non si può leggere, quindi non si può firmare niente. Ripristina il backup della chiave, poi applica di nuovo la patch.</string>
+    <string name="patch_key_broken_title">La chiave di firma non si può leggere</string>
+    <string name="patcher_err_full">Il telefono ha finito lo spazio durante la patch. Libera un po\' di spazio, poi riprova.</string>
+    <string name="patcher_err_memory">Il telefono ha finito la memoria durante la patch. Chiudi le altre app, poi riprova.</string>
+    <string name="patcher_err_file_gone">Il file di Instagram non si può più leggere. Forse è stato spostato o eliminato. Sceglilo di nuovo.</string>
+    <string name="install_err_memory">Non c\'era abbastanza memoria per passare l\'app ad Android. Chiudi le altre app, poi riprova.</string>
+    <string name="patch_time_limit">Il limite giornaliero di Android per il lavoro in background è finito, quindi la patch si è fermata. Applica di nuovo la patch quando vuoi.</string>
+    <string name="patch_ask_title">Applicare la patch a questa versione?</string>
+    <string name="patch_ask_newer">Instagram %1$s è più recente delle versioni su cui InstaEclipse è stato provato. Alcune funzioni potrebbero non andare fino a un aggiornamento.</string>
+    <string name="patch_ask_older">Instagram %1$s è più vecchio delle versioni supportate da InstaEclipse. Molte funzioni non andranno.</string>
+    <string name="patch_ask_unknown">Il file non dice quale versione di Instagram è, quindi InstaEclipse non può sapere se è supportata.</string>
+    <string name="patch_ask_below_installed">Questo file (%1$s) è più vecchio dell\'Instagram sul tuo telefono (%2$s). Android lo installa solo dopo aver rimosso quello più recente, e così esci dall\'account.</string>
+    <string name="patch_ask_go">Applica comunque</string>
+    <string name="patch_version_unknown_name">questa versione</string>
+    <string name="patch_note_channel">Patch</string>
+    <string name="patch_note_channel_desc">Avanzamento mentre InstaEclipse applica la patch a Instagram, e quando è pronto da installare</string>
+    <string name="patch_note_running">Patch di Instagram in corso</string>
+    <string name="patch_note_waiting">In attesa della tua risposta. Apri InstaEclipse per continuare.</string>
+    <string name="patch_note_ready">Instagram con patch è pronto</string>
+    <string name="patch_note_ready_sub">La versione %1$s è pronta da installare. Tocca per aprire.</string>
+    <string name="patch_note_open">Apri InstaEclipse per continuare.</string>
+    <string name="patch_killed_title">La patch non è finita</string>
+    <string name="patch_killed_body">Android ha chiuso InstaEclipse durante la patch, quindi si è fermata. Può succedere quando il telefono ha bisogno di memoria o risparmia batteria. Non è stato installato niente. Una nuova patch riparte dall\'inizio.</string>
+    <string name="patch_killed_again">Applica di nuovo la patch</string>
+    <string name="patch_killed_over">Ricomincia</string>
+    <string name="patch_killed_pick">Il file non si può più aprire. Sceglilo di nuovo.</string>
+</resources>

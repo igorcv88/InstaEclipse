@@ -25,8 +25,17 @@ public final class DirectTrace {
         if (enabled()) Log.d(TAG, "stage=" + stage + " " + detail);
     }
 
-    static boolean enabled() {
+    /** The counts of glass message bubbles, for the test script. */
+    public static void glass(String status) { summary("glass", status); }
+
+    public static boolean enabled() {
         return Log.isLoggable(TAG, Log.DEBUG);
+    }
+
+    /** Why an install failed: type, message (class or member names) and cause, for the release log. */
+    static String reason(Throwable failure) {
+        Throwable cause = failure.getCause();
+        return cause == null || cause == failure ? failure.toString() : failure + " <- " + cause;
     }
 
     static String alias(String... values) {

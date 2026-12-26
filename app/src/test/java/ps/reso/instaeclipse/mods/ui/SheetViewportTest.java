@@ -1,0 +1,68 @@
+package ps.reso.instaeclipse.mods.ui;
+
+import static org.junit.Assert.assertEquals;
+
+import org.junit.Test;
+
+public class SheetViewportTest {
+    @Test public void titleApproachesTabsWithoutASnap() {
+        assertEquals(0f, GlassTopBarHook.approach(200, 168), 0f);
+        assertEquals(.5f, GlassTopBarHook.approach(84, 168), .001f);
+        assertEquals(1f, GlassTopBarHook.approach(-2, 168), 0f);
+        assertEquals(0f, GlassTopBarHook.approach(0, 0), 0f);
+    }
+
+    @Test public void onlyCorrectTallPreviewCrops() {
+        assertEquals(true, GlassSheetHook.previewCrop(216, 2560, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(0, 2560, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(216, 900, 2992));
+        assertEquals(false, GlassSheetHook.previewCrop(1000, 1992, 2992));
+    }
+
+    @Test public void compactOnlyFullHeightOptions() {
+        assertEquals(1104, GlassSheetHook.menuRest(2992, 2992, 2920, 93));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 2181, 832));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 2013, 1000));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 0, 0));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2039, 2039, 0));
+        assertEquals(0, GlassSheetHook.menuRest(0, 0, 0, 0));
+    }
+
+    @Test public void profileBandsUseTheSameWindowOrigin() {
+        int margin = 96;
+        assertEquals(313f, GlassTopBarHook.sampleY(128 - margin, 441, 0) - margin, 0f);
+        assertEquals(145f, GlassTopBarHook.sampleY(296 - margin, 441, 0) - margin, 0f);
+        // An avatar 64 px below the inbox title stays below it.
+        assertEquals(232f, GlassTopBarHook.sampleY(128 - margin, 296, 0) + 64 - margin, 0f);
+        // An attached row scrolled up by 207 px overlaps the tabs by 62 px.
+        assertEquals(-62f, GlassTopBarHook.sampleY(296 - margin, 441 - 207, 0) - margin, 0f);
+        assertEquals(0f, GlassTopBarHook.sampleY(441, 441, 0), 0f);
+    }
+
+    @Test public void analysisIsCompactAndLeftAnchored() {
+        org.junit.Assert.assertTrue(GlassMenuHook.analysisMenu(1440,0,900,526,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,0,900,1704,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,0,900,526,600,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,810,630,1704,296,296,3));
+    }
+
+    @Test public void onlyRightAlignedProfilePopupMatches() {
+        org.junit.Assert.assertTrue(GlassMenuHook.rightMenu(1440,810,630,1704,296,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.rightMenu(1440,0,900,526,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.rightMenu(1440,0,1440,2992,128,296,3));
+    }
+
+    @Test public void portraitReelFillsExposedAreaWithoutZoom() {
+        assertEquals(-216, GlassSheetHook.previewShift(216, 2560, 2992, 1200));
+        assertEquals(-435, GlassSheetHook.previewShift(435, 2560, 2992, 1900));
+        assertEquals(0, GlassSheetHook.previewShift(0, 2560, 2992, 1200));
+    }
+
+    @Test public void ignoreClosedSheetShortMediaAndOffscreenPages() {
+        assertEquals(0, GlassSheetHook.previewShift(216, 2560, 2992, 2992));
+        assertEquals(0, GlassSheetHook.previewShift(216, 2560, 2992, 2700));
+        assertEquals(0, GlassSheetHook.previewShift(216, 1400, 2992, 1200));
+        assertEquals(0, GlassSheetHook.previewShift(1700, 2560, 2992, 1200));
+        assertEquals(0, GlassSheetHook.previewShift(-216, 2560, 2992, 1200));
+    }
+}

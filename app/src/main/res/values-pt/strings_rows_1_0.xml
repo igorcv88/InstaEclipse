@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Limpar acima de</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Copiar nome de usuário ao tocar e segurar</string>
+    <string name="ig_feat_hide_story_follow">Ocultar Seguir nos stories</string>
+    <string name="ig_feat_filter_story_tray">Filtrar a barra de stories</string>
+    <string name="ig_story_filter_types">Ocultar na barra</string>
+    <string name="ig_story_filter_users">Contas</string>
+    <string name="ig_story_filter_none">Nenhum</string>
+    <string name="ig_story_filter_ads">Anúncios</string>
+    <string name="ig_story_filter_suggested">Sugeridos</string>
+    <string name="ig_story_filter_live">Ao vivo</string>
+    <string name="ig_story_filter_everyone">Todos</string>
+    <string name="ig_story_filter_hide_verified">Ocultar verificados</string>
+    <string name="ig_story_filter_hide_unverified">Ocultar não verificados</string>
+    <string name="ig_feat_story_ring_size">Tamanho personalizado do anel dos stories</string>
+    <string name="ig_story_ring_size">Tamanho do anel</string>
+    <string name="ig_feat_hide_reels_follow">Ocultar Seguir nos Reels</string>
+    <string name="ig_feat_resume_reels">Retomar os Reels de onde você parou</string>
+    <string name="ig_feat_disappearing_swipe">Deslizar para cima não ativa o modo temporário</string>
+    <string name="ig_feat_hide_hidden_requests">Ocultar solicitações ocultas</string>
+</resources>

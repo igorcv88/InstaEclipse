@@ -1,0 +1,28 @@
+{
+  "id": "ExampleRing",
+  "example": true,
+  "kind": "ring",
+  "title": "Example ring",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "example",
+    "accent"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {
+      "iImage0": {
+        "file": "texture.png"
+      }
+    },
+    "small": "small.agsl"
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp",
+    "small": "small.agsl",
+    "texture": "texture.png"
+  }
+}

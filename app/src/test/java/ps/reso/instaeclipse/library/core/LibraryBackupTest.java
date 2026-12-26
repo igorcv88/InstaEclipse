@@ -84,6 +84,18 @@ public class LibraryBackupTest {
         assertEquals(0, to.reconcile(true).markedCorrupt);
     }
 
+    /** Inside a full backup the container encrypts; the library's records are the same. */
+    @Test
+    public void theRecordsAloneComeBackToo() throws Exception {
+        MediaLibrary from = source.open();
+        populatedBackup(from);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertEquals(5, new LibraryBackup(from).exportInto(out).items);
+        MediaLibrary to = target.open();
+        assertEquals(5, new LibraryBackup(to).restoreFrom(new ByteArrayInputStream(out.toByteArray())).itemsRestored);
+        assertEquals(4, to.blobs().listBlobs().size());
+    }
+
     @Test
     public void restoringTwiceMergesWithoutDuplicatingItemsOrBytes() throws Exception {
         byte[] backup = populatedBackup(source.open());

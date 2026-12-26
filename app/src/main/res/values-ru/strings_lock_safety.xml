@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Отключить: %1$s?</string>
+    <string name="lock_safety_ask_message">Приложение InstaEclipse просит отключить эту блокировку. Введите код, чтобы разрешить.</string>
+    <string name="lock_safety_turn_off">Отключить</string>
+    <string name="lock_safety_turned_off">%1$s: отключено</string>
+    <string name="lock_safety_kept_on">%1$s: остаётся включённым</string>
+    <string name="lock_safety_set_first">Сначала задайте код. Блокировка работает только после этого.</string>
+    <string name="lock_safety_not_active">Не действует: сначала задайте код в Instagram</string>
+    <string name="lock_safety_confirm_in_ig">Введите код в Instagram, чтобы отключить</string>
+    <string name="lock_safety_open_ig">Откройте Instagram, чтобы отключить. Там будет запрошен код.</string>
+    <string name="lock_safety_restore_kept">Включённые блокировки остаются включёнными. Чтобы отключить одну из них, используйте Instagram: он запросит код.</string>
+    <string name="lock_safety_restore_not_active">Резервная копия никогда не содержит код. Восстановленные блокировки работают только после того, как вы зададите код в Instagram.</string>
+</resources>

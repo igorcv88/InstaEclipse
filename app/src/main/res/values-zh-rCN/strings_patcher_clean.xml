@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">安装后</string>
+    <string name="patch_clean">清除残留文件</string>
+    <string name="patch_clean_sub">Instagram 安装完成后删除临时文件。安装失败时保留，方便重试。</string>
+    <string name="patch_delete_original">删除原始 Instagram 文件</string>
+    <string name="patch_delete_original_sub">你选择的文件，在 Instagram 安装完成后</string>
+    <string name="patch_keep_copy">保留修补后文件的副本</string>
+    <string name="patch_clear_files">清除修补器文件</string>
+    <string name="patch_clear_size">已占用 %1$s</string>
+    <string name="patch_clear_none">没有可清除的文件</string>
+    <string name="patch_clear">清除</string>
+    <string name="patch_cleared">已清除 %1$s</string>
+    <string name="patch_original_kept">无法删除原始文件，你可以自行删除。</string>
+    <string name="patch_started">已开始修补</string>
+    <string name="patch_pill_wait">正在修补…</string>
+    <string name="patch_pill_installing">正在安装 %1$d%%</string>
+    <string name="patch_pill_installing_wait">正在安装…</string>
+</resources>

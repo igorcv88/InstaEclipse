@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">לא ניתן לקרוא את הקובץ. קובץ הגדרות יכול להכיל עד 200,000 תווים.</string>
+    <string name="qa_dl_bad_request">לא ניתן היה לקרוא את המדיה שנבחרה</string>
+    <string name="qa_dl_save_failed">לא ניתן היה לשמור את הקובץ</string>
+    <string name="qa_export_failed">לא ניתן היה לסיים את הייצוא</string>
+    <string name="qa_translate_chooser">תרגום</string>
+    <string name="qa_hue_a11y">גוון, %1$s</string>
+    <string name="qa_companion_unreachable">אין גישה לאפליקציית InstaEclipse. צריך להתקין או לפתוח את InstaEclipse ולנסות שוב.</string>
+    <string name="qa_companion_busy">InstaEclipse עסוקה. כדאי לנסות שוב בעוד רגע.</string>
+    <string name="qa_companion_failed">InstaEclipse לא הצליחה לעשות את זה. כדאי לנסות שוב.</string>
+    <string name="qa_companion_denied">InstaEclipse לא אישרה את זה. צריך לפתוח את InstaEclipse ולבדוק שה-Instagram הזה מאושר.</string>
+    <string name="qa_companion_open_screen">צריך לחזור למסך הזה ולנסות שוב.</string>
+    <string name="qa_companion_bad_request">לא ניתן היה לקרוא את הבקשה. כדאי לנסות שוב.</string>
+    <string name="qa_ig_no_answer">Instagram לא ענה. צריך לפתוח את Instagram ולנסות שוב.</string>
+    <string name="qa_config_none">עדיין אין ב-Instagram הגדרות מפתחים. צריך לייבא קובץ קודם.</string>
+    <string name="qa_config_export_failed">Instagram לא הצליח לקרוא את הגדרות המפתחים שלו.</string>
+    <string name="qa_ig_follow_words">מעקב|מעקב בחזרה|לעקוב בחזרה</string>
+    <string name="qa_ig_message">הודעה|שליחת הודעה</string>
+    <string name="qa_ig_edit_profile">עריכת הפרופיל|עריכת פרופיל</string>
+    <string name="qa_ig_share_profile">שיתוף הפרופיל|שיתוף פרופיל</string>
+    <string name="qa_ig_options_words">אפשרויות|אפשרויות נוספות</string>
+    <string name="qa_ig_note_prompt">האווירה של היום...</string>
+    <string name="qa_legacy_hide_save">הסתרת השמירה בכל מקום</string>
+    <string name="qa_legacy_hide_save_sub">מתג ישן. מסיר את כפתור השמירה מכל הפוסטים, כמו שתי שורות השמירה שלמעלה יחד.</string>
+    <string name="qa_legacy_hide_repost">הסתרת השיתוף מחדש בכל מקום</string>
+    <string name="qa_legacy_hide_repost_sub">מתג ישן. מסיר את כפתור השיתוף מחדש מכל הפוסטים, כמו שתי שורות השיתוף מחדש שלמעלה יחד.</string>
+    <string name="qa_legacy_highlights">הסתרת הסטוריז הנבחרים (מתג ישן)</string>
+    <string name="qa_legacy_highlights_sub">מתג ישן. פועל כמו הסתרת שורת הסטוריז הנבחרים שלמעלה.</string>
+    <string name="qa_legacy_chat_calls">הסתרת כפתורי השיחה (מתג ישן)</string>
+    <string name="qa_legacy_chat_calls_sub">מתג ישן. פועל כמו הסתרת כפתורי השיחה באפשרויות נוספות.</string>
+</resources>

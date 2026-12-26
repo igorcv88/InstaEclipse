@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">選擇相片、GIF 或短影片</string>
+    <string name="wp_picker_failed">無法開啟相簿</string>
+    <string name="wp_too_big_image">圖片太大（超過 %1$d MB）</string>
+    <string name="wp_too_big_gif">GIF 太大（超過 %1$d MB）</string>
+    <string name="wp_too_big_video">影片太大（超過 %1$d MB）</string>
+    <string name="wp_too_long_video">影片太長（超過 %1$d 秒）</string>
+    <string name="wp_not_media">該檔案不是相片、GIF 或影片</string>
+    <string name="wp_import_failed">無法新增該檔案</string>
+</resources>

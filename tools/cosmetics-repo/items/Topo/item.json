@@ -1,0 +1,20 @@
+{
+  "id": "Topo",
+  "kind": "wallpaper.live",
+  "title": "Topographic",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "lines",
+    "calm"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {}
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp"
+  }
+}

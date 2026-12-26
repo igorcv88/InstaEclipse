@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Configurer</string>
+    <string name="home_get_vector">Obtenir Vector</string>
+    <string name="home_not_set_up">Pas encore configuré</string>
+    <string name="home_not_set_up_sub">InstaEclipse n\'est pas encore dans votre Instagram. Il suffit de quelques étapes.</string>
+    <string name="home_not_active">Pas encore actif dans Instagram</string>
+    <string name="home_not_active_sub">Dans Vector, ouvrez InstaEclipse, cochez Instagram, puis redémarrez Instagram.</string>
+    <string name="home_paused">En pause après des plantages</string>
+    <string name="home_paused_sub">La plupart des fonctionnalités sont désactivées pour qu\'Instagram puisse s\'ouvrir. Pour les réactiver, appuyez longuement sur l\'onglet Recherche dans Instagram, ouvrez Résoudre les problèmes et touchez Réinitialiser et redémarrer.</string>
+    <string name="home_repatch_body_shared">Patchez-le à nouveau pour profiter de tout ce qu\'apporte cette version. Vous restez connecté. D\'ici là, il a une clé que tout le monde peut utiliser, donc les réglages de cette application ne lui parviennent pas et les téléchargements sont en pause.</string>
+    <string name="setup_root_steps">1. Installez Vector 2.2 ou plus récent.\n2. Dans Vector, activez InstaEclipse.\n3. Cochez Instagram dans sa liste.\n4. Redémarrez Instagram.</string>
+    <string name="get_which_file">Quel fichier choisir</string>
+    <string name="get_which_file_sub">Sur APKMirror, choisissez celui pour %1$s, le type utilisé par ce téléphone. La plupart des téléphones ont besoin d\'arm64-v8a.</string>
+    <string name="get_back_to_patcher">Patchez le fichier téléchargé</string>
+    <string name="get_back_to_patcher_sub">Téléchargez-le sur APKMirror, puis revenez et choisissez-le dans le patcheur. Ne l\'installez pas ici.</string>
+    <string name="get_back_to_patcher_button">Retour au patcheur</string>
+    <string name="get_next_patch">Suivant : patcher Instagram</string>
+    <string name="get_next_patch_sub">Sans root, InstaEclipse ne fonctionne qu\'après cette étape.</string>
+    <string name="patch_done_menu">Ouvrez ensuite le menu</string>
+    <string name="patch_done_menu_sub">Dans Instagram, appuyez longuement sur l\'onglet Recherche (la loupe).</string>
+    <string name="setup_framework_alt">Mon téléphone est rooté</string>
+</resources>

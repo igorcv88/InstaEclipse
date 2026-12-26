@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Gerhana Tengah Malam</item>
+        <item>OLED Murni</item>
+        <item>Embun Beku Arktik</item>
+        <item>Rose Gold</item>
+        <item>Samudra Dalam</item>
+        <item>Kanopi Hutan</item>
+        <item>Senja Amber</item>
+        <item>Mimpi Lavender</item>
+        <item>Bunga Sakura</item>
+        <item>Neon Siber</item>
+        <item>Kopi Moka</item>
+        <item>Ungu Kerajaan</item>
+        <item>Mint Segar</item>
+        <item>Slate Pro</item>
+        <item>Terumbu Karang</item>
+        <item>Es Nordik</item>
+        <item>Jam Emas</item>
+        <item>Hijau Matrix</item>
+        <item>Malam Kecubung</item>
+        <item>Persik Lembut</item>
+        <item>Abu-abu Baja</item>
+        <item>Toska Tropis</item>
+        <item>Merah Anggur</item>
+        <item>Biru Langit</item>
+        <item>Bukit Pasir</item>
+        <item>Badai Violet</item>
+        <item>Kota Zamrud</item>
+        <item>Merah Muda Pipi</item>
+        <item>Serat Karbon</item>
+        <item>Aurora Borealis</item>
+    </string-array>
+</resources>

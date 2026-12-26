@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Aktiverar adresserna åt dig med ett tryck</string>
+    <string name="links_shizuku_missing">Det här kräver Shizuku. Skaffa Shizuku, starta det, kom sedan tillbaka och tryck på Aktivera. Eller aktivera adresserna själv i Androids inställningar.</string>
+    <string name="setup_patch_sub">InstaEclipse körs inte i ett Xposed-ramverk här. Det är inbyggt i Instagram och du loggar in en gång till.</string>
+</resources>

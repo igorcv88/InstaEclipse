@@ -132,7 +132,7 @@ public final class DirectMirrorCapture {
         try {
             json = serializer.json(model);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
-            ModuleLog.line("(IE|Mirror) serialize skipped: " + failure.getClass().getSimpleName());
+            ModuleLog.line("(InstaEclipse | Mirror) serialize skipped: " + failure.getClass().getSimpleName());
             DirectTrace.event(account, thread, itemId, "mirror_stage", "stage=observed result=serialize_failed");
             return;
         }
@@ -205,7 +205,7 @@ public final class DirectMirrorCapture {
                 }
             }
         } catch (RuntimeException | LinkageError failure) {
-            ModuleLog.line("(IE|Mirror) flush failed: " + failure);
+            ModuleLog.line("(InstaEclipse | Mirror) flush failed: " + failure);
         } finally {
             if (QUEUE.hasPending()) scheduleFlush(Math.max(FLUSH_DELAY_MS, QUEUE.retryDelayMs()));
         }

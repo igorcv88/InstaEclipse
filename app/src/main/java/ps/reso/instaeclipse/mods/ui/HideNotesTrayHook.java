@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.ui;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,12 +12,11 @@ import org.luckypray.dexkit.result.MethodData;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Hide the Notes tray at the top of the DM inbox (#241).
@@ -51,8 +51,13 @@ public class HideNotesTrayHook {
             }
             if (n > 0) FeatureStatusTracker.setHooked("HideNotesTray");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "⚠️ compose tray: " + t);
+            ModuleLog.error(TAG + "⚠️ compose tray: " + t);
+            FeatureStatusTracker.setBroken("HideNotesTray", String.valueOf(t));
         }
+        // IG 457: the inbox tray is the composable lambda that lays out the LazyRow tagged
+        // "DirectInboxNotesTray" (X.0BUT.invoke(LazyItemScope, Composer, Int) on 457; it is wrapped by
+        // rememberComposableLambda, so returning Unit just leaves that group empty).
+        if (installTaggedTray(bridge)) return;
         try {
             Member ctor = null;
             for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
@@ -66,6 +71,7 @@ public class HideNotesTrayHook {
             }
             if (ctor == null) {
                 ModuleLog.line(TAG + "❌ notes tray holder not found");
+                FeatureStatusTracker.setMissing("HideNotesTray");
                 return;
             }
             XposedBridge.hookMethod(ctor, new XC_MethodHook() {
@@ -83,7 +89,51 @@ public class HideNotesTrayHook {
             ModuleLog.line(TAG + "✅ Hooked " + ctor.getDeclaringClass().getName() + ".<init>");
             FeatureStatusTracker.setHooked("HideNotesTray");
         } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ " + t);
+            ModuleLog.error(TAG + "❌ " + t);
+        }
+    }
+
+    static final String TRAY_TAG = "DirectInboxNotesTray";
+
+    /** R8 merges lambdas of one shape into a class that picks its body by the int field {@code $t}. */
+    static boolean sharedLambda(Class<?> lambda) {
+        for (java.lang.reflect.Field f : lambda.getDeclaredFields()) {
+            if (f.getType() == int.class && "$t".equals(f.getName())) return true;
+        }
+        return false;
+    }
+
+    private static boolean installTaggedTray(DexKitBridge bridge) {
+        try {
+            ClassLoader cl = ps.reso.instaeclipse.Xposed.Module.hostClassLoader;
+            Object unit = ps.reso.instaeclipse.utils.core.KotlinUnit.orNull(cl);
+            int n = 0;
+            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(MethodMatcher.create()
+                    .usingEqStrings(java.util.List.of(TRAY_TAG)).name("invoke")
+                    .returnType("java.lang.Object")))) {
+                java.lang.reflect.Method m = md.getMethodInstance(cl);
+                if (m.getParameterCount() < 2) continue; // composable lambdas get (…, Composer, Int)
+                if (sharedLambda(m.getDeclaringClass())) {
+                    // On 454 the tray shares its class with other Direct components: skipping
+                    // invoke() would blank those too. The hooks around this one cover the tray there.
+                    ModuleLog.line(TAG + "tagged tray shares " + md.getClassName() + " with other components, left alone");
+                    continue;
+                }
+                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                        if (FeatureFlags.hideNotesTray) param.setResult(unit);
+                    }
+                });
+                n++;
+                ModuleLog.line(TAG + "✅ tagged tray " + md.getClassName() + "." + md.getName());
+            }
+            if (n > 0) FeatureStatusTracker.setHooked("HideNotesTray");
+            return n > 0;
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "⚠️ tagged tray: " + t);
+            FeatureStatusTracker.setBroken("HideNotesTray", String.valueOf(t));
+            return false;
         }
     }
 

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram startar om</string>
+    <string name="igtool_restart_opened">Instagram svarade inte, så det öppnades. Om det redan var öppet, svep bort det i Senaste och öppna det igen.</string>
+    <string name="igtool_dexkit_sub">Instagram söker efter sina hooks igen vid nästa start (långsammare start)</string>
+    <string name="igtool_dexkit_not_running">Instagram svarade inte. Öppna Instagram och försök igen: bara ett Instagram som körs kan rensa sin egen cache.</string>
+    <string name="igtool_crashes">Spara väntande kraschrapporter</string>
+    <string name="igtool_crashes_sub">Sparar rapporter som Instagram inte har kunnat lämna över än</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d kraschrapport sparad</item>
+        <item quantity="other">%d kraschrapporter sparade</item>
+    </plurals>
+    <string name="igtool_crashes_none">Inga kraschrapporter väntade</string>
+    <string name="igtool_crashes_not_running">Instagram svarade inte. Det sparar väntande rapporter själv nästa gång det startar.</string>
+    <string name="igtool_crashes_off">Kraschrapporter är avstängda (Funktioner → App och konto → Kraschrapporter)</string>
+    <string name="igtool_no_instagram">Ingen Instagram-app som stöds är installerad</string>
+    <string name="links_android">Androids inställningar</string>
+    <string name="links_android_sub">Utan Shizuku aktiverar du adresserna själv under \"Öppna som standard\". Android kan senare växla ett patchat Instagram tillbaka till webbläsaren.</string>
+</resources>

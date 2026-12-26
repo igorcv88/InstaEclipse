@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_nav_size">Rozmiar paska</string>
+    <string name="ig_glass_nav_height">Wysokość</string>
+    <string name="ig_glass_nav_width">Szerokość</string>
+    <string name="ig_glass_nav_lens">Wybrana karta</string>
+    <string name="ig_glass_nav_reset">Resetuj</string>
+</resources>

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_choose_apk">Escolher APK(s) do Instagram</string>
+    <string name="patch_err_no_apk">Nenhum APK encontrado na seleção.</string>
+    <string name="patch_failed">Falha na correção: %1$s</string>
+    <string name="patch_install_failed">Falha na instalação: %1$s</string>
+    <string name="patch_install_success">Instagram instalado.</string>
+    <string name="patch_integrity_note">Isto não contorna o Play Integrity.</string>
+    <string name="patch_intro">Corrige o seu Instagram para o InstaEclipse carregar sem root, mantendo a assinatura original do Instagram.</string>
+    <string name="patch_log_empty">Os passos aparecerão aqui.</string>
+    <string name="patch_log_label">Progresso</string>
+    <string name="patch_need_apk">Escolha primeiro pelo menos um APK do Instagram.</string>
+    <string name="patch_no_selection">Nenhum APK escolhido ainda.</string>
+    <string name="patch_run">Corrigir e instalar</string>
+    <string name="patch_selected">%1$d ficheiro(s): %2$s</string>
+    <string name="patch_step_copy">A copiar os APK escolhidos</string>
+    <string name="patch_step_unbundle">A descompactar %1$s</string>
+    <string name="link_set_manually">Definir manualmente</string>
+    <string name="patch_fix_links">Ativar abertura de links</string>
+    <string name="patch_fix_links_hint">Assinar o app de novo quebra a verificação de links do Android, então os links do Instagram abrem no navegador. Toque acima para ativá-los no app (pelo Shizuku, se estiver em execução; caso contrário, abre a configuração para ligar \"Abrir links compatíveis\").</string>
+    <string name="patch_get_apk">Baixar o APK do Instagram</string>
+    <string name="patch_get_apk_hint">Não tem o APK? Baixe a versão recomendada e escolha-a acima.</string>
+    <string name="patch_installed_sub">O InstaEclipse carrega na próxima vez que o Instagram iniciar.</string>
+    <string name="patch_installed_title">Instagram corrigido e instalado</string>
+    <string name="patch_links_enabled">Links do Instagram ativados</string>
+    <string name="patch_links_enabling">Ativando os links do Instagram…</string>
+    <string name="patch_nothing_to_save">Ainda não há nada para salvar. Aplique o patch primeiro.</string>
+    <string name="patch_open_instagram">Abrir o Instagram</string>
+    <string name="patch_save_cancelled">Salvamento cancelado.</string>
+    <string name="patch_save_hint">Aplica o patch e guarda o APK em vez de instalar. Um único arquivo abre a janela Salvar; um conjunto dividido é gravado em uma pasta \"InstaEclipse-patched\" que você escolher.</string>
+    <string name="patch_saved">%1$d APK(s) corrigido(s) salvo(s).</string>
+    <string name="patch_state_failed">O patch falhou. Veja as etapas abaixo.</string>
+    <string name="patch_status_idle">Parado</string>
+    <string name="patch_step_ready_save">Patch aplicado. Escolha onde salvar.</string>
+    <string name="patch_step_saving">Salvando o APK corrigido…</string>
+    <string name="patch_step_waiting">Aguardando você confirmar a instalação…</string>
+    <string name="shizuku_get">Baixar o Shizuku</string>
+    <string name="shizuku_open">Abrir o Shizuku</string>
+    <string name="shizuku_prompt_msg">Com o Shizuku em execução, o InstaEclipse ativa todos os endereços compatíveis do Instagram de uma vez, sem ajuste manual, e isso se mantém após cada novo patch. Inicie o Shizuku e toque aqui de novo. Sem ele, você pode ativá-los manualmente nas configurações do sistema.</string>
+    <string name="shizuku_prompt_title">Ativar links com um toque</string>
+</resources>

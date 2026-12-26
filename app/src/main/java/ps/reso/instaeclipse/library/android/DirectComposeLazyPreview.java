@@ -95,6 +95,7 @@ final class DirectComposeLazyPreview {
         threadKeyIdField = threadKeyId;
         installed = true;
 
+        ComposeLazyRowExpander.install(loader);
         CurrentThreadTracker.install(loader);
         CurrentThreadTracker.addScreenListener(screen -> {
             if (FeatureFlags.directMediaLibrary) attachWhenReady(new WeakReference<>(screen), 0);
@@ -168,6 +169,16 @@ final class DirectComposeLazyPreview {
         }
     }
 
+    /** Same target photo bubble height as DirectInlinePreview.applyCompose (140dp..340dp + 8dp gap). */
+    static int desiredBubbleHeight(float density, int bitmapWidth, int bitmapHeight) {
+        if (density <= 0f) return 0;
+        int width = Math.round(240f * density);
+        int height = Math.round(width * (float) Math.max(1, bitmapHeight) / Math.max(1, bitmapWidth));
+        height = Math.max(Math.round(140f * density), Math.min(Math.round(340f * density), height));
+        int gap = Math.round(4f * density);
+        return height + 2 * gap;
+    }
+
     /**
      * Computes {@code {left, top, right, bottom}} in host coordinates for an ephemeral row, staying
      * strictly inside {@code [rowTop, rowBottom]} so adjacent Compose rows are never overlapped.
@@ -192,8 +203,11 @@ final class DirectComposeLazyPreview {
             int minTileW = Math.min(maxWidth, Math.round(140f * density));
             width = Math.max(minTileW, Math.min(maxWidth, aspectW));
         } else {
-            int pillW = Math.max(Math.round(156f * density), Math.round(availHeight * 2.4f));
-            width = Math.min(maxWidth, pillW);
+            // Compact unexpanded fallback: keep a proportional thumbnail rather than a flat ribbon.
+            int aspectW = Math.round(availHeight * (float) Math.max(1, bitmapWidth) / Math.max(1, bitmapHeight));
+            int minW = Math.min(maxWidth, availHeight);
+            int maxCompactW = Math.min(maxWidth, Math.round(availHeight * 1.4f));
+            width = Math.max(minW, Math.min(maxCompactW, aspectW));
         }
         int left, right;
         if (fromMe) {
@@ -207,16 +221,32 @@ final class DirectComposeLazyPreview {
         return new int[] { left, top, right, bottom };
     }
 
+    private static void requestRemeasure(View view) {
+        view.requestLayout();
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child.getClass().getName().endsWith("AndroidComposeView")
+                        || child instanceof android.view.ViewGroup) {
+                    child.requestLayout();
+                }
+            }
+        }
+        view.invalidate();
+    }
+
     private static final class Entry {
         final ImportRequest selection;
+        final String clientContext;
         final int generation;
         InlineCopyCache.Preview displayed;
         Bitmap drawableBitmap;
         DirectInlinePreview.RoundedPhoto drawable;
         boolean presentedReported;
 
-        Entry(ImportRequest selection, int generation) {
+        Entry(ImportRequest selection, String clientContext, int generation) {
             this.selection = selection;
+            this.clientContext = clientContext;
             this.generation = generation;
         }
 
@@ -294,6 +324,7 @@ final class DirectComposeLazyPreview {
             currentForeground = null;
             activeTap = null;
             activeEntry = null;
+            ComposeLazyRowExpander.clear();
             if (invalidate && hadAnything) host.invalidate();
         }
 
@@ -315,6 +346,7 @@ final class DirectComposeLazyPreview {
                 activeTap = null;
                 activeEntry = null;
                 currentOpenId = foreground.openId;
+                ComposeLazyRowExpander.enterOpen(currentOpenId);
             }
             currentActivity = activity;
             currentForeground = foreground;
@@ -323,14 +355,35 @@ final class DirectComposeLazyPreview {
             float dp = host.getResources().getDisplayMetrics().density;
             int hostWidth = host.getWidth();
             List<Rendered> nextRendered = visible.isEmpty() ? Collections.emptyList() : new ArrayList<>(visible.size());
+            boolean needsRemeasure = false;
 
             for (ComposeChatRows.Row row : visible) {
                 Entry entry = resolveEntry(activity, foreground, row.message);
                 if (entry == null || entry.displayed == null || entry.displayed.bitmap == null) continue;
-                int[] rect = bubbleRect(hostWidth, row.top, row.bottom, dp,
-                        entry.displayed.bitmap.getWidth(), entry.displayed.bitmap.getHeight(),
-                        entry.selection.fromMe);
+                int bw = entry.displayed.bitmap.getWidth();
+                int bh = entry.displayed.bitmap.getHeight();
+                float top = row.top;
+                float bottom = row.bottom;
+                int desiredH = desiredBubbleHeight(dp, bw, bh);
+                if (ComposeLazyRowExpander.isInstalled() && (bottom - top) < desiredH - Math.round(8f * dp)) {
+                    if (ComposeLazyRowExpander.registerTarget(currentOpenId, entry.selection.messageKey,
+                            entry.clientContext, desiredH)) {
+                        needsRemeasure = true;
+                    }
+                    ComposeLazyRowExpander.Expansion exp = ComposeLazyRowExpander.appliedFor(
+                            currentOpenId, entry.selection.messageKey, entry.clientContext);
+                    if (exp != null) {
+                        float[] expanded = ComposeLazyRowExpander.expandedVerticalBounds(
+                                top, bottom, exp.appliedHeightPx, exp.reverseLayout);
+                        top = expanded[0];
+                        bottom = expanded[1];
+                    }
+                }
+                int[] rect = bubbleRect(hostWidth, top, bottom, dp, bw, bh, entry.selection.fromMe);
                 if (rect != null) nextRendered.add(new Rendered(entry, rect));
+            }
+            if (needsRemeasure) {
+                host.post(() -> requestRemeasure(host));
             }
             if (!sameRendered(rendered, nextRendered)) {
                 rendered = nextRendered;
@@ -362,7 +415,7 @@ final class DirectComposeLazyPreview {
                 ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                         foreground.accountId, foreground.threadId, key, fromMe);
                 int generation = ++nextGeneration;
-                Entry entry = new Entry(selection, generation);
+                Entry entry = new Entry(selection, local, generation);
                 entries.put(slot, entry);
 
                 DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
@@ -383,6 +436,15 @@ final class DirectComposeLazyPreview {
                                 if (copy != null) {
                                     DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,
                                             "inline_lazy", "result=rendered from_me=" + selection.fromMe);
+                                    if (copy.bitmap != null && ComposeLazyRowExpander.isInstalled()) {
+                                        float dp = host.getResources().getDisplayMetrics().density;
+                                        int desiredH = desiredBubbleHeight(dp, copy.bitmap.getWidth(),
+                                                copy.bitmap.getHeight());
+                                        if (ComposeLazyRowExpander.registerTarget(openId, selection.messageKey,
+                                                local, desiredH)) {
+                                            requestRemeasure(host);
+                                        }
+                                    }
                                 }
                                 host.invalidate();
                             }

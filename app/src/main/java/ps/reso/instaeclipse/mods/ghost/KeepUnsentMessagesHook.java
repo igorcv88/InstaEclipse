@@ -696,6 +696,8 @@ public class KeepUnsentMessagesHook {
         }
         final Field scopedThread = modelThread;
         UnsentMarkerHook.install(bridge, classLoader, resolver.messageType(), new UnsentMarkerHook.Matcher() {
+            private CurrentConversation.Snapshot cachedScope;
+
             @Override public boolean any() {
                 return retained.size() > 0 || ps.reso.instaeclipse.utils.ghost.UnsentLog.hasVerified();
             }
@@ -705,7 +707,8 @@ public class KeepUnsentMessagesHook {
                 String sender = resolver.senderOf(message);
                 Activity activity = UnsentMarkerHook.rowActivity(row);
                 if (id == null || sender == null || activity == null) return false;
-                CurrentConversation.Snapshot scope = CurrentConversation.resolve(activity);
+                CurrentConversation.Snapshot scope = CurrentConversation.resolveCached(activity, cachedScope);
+                cachedScope = scope;
                 if (scope == null || scope.accountId.equals(sender)) return false;
                 try {
                     String modelScope = scopedThread != null && scopedThread.getDeclaringClass().isInstance(message)

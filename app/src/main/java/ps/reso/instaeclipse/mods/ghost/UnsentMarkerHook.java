@@ -359,8 +359,10 @@ public final class UnsentMarkerHook {
     @SuppressLint("DiscouragedApi")
     static boolean inCurrentList(Activity activity, View row) {
         if (!row.isAttachedToWindow()) return false;
-        int id = activity.getResources().getIdentifier("message_list", "id", activity.getPackageName());
-        View list = id == 0 ? null : activity.findViewById(id);
+        if (listId == -1) {
+            listId = activity.getResources().getIdentifier("message_list", "id", activity.getPackageName());
+        }
+        View list = listId == 0 ? null : activity.findViewById(listId);
         if (list == null || !list.isShown()) return false;
         for (View v = row; v != null; v = v.getParent() instanceof View parent ? parent : null)
             if (v == list) return true;
@@ -526,7 +528,9 @@ public final class UnsentMarkerHook {
             if (!ComposeChatRows.samePlaces(rows, now)) {
                 if (rows.isEmpty()) ModuleLog.line(TAG + "marked " + now.size() + " kept message(s) in a Compose chat");
                 rows = now;
-                host.invalidate();
+                int w = host.getWidth(), h = host.getHeight();
+                if (w > 0 && h > 0) setBounds(0, 0, w, h);
+                invalidateSelf();
             }
             return true;
         }

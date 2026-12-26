@@ -432,12 +432,11 @@ final class DirectComposeLazyPreview {
             long t0 = tracePerf ? System.nanoTime() : 0L;
 
             Activity activity = currentActivity != null ? currentActivity : DirectInlinePreview.activity(host.getContext());
-            CurrentConversation.Snapshot foreground = currentForeground;
-            if (foreground == null || activity == null
-                    || nowMs - lastForegroundCheckMs >= FOREGROUND_CHECK_INTERVAL_MS) {
+            CurrentConversation.Snapshot foreground = activity == null ? null
+                    : CurrentConversation.resolveCached(activity, currentForeground);
+            if (foreground == null) {
                 activity = DirectInlinePreview.activity(host.getContext());
                 foreground = activity == null ? null : CurrentConversation.resolve(activity);
-                lastForegroundCheckMs = nowMs;
             }
             if (foreground == null) {
                 // Transient unresolved frame (e.g. sheet/transition): hide overlay but keep expansion targets.

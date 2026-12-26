@@ -197,6 +197,20 @@ public final class CurrentConversation {
         ps.reso.instaeclipse.library.android.DirectScreen.note(activity, resolved.accountId, resolved.threadId);
         return resolved;
     }
+
+    /**
+     * Fast-path for per-frame UI callers: reuses {@code previous} when it is still bound to
+     * {@code activity} and no lifecycle or controller rebind has invalidated {@link #state} since;
+     * otherwise falls back to a full {@link #resolve(Activity)}.
+     */
+    public static Snapshot resolveCached(Activity activity, Snapshot previous) {
+        if (previous != null && activity != null && foreground.get() == activity
+                && previous.activity.get() == activity && state.matches(previous.token)) {
+            return previous;
+        }
+        return resolve(activity);
+    }
+
     public static boolean revalidate(Activity activity, Snapshot previous) {
         if (previous == null || previous.activity.get() != activity || !state.matches(previous.token)) return false;
         Snapshot current = resolve(activity);

@@ -222,6 +222,8 @@ public final class GlassTopBarHook {
         opened.clear();
     }
 
+    static float edgeOffset(float windowY, float sourceY) { return windowY - sourceY; }
+
     static boolean inside(View v, View parent) {
         for (Object p = v.getParent(); p instanceof View q; p = q.getParent()) if (q == parent) return true;
         return false;
@@ -1038,6 +1040,8 @@ public final class GlassTopBarHook {
                                 gridRef = new WeakReference<>(grid);
                         }
                         pane.edgeSource = pinnedNow ? gridRef : null;
+                        pane.backdropOwnRect = pane.edgeSource == null || gridRef.get() == null;
+                        if (pane.edgeSource != null) pane.lensEdge = false;
                         glasses.get(0).edgeSource = pane.edgeSource;
                         GlassProbe.record("tabs", tabs, gridRef.get());
                     }
@@ -1059,8 +1063,10 @@ public final class GlassTopBarHook {
             View branch = g.pageBranch == null ? null : g.pageBranch.get();
             reach(g, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 10);
             GlassProbe.record("profile", host, appBar);
-            g.fadeFraction = 1f;
-            g.backdropOwnRect = true;
+            boolean joined = g.edgeSource != null && g.edgeSource.get() != null;
+            if (joined) g.under = 0;
+            g.fadeFraction = joined ? 0f : 1f;
+            g.backdropOwnRect = !joined;
         }
 
         private void clearNestedFills(View v, int minWidth, int depth) {
@@ -1099,6 +1105,10 @@ public final class GlassTopBarHook {
                         TopGlass glass = glasses.get(0);
                         View branch = glass.pageBranch == null ? null : glass.pageBranch.get();
                         reach(glass, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 14);
+                        if (glass.edgeSource != null) {
+                            glass.under = 0;
+                            glass.fadeFraction = 0f;
+                        }
                         GlassProbe.record("inbox", host, list);
                     }
                 }
@@ -1524,6 +1534,11 @@ public final class GlassTopBarHook {
 
             long geo = GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(
                     GlassLook.Pace.mix(key, g.width()), g.height()), bw), bh), 0f), 0f);   // not its place: the header slides every frame while the feed scrolls, a frame-old blur there looks the same
+            View edgeView = edgeSource == null ? null : edgeSource.get();
+            if (edgeView != null) {
+                edgeView.getLocationInWindow(other);
+                geo = GlassLook.Pace.mix(geo, edgeOffset(oy, other[1]));
+            }
             geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, opaque), (backdropOwnRect ? 1 : 0) + (noPage ? 2 : 0));
             int save = c.save();
             c.clipRect(shown);
@@ -1586,12 +1601,45 @@ public final class GlassTopBarHook {
             if (source == null || !source.isShown() || source.getWidth() <= 0 || source.getHeight() <= 0
                     || source.getRootView() != hostView.getRootView() || inside(hostView, source)) return false;
             source.getLocationInWindow(other);
-            float dx = other[0] - ox, dy = other[1] - oy;
+            float dx = other[0] - ox, dy = -edgeOffset(oy, other[1]);
             if (Math.abs(dx - margin) > source.getWidth() * .2f || dy > margin + height + 100 * density) return false;
+            // Use one window-space projection for both panes. Negative RecyclerView child
+            // coordinates are the actual scrolled-off content, lost if the list clips itself.
+            View band = source;
+            if (source.getId() == android.R.id.list && source instanceof ViewGroup grid) {
+                View first = null;
+                for (int i = 0; i < grid.getChildCount(); i++) {
+                    View child = grid.getChildAt(i);
+                    if (!child.isShown() || child.getWidth() < source.getWidth() * .85f
+                            || child.getHeight() <= 0 || child.getBottom() <= 0) continue;
+                    if (first == null || child.getTop() < first.getTop()) first = child;
+                }
+                if (first != null) band = first;
+            }
+            band.getLocationInWindow(other);
+            dx = other[0] - ox;
+            dy = -edgeOffset(oy, other[1]);
             int save = rc.save();
             try {
-                rc.translate(dx - source.getScrollX(), Math.min(margin, dy) - source.getScrollY());
-                GlassLook.drawSkippingVideo(rc, source);
+                rc.translate(dx, dy);
+                // Where no earlier pixels exist, extend a narrow leading strip, never a
+                // second copy of the first avatar or grid row. Keep positive orientation.
+                float span = 180f * density;
+                if (dy > 0) {
+                    int pad = rc.save();
+                    try {
+                        rc.clipRect(0f, -span, band.getWidth(), 0f);
+                        rc.translate(0f, -span);
+                        rc.scale(1f, span / Math.max(1f, 4f * density));
+                        rc.translate(-band.getScrollX(), -band.getScrollY());
+                        GlassLook.drawSkippingVideo(rc, band);
+                    } finally { rc.restoreToCount(pad); }
+                }
+                if (dy < height + 2 * margin) {
+                    rc.clipRect(0, 0, band.getWidth(), band.getHeight());
+                    rc.translate(-band.getScrollX(), -band.getScrollY());
+                    GlassLook.drawSkippingVideo(rc, band);
+                }
             } finally { rc.restoreToCount(save); }
             return true;
         }

@@ -74,10 +74,98 @@ public final class GlassMenuHook {
         install();
         View decor = a.getWindow() != null ? a.getWindow().getDecorView() : null;
         if (decor != null && watchedDecor.add(decor)) {
+            decor.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+                if (!focused && on()) {
+                    decor.postOnAnimation(() -> inspectPopups(decor));
+                    decor.postDelayed(() -> inspectPopups(decor), 180);
+                }
+            });
             decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
                 if (!on() || !decor.isShown()) return;
                 try { styleInWindowContextMenu(decor); } catch (Throwable ignored) {}
             });
+        }
+    }
+
+    @android.annotation.SuppressLint("NewApi")
+    private static void inspectPopups(View decor) {
+        if (!on() || !decor.isAttachedToWindow()) return;
+        try {
+            for (View root : android.view.inspector.WindowInspector.getGlobalWindowViews())
+                profileWindow(decor, root);
+        } catch (Throwable ignored) {}
+    }
+
+    static boolean rightMenu(int screen, int x, int width, int height, int y, int anchor, float dp) {
+        return screen > 0 && width >= screen * .26f && width <= screen * .72f
+                && Math.abs(x + width - screen) <= 24 * dp && Math.abs(y - anchor) <= 48 * dp
+                && height >= 96 * dp;
+    }
+
+    private static final java.util.Set<View> popupRoots = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+
+    @android.annotation.SuppressLint("DiscouragedApi")
+    private static void profileWindow(View decor, View root) {
+        if (decor == root || !on() || !decor.isShown() || !root.isAttachedToWindow() || !root.isShown()
+                || popupRoots.contains(root) || !(root.getLayoutParams() instanceof WindowManager.LayoutParams lp)
+                || lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+                && lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
+                || lp.token == null || !lp.token.equals(decor.getWindowToken())
+                || IgColorRemapEngine.isModuleUiView(root) || notAMenu(root, 0)) return;
+        int id = decor.getResources().getIdentifier("profile_action_bar", "id", decor.getContext().getPackageName());
+        View bar = id == 0 ? null : decor.findViewById(id);
+        if (bar == null || !bar.isShown() || !bar.getGlobalVisibleRect(new Rect())) return;
+        int[] xy = new int[2];
+        bar.getLocationOnScreen(xy);
+        int anchor = xy[1] + bar.getHeight();
+        decor.getLocationOnScreen(xy);
+        int left = xy[0];
+        root.getLocationOnScreen(xy);
+        float density = root.getResources().getDisplayMetrics().density;
+        if (!rightMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density)) return;
+        Drawable original = root.getBackground();
+        int color = fillColor(original);
+        if (Color.alpha(color) < 200) color = 0xff20252b;
+        MenuGlass glass = new MenuGlass(color, 16f * density, original, density);
+        Map<View,Drawable> fills = new WeakHashMap<>();
+        popupRoots.add(root);
+        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) {
+                v.removeOnAttachStateChangeListener(this);
+                popupRoots.remove(v);
+                if (v.getBackground() == glass) v.setBackground(original);
+                for (Map.Entry<View,Drawable> e : fills.entrySet()) {
+                    View child = e.getKey();
+                    if (child != null && child.getBackground() == null) child.setBackground(e.getValue());
+                }
+            }
+        });
+        root.setBackground(glass);
+        clearPopupFills(root, root.getWidth(), fills, 0);
+        GlassProbe.record("menu", root, bar);
+        attachBlur(root, glass);
+    }
+
+    private static void clearPopupFills(View v, int width, Map<View,Drawable> fills, int depth) {
+        if (!(v instanceof ViewGroup group) || depth > 12) return;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getWidth() < width * .72f || child.getVisibility() != View.VISIBLE) continue;
+            Drawable bg = child.getBackground();
+            if (bg != null && !(bg instanceof android.graphics.drawable.BitmapDrawable)
+                    && !(child instanceof android.widget.ImageView)) {
+                int color = fillColor(bg);
+                if (color == 0 && !(bg instanceof MenuGlass))
+                    color = sampleColor(bg, child.getWidth(), child.getHeight());
+                int hi = Math.max(Color.red(color), Math.max(Color.green(color), Color.blue(color)));
+                int lo = Math.min(Color.red(color), Math.min(Color.green(color), Color.blue(color)));
+                if (bg instanceof MenuGlass || (Color.alpha(color) >= 200 && hi - lo < 42)) {
+                    fills.put(child, bg);
+                    child.setBackground(null);
+                }
+            }
+            clearPopupFills(child, width, fills, depth + 1);
         }
     }
 
@@ -146,6 +234,14 @@ public final class GlassMenuHook {
                 JitGuard.tick(param.method);
                 if (!on() || !(param.thisObject instanceof PopupWindow pw)) return;
                 try {
+                    View shown = pw.getContentView();
+                    if (shown != null && pw.isShowing()) shown.postOnAnimation(() -> {
+                        if (!on() || !pw.isShowing() || !shown.isAttachedToWindow()) return;
+                        for (View decor : new java.util.ArrayList<>(watchedDecor)) {
+                            if (decor != null) try { profileWindow(decor, shown.getRootView()); }
+                            catch (Throwable ignored) {}
+                        }
+                    });
                     MenuGlass g;
                     synchronized (styled) { g = styled.get(pw); }
                     if (g != null && pw.isShowing()) {
@@ -301,7 +397,11 @@ public final class GlassMenuHook {
     /** Adds the window's own background blur (cross-window blur, Android 12+) under the glass. */
     @android.annotation.SuppressLint("NewApi") // only while on() (Android 12+)
     private static void attachBlur(PopupWindow pw, MenuGlass g) {
-        View content = pw.getContentView();
+        attachBlur(pw.getContentView(), g);
+    }
+
+    @android.annotation.SuppressLint("NewApi")
+    private static void attachBlur(View content, MenuGlass g) {
         if (content == null || g.blur != null) return;
         Context ctx = content.getContext();
         WindowManager wm = ctx.getSystemService(WindowManager.class);

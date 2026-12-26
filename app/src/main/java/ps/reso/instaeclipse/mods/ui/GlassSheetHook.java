@@ -424,8 +424,12 @@ public final class GlassSheetHook {
         }
     }
 
-    static int menuRest(int viewport, int height) {
-        return viewport > 0 && height >= viewport * .9f ? Math.round(viewport * (2f / 3f)) : 0;
+    static int menuRest(int viewport, int height, int contentHeight, int contentTop) {
+        // A MATCH_PARENT shell often holds an already bottom-aligned native panel.
+        // Only constrain genuinely full-height content, and count its own inset once.
+        if (viewport <= 0 || height < viewport * .90f || contentHeight < viewport * .90f
+                || contentTop < 0 || contentTop > viewport * .10f) return 0;
+        return Math.max(0, Math.round(viewport * .40f) - contentTop);
     }
 
     /** A temporary lower bound on the top of a full-height Reel options sheet.
@@ -436,7 +440,7 @@ public final class GlassSheetHook {
         private static final Set<java.lang.reflect.Method> installed = new java.util.HashSet<>();
         final View sheet, action, decor;
         final int[] pos = new int[2];
-        float down, distance, applied = Float.NaN;
+        float down, distance, original, applied = Float.NaN;
         boolean tracking, expanded;
         long release;
 
@@ -501,7 +505,10 @@ public final class GlassSheetHook {
         @Override public boolean onPreDraw() {
             if (!on() || !action.isShown() || !sheet.isShown() || !(sheet.getParent() instanceof View parent)
                     || parent.getWidth() >= parent.getHeight()) { remove(); return true; }
-            int rest = menuRest(parent.getHeight(), sheet.getHeight());
+            sheet.getLocationInWindow(pos);
+            int shellTop = pos[1];
+            action.getLocationInWindow(pos);
+            int rest = menuRest(parent.getHeight(), sheet.getHeight(), action.getHeight(), pos[1] - shellTop);
             float minimum = Math.max(0f, rest - distance - sheet.getTop());
             if (expanded) {
                 float remaining = Math.max(0f, 1f - (SystemClock.uptimeMillis() - release) / 210f);
@@ -509,8 +516,9 @@ public final class GlassSheetHook {
                 if (remaining > 0f) sheet.postInvalidateOnAnimation();
             }
             float nativeY = sheet.getTranslationY();
-            if (nativeY == applied) nativeY = 0f;
-            float next = Math.max(nativeY, minimum);
+            if (nativeY == applied) nativeY = original;
+            else original = nativeY;
+            float next = minimum > 0f ? Math.max(nativeY, minimum) : nativeY;
             applied = next > nativeY ? next : Float.NaN;
             if (sheet.getTranslationY() != next) sheet.setTranslationY(next);
             GlassProbe.record("reelMenu", sheet, action);
@@ -520,7 +528,7 @@ public final class GlassSheetHook {
         private void remove() {
             action.removeOnAttachStateChangeListener(this);
             if (sheet.getViewTreeObserver().isAlive()) sheet.getViewTreeObserver().removeOnPreDrawListener(this);
-            if (sheet.getTranslationY() == applied) sheet.setTranslationY(0);
+            if (sheet.getTranslationY() == applied) sheet.setTranslationY(original);
             menus.remove(decor);
         }
         @Override public void onViewAttachedToWindow(View v) {}

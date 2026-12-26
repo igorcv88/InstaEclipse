@@ -6,10 +6,25 @@ import org.junit.Test;
 
 public class SheetViewportTest {
     @Test public void compactOnlyFullHeightOptions() {
-        assertEquals(1995, GlassSheetHook.menuRest(2992, 2992));
-        assertEquals(0, GlassSheetHook.menuRest(2992, 2039));
-        assertEquals(0, GlassSheetHook.menuRest(2992, 1081));
-        assertEquals(0, GlassSheetHook.menuRest(0, 0));
+        assertEquals(1104, GlassSheetHook.menuRest(2992, 2992, 2920, 93));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 2181, 832));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 2013, 1000));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2992, 0, 0));
+        assertEquals(0, GlassSheetHook.menuRest(2992, 2039, 2039, 0));
+        assertEquals(0, GlassSheetHook.menuRest(0, 0, 0, 0));
+    }
+
+    @Test public void profileBandsUseTheSameWindowOrigin() {
+        assertEquals(-313f, GlassTopBarHook.edgeOffset(128, 441), 0f);
+        assertEquals(-145f, GlassTopBarHook.edgeOffset(296, 441), 0f);
+        assertEquals(-168f, GlassTopBarHook.edgeOffset(128, 296), 0f);
+        assertEquals(0f, GlassTopBarHook.edgeOffset(441, 441), 0f);
+    }
+
+    @Test public void onlyRightAlignedProfilePopupMatches() {
+        org.junit.Assert.assertTrue(GlassMenuHook.rightMenu(1440,810,630,1704,296,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.rightMenu(1440,0,900,526,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.rightMenu(1440,0,1440,2992,128,296,3));
     }
 
     @Test public void portraitReelFillsExposedAreaWithoutZoom() {

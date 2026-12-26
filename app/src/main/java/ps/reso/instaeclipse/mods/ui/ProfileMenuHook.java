@@ -898,7 +898,9 @@ public final class ProfileMenuHook {
         final ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
                 ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(dark);
         final int surfaceColor = ui.bg;
-        final int tileColor = ui.field;
+        final boolean glassActions = GlassMenuHook.on()
+                && GlassConfig.resolve(GlassConfig.Surface.SHEETS).style != GlassConfig.Style.SOLID;
+        final int tileColor = glassActions ? android.graphics.Color.TRANSPARENT : ui.field;
         final int onSurface = ui.text;
         final int onSurfaceVariant = ui.sub;
         final int outlineVariant = ui.line;
@@ -922,7 +924,7 @@ public final class ProfileMenuHook {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutDirection(anchor.getLayoutDirection());
         ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.markModuleDialogView(card);
-        card.setElevation(10f * d);
+        card.setElevation(glassActions ? 0f : 10f * d);
         card.setClipToOutline(true);
         card.setOutlineProvider(new android.view.ViewOutlineProvider() {
             @Override
@@ -974,6 +976,7 @@ public final class ProfileMenuHook {
                 }
             };
             scroll.setVerticalScrollBarEnabled(false);
+            if (glassActions) scroll.setBackground(null);
             scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
 
             LinearLayout rows = new LinearLayout(a);

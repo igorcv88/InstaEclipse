@@ -5,6 +5,13 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void profileRejectsNeighbouringPagerLists() {
+        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(-1440, 1440, 1440));
+        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(1440, 1440, 1440));
+        org.junit.Assert.assertTrue(GlassTopBarHook.onProfilePage(0, 1440, 1440));
+        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(0, 476, 1440));
+    }
+
     @Test public void profileIncludesClockOnlyForSmallInsets() {
         assertEquals(128, GlassTopBarHook.clockReach(128, 3f));
         assertEquals(0, GlassTopBarHook.clockReach(441, 3f));

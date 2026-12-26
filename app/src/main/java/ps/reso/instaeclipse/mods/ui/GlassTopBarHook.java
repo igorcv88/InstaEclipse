@@ -550,7 +550,7 @@ public final class GlassTopBarHook {
      */
     private static final class PageBar {
         static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2, INBOX = 3;
-        private static int exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId, inboxBarId, inboxListId;
+        private static int pagerId, clipsGridId, exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId, inboxBarId, inboxListId;
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
         private static final java.util.Set<View> skipped =
                 java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
@@ -596,6 +596,7 @@ public final class GlassTopBarHook {
                 tail.gate = this::kindOn;
                 tail.edgeSource = new WeakReference<>(source);
                 tail.profileGradient = true;
+                tail.insetInbox = kind == INBOX;
                 tail.hideWhenNested = true;
                 tail.lensEdge = false;
                 tail.fadeFraction = 1f;
@@ -624,6 +625,8 @@ public final class GlassTopBarHook {
             profileHeaderId = r.getIdentifier("profile_header_container", "id", pkg);
             coordinatorId = r.getIdentifier("coordinator_root_layout", "id", pkg);
             appBarId = r.getIdentifier("tab_appbar", "id", pkg);
+            pagerId = r.getIdentifier("profile_viewpager", "id", pkg);
+            clipsGridId = r.getIdentifier("clips_grid_recyclerview", "id", pkg);
             tabsId = r.getIdentifier("profile_tabs_container", "id", pkg);
             searchHintsId = r.getIdentifier("action_bar_search_hints_text_layout", "id", pkg);
             searchEditId = r.getIdentifier("action_bar_search_edit_text", "id", pkg);
@@ -1051,6 +1054,23 @@ public final class GlassTopBarHook {
 
         private final GlassLook.Damage damage = new GlassLook.Damage();
         private final GlassPinnedBar pinned = new GlassPinnedBar();
+        private View visibleGrid(View node, int left, int width, int depth) {
+            if (node == null || depth > 5 || !node.isShown() || node.getAlpha() <= .01f) return null;
+            int id = node.getId();
+            if (id == android.R.id.list || (clipsGridId != 0 && id == clipsGridId)
+                    || node.getClass().getSimpleName().endsWith("RecyclerView")) {
+                node.getLocationInWindow(at);
+                return onProfilePage(at[0] - left, node.getWidth(), width) ? node : null;
+            }
+            if (node instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View match = visibleGrid(group.getChildAt(i), left, width, depth + 1);
+                    if (match != null) return match;
+                }
+            }
+            return null;
+        }
+
         private final GridHistory history = new GridHistory();
         private int lastGridY = Integer.MIN_VALUE;
         private WeakReference<View> gridRef = new WeakReference<>(null);
@@ -1086,12 +1106,16 @@ public final class GlassTopBarHook {
                     // The regular full-bleed profile still uses normal sibling sampling.
                     if (appBar.getParent() instanceof View coordinator && coordinator.getTop() > 0
                             && tabs.getBackground() instanceof TopGlass pane) {
-                        View grid = gridRef.get();
-                        if (grid == null || !grid.isAttachedToWindow() || !grid.isShown()
-                                || !inside(grid, coordinator)) {
-                            grid = coordinator.findViewById(android.R.id.list);
-                            gridRef = new WeakReference<>(grid != null && grid.isShown()
-                                    && !inside(grid, appBar) ? grid : null);
+                        tabs.getLocationInWindow(at);
+                        int left = at[0];
+                        View pager = pagerId == 0 ? null : coordinator.findViewById(pagerId);
+                        View grid = visibleGrid(pager != null ? pager : coordinator, left, tabs.getWidth(), 0);
+                        if (grid != gridRef.get()) {
+                            history.clear();
+                            gridRef = new WeakReference<>(grid);
+                            lastGridY = Integer.MIN_VALUE;
+                            if (host != null) host.invalidate();
+                            tabs.invalidate();
                         }
                         TopGlass title = glasses.get(0);
                         pane.edgeSource = title.edgeSource = gridRef;
@@ -1365,6 +1389,10 @@ public final class GlassTopBarHook {
      * {@link GlassConfig} and {@link GlassLook}.
      */
     static volatile String lastTopSource = "not drawn";
+    static boolean onProfilePage(int offset, int width, int viewport) {
+        return viewport > 0 && width >= .85f * viewport && Math.abs(offset) <= .2f * viewport;
+    }
+
     static int clockReach(int y, float density) {
         return y > 0 && y <= 80f * density ? y : 0;
     }
@@ -1396,7 +1424,11 @@ public final class GlassTopBarHook {
                 clear();
                 return 0;
             }
-            View first = grid.getChildAt(0), second = grid.getChildAt(1);
+            View first = grid.getChildAt(0);
+            int columns = 1;
+            while (columns < grid.getChildCount() && grid.getChildAt(columns).getTop() < first.getBottom())
+                columns++;
+            View second = columns < grid.getChildCount() ? grid.getChildAt(columns) : null;
             if (owner.get() != grid || width != grid.getWidth() || span != reach
                     || !grid.canScrollVertically(-1)) clear();
             owner = new WeakReference<>(grid);
@@ -1409,7 +1441,7 @@ public final class GlassTopBarHook {
                     earlier.add(previous);
                     previous = outgoing;
                     outgoing = null;
-                } else if (leading.get() == second) {
+                } else if (second != null && leading.get() == second) {
                     outgoing = previous;
                     previous = earlier.isEmpty() ? null : earlier.remove(earlier.size() - 1);
                 } else {
@@ -1419,16 +1451,22 @@ public final class GlassTopBarHook {
                 leading = new WeakReference<>(first);
             }
             if (next.get() != second) next = new WeakReference<>(second);
-            if (outgoing == null && y < 0 && first.getWidth() == width && first.getHeight() >= reach
-                    && second.getTop() == first.getBottom()) {
+            if (outgoing == null && y < 0 && first.getHeight() >= reach && second != null
+                    && second.getTop() - first.getBottom() < reach / 5) {
                 RenderNode node = new RenderNode("ie_profile_row_end");
                 int w = (width + 1) / 2, h = (reach + 1) / 2;
                 node.setPosition(0, 0, w, h);
                 RecordingCanvas canvas = node.beginRecording(w, h);
                 try {
                     canvas.scale(w / (float)width, h / (float)reach);
-                    canvas.translate(0, reach - first.getHeight());
-                    GlassLook.drawSkippingVideo(canvas, first);
+                    canvas.translate(0, reach - second.getTop());
+                    for (int i = 0; i < columns; i++) {
+                        View cell = grid.getChildAt(i);
+                        int saved = canvas.save();
+                        canvas.translate(cell.getX(), cell.getY());
+                        GlassLook.drawSkippingVideo(canvas, cell);
+                        canvas.restoreToCount(saved);
+                    }
                 } finally { node.endRecording(); }
                 outgoing = node;
             }
@@ -1696,7 +1734,7 @@ public final class GlassTopBarHook {
                     : (p.blur > 0 ? p.blurDp() + (edge || p.style == GlassConfig.Style.CLEAR ? 2f : 8f) : 0f);
             // Compose starts below the title. Diffuse the actual edge over a
             // wider kernel without translating the avatars into the header.
-            if (insetInbox && blurDp > 0f) blurDp = Math.max(blurDp, 34f);
+            if (insetInbox && blurDp > 0f) blurDp = Math.min(blurDp, 16f);
             int m = Math.max(Math.round(GlassLook.MARGIN_DP * density),
                     Math.min(Math.round(64f * density), Math.round(blurDp * 2f * density)));
             // The bar's lower edge is a lens like every other glass ({@code edge}); status strips
@@ -1705,7 +1743,7 @@ public final class GlassTopBarHook {
             // half) of its size, so the GPU blurs far fewer pixels on every scrolled frame.
             float blurPx = blurDp * density;
             if (insetInbox) m = Math.round(72f * density);
-            int down = insetInbox ? 4 : history != null ? 2 : blurPx >= 24f ? 3 : blurPx >= 12f ? 2 : 1;
+            int down = insetInbox ? 2 : history != null ? 2 : blurPx >= 24f ? 3 : blurPx >= 12f ? 2 : 1;
             int key = ((p.effectFingerprint() * 31) ^ (heavy ? 2 : 0) ^ (edge ? 4 : 0)) * 7 + down;
             boolean moved = false;
             if (edge) {
@@ -1755,7 +1793,7 @@ public final class GlassTopBarHook {
             RecordingCanvas rc = blur.beginRecording(sw, sh);
             recording++;
             try {
-                if (!profileGradient) rc.drawColor(opaque);
+                if (!profileGradient || history != null && edgeWeight >= 1f) rc.drawColor(opaque);
                 if (down > 1) rc.scale(1f / down, 1f / down);
                 if (backdropOwnRect) rc.clipRect(0, m, bw, m + h);
                 boolean previousTexture = GlassLook.sawTextureVideo;
@@ -1790,14 +1828,14 @@ public final class GlassTopBarHook {
         // so only the part under the soft tail is available on an inset inbox.
         private boolean sampleEdge(Canvas rc, View hostView, float ox, float oy, int margin, int height) {
             View source = edgeSource == null ? null : edgeSource.get();
-            if (headerSource != null && (edgeWeight < 1f || history == null || history.previous == null)) {
+            if (headerSource != null && (edgeWeight < 1f || source == null)) {
                 View header = headerSource.get();
                 if (header != null && header.isShown() && !inside(hostView, header)) {
                     header.getLocationInWindow(other);
                     int layer = rc.save();
                     try {
                         rc.saveLayerAlpha(0, 0, hostView.getWidth() + 2 * margin, height + 2 * margin,
-                                history == null || history.previous == null ? 255 : Math.round(255 * (1f - edgeWeight)));
+                                source == null ? 255 : Math.round(255 * (1f - edgeWeight)));
                         rc.translate(other[0] - ox - header.getScrollX(), other[1] - oy - header.getScrollY());
                         GlassLook.drawSkippingVideo(rc, header);
                     } finally { rc.restoreToCount(layer); }
@@ -1814,9 +1852,15 @@ public final class GlassTopBarHook {
                 if (edgeWeight < 1f)
                     rc.saveLayerAlpha(0, 0, source.getWidth() + 2 * margin, height + 2 * margin,
                             Math.round(255 * edgeWeight));
+                // Use the same boundary for both halves of the gradient.
+                // When no prior row exists, fill only the missing part behind the bars.
+                if (Build.VERSION.SDK_INT >= 31 && (insetInbox || history != null && history.previous == null)) {
+                    float end = history == null ? dy : dy + Math.min(0, history.y);
+                    if (end > 0f) drawEdgeColour(rc, source, dx, dy, end);
+                }
                 // Attached grid rows may really extend above the RecyclerView.
                 // Replay just that clipped region, never a copy of the next row.
-                if (source.getId() == android.R.id.list && source instanceof ViewGroup grid && dy > 0f) {
+                if (history != null && source instanceof ViewGroup grid && dy > 0f) {
                     int above = rc.save();
                     if (history != null) history.draw(rc, grid, dx, dy);
                     rc.clipRect(dx, 0f, dx + grid.getWidth(), dy);
@@ -1834,29 +1878,6 @@ public final class GlassTopBarHook {
                     }
                     rc.restoreToCount(above);
                 }
-                if (insetInbox && dy >= height && dy <= height + 2 * margin) {
-                    // Collapse the first 112dp into a low-frequency colour field.
-                    // A second pass over the viewport itself keeps rows at their true Y.
-                    if (Build.VERSION.SDK_INT >= 31) {
-                        if (ambientNode == null) {
-                            RenderNode node = new RenderNode("ie_inbox_ambient");
-                            node.setPosition(0, 0, 48, 8);
-                            node.setRenderEffect(RenderEffect.createBlurEffect(4f, 7f, android.graphics.Shader.TileMode.CLAMP));
-                            ambientNode = node;
-                        }
-                        RenderNode node = (RenderNode) ambientNode;
-                        RecordingCanvas field = node.beginRecording(48, 8);
-                        try {
-                            field.scale(48f / source.getWidth(), 8f / (112f * density));
-                            GlassLook.drawSkippingVideo(field, source);
-                        } finally { node.endRecording(); }
-                        int ambient = rc.save();
-                        rc.translate(dx, 0);
-                        rc.scale(source.getWidth() / 48f, dy / 8f);
-                        rc.drawRenderNode(node);
-                        rc.restoreToCount(ambient);
-                    }
-                }
                 if (dy < height + 2 * margin) {
                     rc.translate(dx, dy);
                     rc.clipRect(0, 0, source.getWidth(), source.getHeight());
@@ -1865,6 +1886,29 @@ public final class GlassTopBarHook {
                 }
             } finally { rc.restoreToCount(save); }
             return true;
+        }
+
+        @android.annotation.TargetApi(31)
+        private void drawEdgeColour(Canvas rc, View source, float x, float boundary, float end) {
+            if (ambientNode == null) {
+                RenderNode node = new RenderNode("ie_edge_colour");
+                node.setPosition(0, 0, 96, 24);
+                node.setRenderEffect(RenderEffect.createBlurEffect(1.8f, 8f, android.graphics.Shader.TileMode.CLAMP));
+                ambientNode = node;
+            }
+            RenderNode node = (RenderNode) ambientNode;
+            RecordingCanvas field = node.beginRecording(96, 24);
+            try {
+                field.scale(96f / source.getWidth(), 24f / ((insetInbox ? 64f : 104f) * density));
+                GlassLook.drawSkippingVideo(field, source);
+            } finally { node.endRecording(); }
+            float span = (insetInbox ? 56f : 148f) * density;
+            int saved = rc.save();
+            rc.clipRect(x, 0, x + source.getWidth(), end);
+            rc.translate(x, boundary - span);
+            rc.scale(source.getWidth() / 96f, span / 24f);
+            rc.drawRenderNode(node);
+            rc.restoreToCount(saved);
         }
 
         private void drawBehind(Canvas rc, View branch, float ox, float oy, int bw, int bh) {

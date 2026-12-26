@@ -1,10 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# InstaEclipse PR #15 — Coletor por etapas independentes (s/n) [pr15-etapas-r2].
-# Todos os comandos su usam </dev/null para nunca roubar stdin do read no Termux.
-# Baixar:
-#   curl -fsSL https://raw.githubusercontent.com/igorcv88/InstaEclipse/ccr-a7b4f789-7019n8/scripts/IE_PR15_Etapas.sh -o /sdcard/Download/IE_PR15_Etapas.sh && chmod +x /sdcard/Download/IE_PR15_Etapas.sh
-# Rodar:
-#   bash /sdcard/Download/IE_PR15_Etapas.sh
+# InstaEclipse PR #15 — Coletor por etapas independentes (s/n ou por número) [pr15-etapas-r3].
+# Uso interativo:   bash ~/IE_PR15_Etapas.sh
+# Uso direto:       bash ~/IE_PR15_Etapas.sh 7        (ou: 1 3 5 7)
 set -u
 umask 077
 
@@ -17,6 +14,15 @@ su -c id </dev/null >/dev/null 2>&1 || { echo 'Root (su) indisponível no Termux
 
 LOG_MIRROR="/data/user/0/ps.reso.instaeclipse/files/ig_logs/com.instagram.android.log"
 LOG_HOST="/data/user/0/com.instagram.android/files/instaeclipse_logging.log"
+
+read_tty() {
+    local _var="$1"
+    if [ -r /dev/tty ]; then
+        IFS= read -r "$_var" </dev/tty
+    else
+        IFS= read -r "$_var"
+    fi
+}
 
 pick_log_file() {
     if su -c "test -s '$LOG_MIRROR'" </dev/null 2>/dev/null; then
@@ -77,16 +83,27 @@ dump_screen_state() {
     su -c "rm -f $xml" </dev/null 2>/dev/null
 }
 
-ask_yes() {
-    local prompt="$1"
+SELECTED_STAGES=" $* "
+stage_wanted() {
+    local num="$1"
+    local prompt="$2"
+    if [ "$#" -ge 2 ] && [ "${SELECTED_STAGES# }" != "" ]; then
+        case "$SELECTED_STAGES" in
+            *" $num "*|*" all "*) return 0 ;;
+            *) return 1 ;;
+        esac
+    fi
     local ans=""
     while true; do
-        printf '\n%s (s/n): ' "$prompt"
-        IFS= read -r ans || return 1
+        printf '\n%s [digite s ou n e aperte Enter]: ' "$prompt"
+        if ! read_tty ans; then
+            printf '\n(entrada encerrada; pulando)\n'
+            return 1
+        fi
         case "$ans" in
             s|S|y|Y) return 0 ;;
-            n|N|"") return 1 ;;
-            *) printf 'Digite s ou n.\n' ;;
+            n|N) return 1 ;;
+            *) printf 'Responda apenas s (sim) ou n (não).\n' ;;
         esac
     done
 }
@@ -95,13 +112,13 @@ run_visual_stage() {
     local title="$1"
     local hint="$2"
     local wait_sec="${3:-6}"
-    local lf start_l
+    local lf start_l _tmp
     lf="$(pick_log_file)"
     start_l="$(log_line_count "$lf")"
 
     printf '\n==> [%s]\n%s\n' "$title" "$hint"
-    printf 'Pressione Enter aqui e mude para o Instagram (captura automática em %ds)... ' "$wait_sec"
-    IFS= read -r _ || true
+    printf 'Aperte Enter aqui e mude para o Instagram (captura automática em %ds)... ' "$wait_sec"
+    read_tty _tmp || true
     for i in $(seq "$wait_sec" -1 1); do
         printf '%d... ' "$i"
         sleep 1
@@ -120,7 +137,7 @@ run_visual_stage() {
 }
 
 run_direct_stage() {
-    local lf start_l raw pidfile since previous reader detach
+    local lf start_l raw pidfile since previous reader detach _tmp
     lf="$(pick_log_file)"
     start_l="$(log_line_count "$lf")"
     raw="$(mktemp)"
@@ -133,8 +150,8 @@ run_direct_stage() {
     reader=$!
 
     printf '\n==> [Directs: Lista + Conversa com Efêmera/Unsent]\n'
-    printf '1) Pressione Enter aqui e mude para a LISTA DE DIRECTS (captura automática em 6s)... '
-    IFS= read -r _ || true
+    printf '1) Aperte Enter aqui e mude para a LISTA DE DIRECTS (captura automática em 6s)... '
+    read_tty _tmp || true
     for i in 6 5 4 3 2 1; do printf '%d... ' "$i"; sleep 1; done
     printf '\nCapturando Lista de Directs...\n'
     {
@@ -144,8 +161,8 @@ run_direct_stage() {
         echo "========================================"
         dump_screen_state "Directs Lista"
     } >>"$txt"
-    printf 'Lista capturada! Agora abra a conversa com foto/vídeo efêmero, role até ele, e depois volte aqui e pressione Enter: '
-    IFS= read -r _ || true
+    printf 'Lista capturada! Agora abra a conversa com foto/vídeo efêmero, role até os balões, e volte aqui para apertar Enter: '
+    read_tty _tmp || true
 
     su -c "kill \$(cat $pidfile) 2>/dev/null; rm -f $pidfile" </dev/null >/dev/null 2>&1
     kill "$reader" 2>/dev/null
@@ -180,44 +197,44 @@ run_direct_stage() {
 
 : >"$txt"
 {
-    echo "collector=pr15-etapas-r2"
+    echo "collector=pr15-etapas-r3"
     echo "timestamp=$(date '+%Y-%m-%d %H:%M:%S')"
-    su -c 'dumpsys package com.instagram.android' </dev/null | grep -m2 -E 'versionCode|versionName' | sed 's/^ *//; s/ minSdk.*//'
-    su -c 'dumpsys package ps.reso.instaeclipse' </dev/null | grep -m2 -E 'versionCode|versionName' | sed 's/^ *//; s/ minSdk.*//'
+    su -c 'dumpsys package com.instagram.android 2>/dev/null' </dev/null | awk '/versionCode=|versionName=/{sub(/^ +/,""); sub(/ minSdk.*/,""); print; if (++n>=2) exit}'
+    su -c 'dumpsys package ps.reso.instaeclipse 2>/dev/null' </dev/null | awk '/versionCode=|versionName=/{sub(/^ +/,""); sub(/ minSdk.*/,""); print; if (++n>=2) exit}'
     echo "wm_size=$(su -c 'wm size' </dev/null 2>/dev/null | tr '\n' ' ' | tr -d '\r')"
     echo "wm_density=$(su -c 'wm density' </dev/null 2>/dev/null | tr '\n' ' ' | tr -d '\r')"
     echo "--- PREFS GLASS/DOWNLOAD/STORY ---"
-    su -c "grep -hE '(glass|download|full_screen|theme|oled|permanent|unsent)' /data/user/0/ps.reso.instaeclipse/shared_prefs/*.xml 2>/dev/null" </dev/null | head -n 80 || echo "(prefs indisponível)"
+    su -c "grep -hE '(glass|download|full_screen|theme|oled|permanent|unsent)' /data/user/0/ps.reso.instaeclipse/shared_prefs/*.xml 2>/dev/null | grep -v 'browser_download_url' | head -n 80" </dev/null || echo "(prefs indisponível)"
 } >>"$txt"
 
-printf '\n=== Coletor InstaEclipse PR15 por Etapas Independentes (r2) ===\n'
-printf 'Responda s ou n para cada tela que deseja diagnosticar.\n'
+printf '\n=== Coletor InstaEclipse PR15 por Etapas Independentes (r3) ===\n'
+printf 'Dica: você também pode passar os números direto, ex: bash ~/IE_PR15_Etapas.sh 7\n'
 
-if ask_yes "1) Feed / Posts (botão de download + barra superior + indicador inferior)"; then
+if stage_wanted 1 "1) Feed / Posts (botão de download + barra superior + indicador inferior)"; then
     run_visual_stage "Feed Posts" "Deixe o Feed aberto em um post onde o botão de download sumiu ou o vidro/indicador falhou." 6
 fi
 
-if ask_yes "2) Reels (comentários, salvar, about ou botões)"; then
+if stage_wanted 2 "2) Reels (comentários, salvar, about ou botões)"; then
     run_visual_stage "Reels" "Deixe o Reels aberto (com comentários, salvar, about ou coluna de botões visível)." 6
 fi
 
-if ask_yes "3) Stories (barra de reply / botões inferiores)"; then
+if stage_wanted 3 "3) Stories (barra de reply / botões inferiores)"; then
     run_visual_stage "Stories Barra" "Deixe um Story aberto mostrando a barra de reply e botões inferiores." 6
 fi
 
-if ask_yes "4) Stories (menu More Options / About this story)"; then
+if stage_wanted 4 "4) Stories (menu More Options / About this story)"; then
     run_visual_stage "Stories Menu" "Deixe o menu More Options (About this story) aberto." 6
 fi
 
-if ask_yes "5) Perfil de OUTRO usuário (rolado, mostrando header + barra de categorias)"; then
+if stage_wanted 5 "5) Perfil de OUTRO usuário (rolado, mostrando header + barra de categorias)"; then
     run_visual_stage "Perfil Outro Rolado" "Abra o perfil de OUTRO usuário e role para baixo até a barra de categorias encostar no topo." 6
 fi
 
-if ask_yes "6) Perfil (menu Analisar ou menu ... aberto)"; then
+if stage_wanted 6 "6) Perfil (menu Analisar ou menu ... aberto)"; then
     run_visual_stage "Perfil Menu" "Abra o menu Analisar (setinha esquerda) ou o menu ... (3 pontinhos) no perfil." 6
 fi
 
-if ask_yes "7) Directs (lista de conversas + conversa com visualização única)"; then
+if stage_wanted 7 "7) Directs (lista de conversas + conversa com visualização única)"; then
     run_direct_stage
 fi
 

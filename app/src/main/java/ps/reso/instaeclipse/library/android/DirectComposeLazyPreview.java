@@ -57,6 +57,7 @@ final class DirectComposeLazyPreview {
     private static final int MAX_ATTACH_TRIES = 12;
     private static final long ATTACH_RETRY_MS = 250L;
 
+    private static ClassLoader hostLoader;
     private static Class<?> modelClass;
     private static Field typeField, senderField, modelThreadField, threadKeyIdField;
     private static Method serverIdMethod, clientContextMethod;
@@ -87,6 +88,7 @@ final class DirectComposeLazyPreview {
         Field modelThread = field(base, IgNames.m("0DKm.A0T"));
         Field threadKeyId = field(modelThread.getType(), "A00");
 
+        hostLoader = loader;
         modelClass = model;
         typeField = type;
         senderField = sender;
@@ -96,12 +98,18 @@ final class DirectComposeLazyPreview {
         threadKeyIdField = threadKeyId;
         installed = true;
 
-        ComposeLazyRowExpander.install(loader);
         CurrentThreadTracker.install(loader);
         CurrentThreadTracker.addScreenListener(screen -> {
             if (FeatureFlags.directMediaLibrary) attachWhenReady(new WeakReference<>(screen), 0);
         });
         ModuleLog.line("(InstaEclipse | MediaLibrary) compose lazy inline installed");
+    }
+
+    private static void ensureExpanderInstalled() {
+        ClassLoader loader = hostLoader;
+        if (loader != null && !ComposeLazyRowExpander.isInstalled()) {
+            ComposeLazyRowExpander.install(loader);
+        }
     }
 
     private static void attachWhenReady(WeakReference<View> screenRef, int tries) {
@@ -332,6 +340,7 @@ final class DirectComposeLazyPreview {
     private static final class LazyOverlay extends Drawable
             implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
         private static final long FOREGROUND_CHECK_INTERVAL_MS = 250L;
+        private static final long EMPTY_SCAN_INTERVAL_MS = 50L;
 
         private final View host;
         private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -344,6 +353,12 @@ final class DirectComposeLazyPreview {
         private Activity currentActivity;
         private CurrentConversation.Snapshot currentForeground;
         private long lastForegroundCheckMs;
+        private long lastEmptyScanMs;
+        private int lastVisibleCount;
+        private long perfWindowStartMs;
+        private long perfTotalNs;
+        private long perfMaxNs;
+        private int perfFrames;
         private BubbleTap activeTap;
         private Entry activeEntry;
 
@@ -356,6 +371,12 @@ final class DirectComposeLazyPreview {
             host.getOverlay().add(this);
             host.addOnAttachStateChangeListener(this);
             if (host.isAttachedToWindow()) onViewAttachedToWindow(host);
+        }
+
+        private void invalidateOverlay() {
+            int w = host.getWidth(), h = host.getHeight();
+            if (w > 0 && h > 0) setBounds(0, 0, w, h);
+            invalidateSelf();
         }
 
         @Override public void onViewAttachedToWindow(View v) {
@@ -376,10 +397,12 @@ final class DirectComposeLazyPreview {
             currentActivity = null;
             currentForeground = null;
             lastForegroundCheckMs = 0L;
+            lastEmptyScanMs = 0L;
+            lastVisibleCount = 0;
             activeTap = null;
             activeEntry = null;
             ComposeLazyRowExpander.clear();
-            if (invalidate && hadAnything) host.invalidate();
+            if (invalidate && hadAnything) invalidateOverlay();
         }
 
         private void hideRendered() {
@@ -387,7 +410,7 @@ final class DirectComposeLazyPreview {
                 rendered = Collections.emptyList();
                 activeTap = null;
                 activeEntry = null;
-                host.invalidate();
+                invalidateOverlay();
             }
         }
 
@@ -401,6 +424,13 @@ final class DirectComposeLazyPreview {
                 return true;
             }
             long nowMs = android.os.SystemClock.uptimeMillis();
+            if (lastVisibleCount == 0 && rendered.isEmpty()
+                    && currentForeground != null && nowMs - lastEmptyScanMs < EMPTY_SCAN_INTERVAL_MS) {
+                return true;
+            }
+            boolean tracePerf = DirectTrace.enabled();
+            long t0 = tracePerf ? System.nanoTime() : 0L;
+
             Activity activity = currentActivity != null ? currentActivity : DirectInlinePreview.activity(host.getContext());
             CurrentConversation.Snapshot foreground = currentForeground;
             if (foreground == null || activity == null
@@ -424,6 +454,7 @@ final class DirectComposeLazyPreview {
                 rendered = Collections.emptyList();
                 activeTap = null;
                 activeEntry = null;
+                lastVisibleCount = 0;
                 currentOpenId = foreground.openId;
                 ComposeLazyRowExpander.enterOpen(currentOpenId);
             }
@@ -431,18 +462,26 @@ final class DirectComposeLazyPreview {
             currentForeground = foreground;
 
             List<ComposeChatRows.Row> visible = ComposeChatRows.rows(host, DirectComposeLazyPreview::isEphemeralMessage);
+            lastVisibleCount = visible.size();
+            if (visible.isEmpty()) {
+                lastEmptyScanMs = nowMs;
+                hideRendered();
+                recordPerf(tracePerf, t0, nowMs, 0);
+                return true;
+            }
             float dp = host.getResources().getDisplayMetrics().density;
             int hostWidth = host.getWidth();
             int hostHeight = host.getHeight();
             float compactCutoff = 100f * dp;
             float edgeSlop = Math.max(4f, 4f * dp);
-            List<Rendered> nextRendered = visible.isEmpty() ? Collections.emptyList() : new ArrayList<>(visible.size());
+            List<Rendered> nextRendered = new ArrayList<>(visible.size());
             boolean needsRemeasure = false;
             boolean expanderInstalled = ComposeLazyRowExpander.isInstalled();
 
             for (ComposeChatRows.Row row : visible) {
                 Entry entry = resolveEntry(activity, foreground, row.message, row.bottom - row.top);
                 if (entry == null) continue;
+                expanderInstalled = ComposeLazyRowExpander.isInstalled();
                 float top = row.top;
                 float bottom = row.bottom;
                 float rowHeight = bottom - top;
@@ -495,9 +534,30 @@ final class DirectComposeLazyPreview {
             }
             if (!sameRendered(rendered, nextRendered)) {
                 rendered = nextRendered;
-                host.invalidate();
+                invalidateOverlay();
             }
+            recordPerf(tracePerf, t0, nowMs, visible.size());
             return true;
+        }
+
+        private void recordPerf(boolean tracePerf, long t0, long nowMs, int visibleCount) {
+            if (!tracePerf) return;
+            long dt = System.nanoTime() - t0;
+            perfTotalNs += dt;
+            if (dt > perfMaxNs) perfMaxNs = dt;
+            perfFrames++;
+            if (perfWindowStartMs == 0L) perfWindowStartMs = nowMs;
+            if (nowMs - perfWindowStartMs >= 2000L && perfFrames > 0) {
+                long avgUs = (perfTotalNs / perfFrames) / 1000L;
+                long maxUs = perfMaxNs / 1000L;
+                DirectTrace.summary("inline_lazy_perf", "frames=" + perfFrames
+                        + " avg_us=" + avgUs + " max_us=" + maxUs
+                        + " vis=" + visibleCount + " exp=" + ComposeLazyRowExpander.isInstalled());
+                perfWindowStartMs = nowMs;
+                perfTotalNs = 0L;
+                perfMaxNs = 0L;
+                perfFrames = 0;
+            }
         }
 
         private Entry resolveEntry(Activity activity, CurrentConversation.Snapshot foreground,
@@ -508,6 +568,7 @@ final class DirectComposeLazyPreview {
                 Object kind = typeField.get(message);
                 String kindName = kind instanceof Enum<?> e ? e.name() : String.valueOf(kind);
                 if (!isEphemeralKind(kindName)) return null;
+                ensureExpanderInstalled();
                 String key = (String) serverIdMethod.invoke(message);
                 String local = (String) clientContextMethod.invoke(message);
                 String sender = (String) senderField.get(message);
@@ -565,7 +626,8 @@ final class DirectComposeLazyPreview {
                                         }
                                     }
                                 }
-                                host.invalidate();
+                                lastEmptyScanMs = 0L;
+                                invalidateOverlay();
                             }
                             if (copy != null && copy.viewOnce && !entry.presentedReported) {
                                 entry.presentedReported = true;

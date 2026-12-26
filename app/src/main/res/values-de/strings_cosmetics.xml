@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Kosmetik</string>
+    <string name="cos_hint">Wie Instagram aussieht und sich bewegt: Figuren, Likes, Story-Ringe, Schriften und Emoji.</string>
+    <string name="cos_characters">Figuren</string>
+    <string name="cos_studio_hint">Wähle einen Ort, dann eine Karte. Halte eine Karte gedrückt, um sie in Bewegung zu sehen, genau wie in Instagram.</string>
+    <string name="cos_show_in">Zeigen in</string>
+    <string name="cos_like_in_instagram">Instagrams eigene Like-Animationen wählst du im Instagram-Menü unter Kosmetik.</string>
+</resources>

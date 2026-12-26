@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">هل تريد الاحتفاظ بإنستغرام المعدّل؟</string>
+    <string name="patch_leave_body">لم يُثبَّت بعد. احتفظ به ليعرضه عليك المعدِّل في المرة القادمة، أو احذفه لتحرير %1$s.</string>
+    <string name="patch_leave_keep">احتفظ به لاحقًا</string>
+    <string name="patch_leave_delete">احذفه</string>
+    <string name="patch_leave_stay">ابقَ هنا</string>
+    <string name="patch_earlier_title">إنستغرام معدّل من قبل</string>
+    <string name="patch_earlier_body">إنستغرام %1$s معدّل وجاهز. ثبّته الآن، أو احذفه لتحرير %2$s.</string>
+    <string name="patch_earlier_sub">إنستغرام %1$s، %2$s</string>
+    <string name="patch_earlier_deleted">تم حذف الملف المعدّل.</string>
+</resources>

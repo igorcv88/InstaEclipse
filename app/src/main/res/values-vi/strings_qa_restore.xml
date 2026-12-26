@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Bản sao lưu không chứa tệp. Hãy chọn lại: %1$s</string>
+    <string name="restore_repick_font">Phông chữ tùy chỉnh</string>
+    <string name="restore_repick_emoji">Emoji tùy chỉnh</string>
+    <string name="restore_repick_wallpaper">Hình nền trò chuyện riêng</string>
+    <string name="restore_repick_picture">Ảnh của bạn</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">إيقاف %1$s؟</string>
+    <string name="lock_safety_ask_message">طلب تطبيق InstaEclipse إيقاف هذا القفل. أدخل رمز المرور للسماح بذلك.</string>
+    <string name="lock_safety_turn_off">إيقاف</string>
+    <string name="lock_safety_turned_off">تم إيقاف %1$s</string>
+    <string name="lock_safety_kept_on">يبقى %1$s مفعّلًا</string>
+    <string name="lock_safety_set_first">عيّن رمز مرور أولًا. لا يعمل القفل إلا بعد تعيين رمز.</string>
+    <string name="lock_safety_not_active">غير مفعّل: عيّن رمز مرور في Instagram أولًا</string>
+    <string name="lock_safety_confirm_in_ig">أدخل رمز المرور في Instagram لإيقاف هذا</string>
+    <string name="lock_safety_open_ig">افتح Instagram لإيقاف هذا. سيطلب رمز المرور هناك.</string>
+    <string name="lock_safety_restore_kept">الأقفال المفعّلة تبقى مفعّلة. لإيقاف أحدها استخدم Instagram، فهو يطلب رمز المرور.</string>
+    <string name="lock_safety_restore_not_active">النسخة الاحتياطية لا تحمل رمز المرور أبدًا. لا تعمل الأقفال المستعادة إلا بعد تعيين رمز مرور في Instagram.</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">تعذّرت قراءة هذا الملف. يمكن أن يحتوي ملف الإعدادات على 200,000 حرف كحد أقصى.</string>
+    <string name="qa_dl_bad_request">تعذّرت قراءة الوسائط المحددة</string>
+    <string name="qa_dl_save_failed">تعذّر حفظ الملف</string>
+    <string name="qa_export_failed">تعذّر إكمال التصدير</string>
+    <string name="qa_translate_chooser">ترجمة</string>
+    <string name="qa_hue_a11y">درجة اللون، %1$s</string>
+    <string name="qa_companion_unreachable">تعذّر الوصول إلى تطبيق InstaEclipse. ثبّت InstaEclipse أو افتحه، ثم حاول مرة أخرى.</string>
+    <string name="qa_companion_busy">InstaEclipse مشغول. حاول مرة أخرى بعد قليل.</string>
+    <string name="qa_companion_failed">تعذّر على InstaEclipse تنفيذ ذلك. حاول مرة أخرى.</string>
+    <string name="qa_companion_denied">لم يسمح InstaEclipse بهذا. افتح InstaEclipse وتأكد من أن نسخة Instagram هذه معتمدة.</string>
+    <string name="qa_companion_open_screen">ارجع إلى تلك الشاشة وحاول مرة أخرى.</string>
+    <string name="qa_companion_bad_request">تعذّرت قراءة هذا الطلب. حاول مرة أخرى.</string>
+    <string name="qa_ig_no_answer">لم يستجب Instagram. افتح Instagram وحاول مرة أخرى.</string>
+    <string name="qa_config_none">لا توجد إعدادات مطوّر في Instagram بعد. استورد ملفًا أولًا.</string>
+    <string name="qa_config_export_failed">تعذّر على Instagram قراءة إعدادات المطوّر.</string>
+    <string name="qa_ig_follow_words">متابعة|متابعة بالمثل|رد المتابعة</string>
+    <string name="qa_ig_message">مراسلة|رسالة</string>
+    <string name="qa_ig_edit_profile">تعديل الملف الشخصي</string>
+    <string name="qa_ig_share_profile">مشاركة الملف الشخصي</string>
+    <string name="qa_ig_options_words">خيارات|المزيد من الخيارات</string>
+    <string name="qa_ig_note_prompt">مزاج اليوم...</string>
+    <string name="qa_legacy_hide_save">إخفاء زر الحفظ في كل مكان</string>
+    <string name="qa_legacy_hide_save_sub">مفتاح قديم. يزيل زر الحفظ من كل المنشورات، مثل خياري الحفظ أعلاه معًا.</string>
+    <string name="qa_legacy_hide_repost">إخفاء زر إعادة النشر في كل مكان</string>
+    <string name="qa_legacy_hide_repost_sub">مفتاح قديم. يزيل زر إعادة النشر من كل المنشورات، مثل خياري إعادة النشر أعلاه معًا.</string>
+    <string name="qa_legacy_highlights">إخفاء القصص المميزة (مفتاح قديم)</string>
+    <string name="qa_legacy_highlights_sub">مفتاح قديم. يعمل مثل إخفاء شريط القصص المميزة أعلاه.</string>
+    <string name="qa_legacy_chat_calls">إخفاء أزرار الاتصال (مفتاح قديم)</string>
+    <string name="qa_legacy_chat_calls_sub">مفتاح قديم. يعمل مثل إخفاء أزرار الاتصال ضمن المزيد من الخيارات.</string>
+</resources>

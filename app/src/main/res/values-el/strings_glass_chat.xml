@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Γυάλινα μηνύματα</string>
+    <string name="ig_glass_chat_bubbles_sub">Οι φούσκες, οι απαντήσεις και οι αντιδράσεις γίνονται γυάλινες. Ενεργοποιεί και τη γυάλινη κεφαλίδα και τη γραμμή μηνυμάτων.</string>
+    <string name="ig_glass_chat_look">Εμφάνιση γυάλινων μηνυμάτων</string>
+    <string name="ig_glass_chat_blur">Ένταση θολώματος</string>
+    <string name="ig_glass_chat_tint">Απόχρωση</string>
+    <string name="ig_glass_chat_tint_theme">Όπως το θέμα</string>
+    <string name="ig_glass_chat_tint_custom">Δικό σου χρώμα</string>
+    <string name="ig_glass_chat_readable">Το κείμενο μένει ευανάγνωστο (WCAG AA) σε κάθε φόντο.</string>
+    <string name="ig_glass_chat_preview_in">Έρχεσαι απόψε;</string>
+    <string name="ig_glass_chat_preview_out">Έρχομαι!</string>
+    <string name="ig_glass_chat_preview_reply">Σου απάντησε</string>
+    <string name="ig_glass_chat_preview_title">Προεπισκόπηση</string>
+</resources>

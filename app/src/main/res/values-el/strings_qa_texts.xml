@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Δεν είναι δυνατή η ανάγνωση αυτού του αρχείου. Ένα αρχείο ρυθμίσεων μπορεί να έχει έως 200.000 χαρακτήρες.</string>
+    <string name="qa_dl_bad_request">δεν ήταν δυνατή η ανάγνωση των επιλεγμένων πολυμέσων</string>
+    <string name="qa_dl_save_failed">δεν ήταν δυνατή η αποθήκευση του αρχείου</string>
+    <string name="qa_export_failed">δεν ήταν δυνατή η ολοκλήρωση της εξαγωγής</string>
+    <string name="qa_translate_chooser">Μετάφραση</string>
+    <string name="qa_hue_a11y">Απόχρωση, %1$s</string>
+    <string name="qa_companion_unreachable">Δεν είναι δυνατή η σύνδεση με την εφαρμογή InstaEclipse. Εγκαταστήστε ή ανοίξτε το InstaEclipse και δοκιμάστε ξανά.</string>
+    <string name="qa_companion_busy">Το InstaEclipse είναι απασχολημένο. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="qa_companion_failed">Το InstaEclipse δεν μπόρεσε να το κάνει. Δοκιμάστε ξανά.</string>
+    <string name="qa_companion_denied">Το InstaEclipse δεν το επέτρεψε. Ανοίξτε το InstaEclipse και ελέγξτε ότι αυτό το Instagram είναι εγκεκριμένο.</string>
+    <string name="qa_companion_open_screen">Επιστρέψτε σε εκείνη την οθόνη και δοκιμάστε ξανά.</string>
+    <string name="qa_companion_bad_request">Δεν ήταν δυνατή η ανάγνωση αυτού του αιτήματος. Δοκιμάστε ξανά.</string>
+    <string name="qa_ig_no_answer">Το Instagram δεν απάντησε. Ανοίξτε το Instagram και δοκιμάστε ξανά.</string>
+    <string name="qa_config_none">Το Instagram δεν έχει ακόμη ρυθμίσεις προγραμματιστή. Εισαγάγετε πρώτα ένα αρχείο.</string>
+    <string name="qa_config_export_failed">Το Instagram δεν μπόρεσε να διαβάσει τις ρυθμίσεις προγραμματιστή.</string>
+    <string name="qa_ig_follow_words">Ακολουθήστε|Ακολουθήστε και εσείς|Ακολούθηση</string>
+    <string name="qa_ig_message">Μήνυμα</string>
+    <string name="qa_ig_edit_profile">Επεξεργασία προφίλ</string>
+    <string name="qa_ig_share_profile">Κοινοποίηση προφίλ</string>
+    <string name="qa_ig_options_words">Επιλογές|Περισσότερες επιλογές</string>
+    <string name="qa_ig_note_prompt">Η διάθεση της ημέρας...</string>
+    <string name="qa_legacy_hide_save">Απόκρυψη Αποθήκευσης παντού</string>
+    <string name="qa_legacy_hide_save_sub">Παλιός διακόπτης. Αφαιρεί το κουμπί Αποθήκευσης από όλες τις δημοσιεύσεις, όπως και οι δύο γραμμές Αποθήκευσης παραπάνω.</string>
+    <string name="qa_legacy_hide_repost">Απόκρυψη Αναδημοσίευσης παντού</string>
+    <string name="qa_legacy_hide_repost_sub">Παλιός διακόπτης. Αφαιρεί το κουμπί Αναδημοσίευσης από όλες τις δημοσιεύσεις, όπως και οι δύο γραμμές Αναδημοσίευσης παραπάνω.</string>
+    <string name="qa_legacy_highlights">Απόκρυψη highlights (παλιός διακόπτης)</string>
+    <string name="qa_legacy_highlights_sub">Παλιός διακόπτης. Λειτουργεί όπως η Απόκρυψη της γραμμής highlights παραπάνω.</string>
+    <string name="qa_legacy_chat_calls">Απόκρυψη κουμπιών κλήσης (παλιός διακόπτης)</string>
+    <string name="qa_legacy_chat_calls_sub">Παλιός διακόπτης. Λειτουργεί όπως η Απόκρυψη κουμπιών κλήσης στις Περισσότερες επιλογές.</string>
+</resources>

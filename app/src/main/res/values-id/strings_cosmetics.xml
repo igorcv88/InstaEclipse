@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Kosmetik</string>
+    <string name="cos_hint">Tampilan dan gerak Instagram: karakter, suka, cincin cerita, font, dan emoji.</string>
+    <string name="cos_characters">Karakter</string>
+    <string name="cos_studio_hint">Pilih tempat, lalu kartu. Tahan kartu untuk melihatnya bergerak, persis seperti di Instagram.</string>
+    <string name="cos_show_in">Tampilkan di</string>
+    <string name="cos_like_in_instagram">Animasi suka bawaan Instagram dipilih di menu dalam Instagram, di bagian Kosmetik.</string>
+</resources>

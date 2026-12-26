@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Glasmeddelanden</string>
+    <string name="ig_glass_chat_bubbles_sub">Bubblor, svar och reaktioner blir glas. Slår även på glasrubriken och meddelandefältet.</string>
+    <string name="ig_glass_chat_look">Utseende för glasmeddelanden</string>
+    <string name="ig_glass_chat_blur">Oskärpa</string>
+    <string name="ig_glass_chat_tint">Ton</string>
+    <string name="ig_glass_chat_tint_theme">Följ temat</string>
+    <string name="ig_glass_chat_tint_custom">Egen färg</string>
+    <string name="ig_glass_chat_readable">Texten förblir läsbar (WCAG AA) på alla bakgrunder.</string>
+    <string name="ig_glass_chat_preview_in">Kommer du ikväll?</string>
+    <string name="ig_glass_chat_preview_out">På väg!</string>
+    <string name="ig_glass_chat_preview_reply">Svarade dig</string>
+    <string name="ig_glass_chat_preview_title">Förhandsvisning</string>
+</resources>

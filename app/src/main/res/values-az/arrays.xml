@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Gecə Tutulması</item>
+        <item>Saf OLED</item>
+        <item>Arktik Şaxta</item>
+        <item>Çəhrayı Qızıl</item>
+        <item>Dərin Okean</item>
+        <item>Meşə Örtüyü</item>
+        <item>Kəhraba Gün Batımı</item>
+        <item>Lavanda Xəyalı</item>
+        <item>Albalı Çiçəyi</item>
+        <item>Kiber Neon</item>
+        <item>Mokko Qəhvə</item>
+        <item>Kral Bənövşəyi</item>
+        <item>Təzə Nanə</item>
+        <item>Şifer Pro</item>
+        <item>Mərcan Rifi</item>
+        <item>Şimal Buzu</item>
+        <item>Qızıl Saat</item>
+        <item>Matrix Yaşılı</item>
+        <item>Ametist Gecəsi</item>
+        <item>Yumşaq Şaftalı</item>
+        <item>Polad Boz</item>
+        <item>Tropik Firuzə</item>
+        <item>Tünd Şərabı</item>
+        <item>Səma Mavisi</item>
+        <item>Qum Təpəsi</item>
+        <item>Bənövşəyi Fırtına</item>
+        <item>Zümrüd Şəhər</item>
+        <item>Zərif Çəhrayı</item>
+        <item>Karbon Lif</item>
+        <item>Qütb Parıltısı</item>
+    </string-array>
+</resources>

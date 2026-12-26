@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_off">Wyłączone</string>
+    <string name="ig_minutes">%1$d min</string>
+    <string name="ig_focus_schedule">Harmonogram skupienia</string>
+    <string name="ig_focus_schedule_desc">W tych godzinach działają tylko wiadomości. Nie można go zmienić, gdy trwa.</string>
+    <string name="ig_focus_schedule_until">Tylko wiadomości do %1$s</string>
+    <string name="ig_focus_schedule_from">Od</string>
+    <string name="ig_focus_schedule_to">Do</string>
+    <string name="ig_focus_schedule_invalid">Wybierz co najmniej jeden dzień i dwie różne godziny</string>
+    <string name="ig_reels_limit">Limit Reels</string>
+    <string name="ig_reels_break">Długość przerwy</string>
+    <string name="ig_reels_break_title">Czas na przerwę</string>
+    <string name="ig_reels_break_message">Osiągnięto limit Reels. Otworzą się ponownie za %1$s.</string>
+    <string name="ig_reels_break_back">Reels otworzą się ponownie za %1$s</string>
+    <string name="ig_export_media_missing">Nie udało się zapisać tego pliku</string>
+    <string name="ig_export_media_partly">Zapisane pliki: %1$d, niezapisane: %2$d</string>
+    <string name="ig_reels_limit_by_count">Limit liczby</string>
+    <string name="ig_reels_limit_by_time">Limit czasu</string>
+    <string name="ig_reels_limit_count_label">Liczba Reels</string>
+    <string name="ig_reels_limit_time_label">Czas oglądania</string>
+    <string name="ig_minutes_unit">minuty</string>
+    <string name="ig_edge_to_edge">Od krawędzi do krawędzi</string>
+    <string name="ig_glass_style">Styl szkła</string>
+    <string name="ig_glass_sheets">Szklane panele</string>
+    <string name="ig_glass_top_bar">Szklany górny pasek na stronie głównej</string>
+    <string name="ig_glass_chats">Szkło w czatach</string>
+    <string name="ig_glass_floating">Strony za szklanym paskiem (pływający)</string>
+    <string name="ig_glass_reels_behind">Rolki za szklanym paskiem</string>
+    <string name="ig_glass_liquid">Płynne szkło</string>
+    <string name="ig_glass_style_note">Stuknij jedno, aby go użyć. Pasek zmienia się od razu.</string>
+    <string name="ig_glass_style_note_old">Stuknij jedno, aby go użyć. Załamanie na krawędziach wymaga Androida 13 lub nowszego, więc tutaj płynne szkło jest przezroczyste bez niego.</string>
+</resources>

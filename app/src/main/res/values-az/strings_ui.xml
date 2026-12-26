@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Ünvanları bir toxunuşla sizin üçün aktiv edir</string>
+    <string name="links_shizuku_missing">Bunun üçün Shizuku lazımdır. Shizuku-nu əldə edin, başladın, sonra qayıdıb Aktiv et düyməsinə toxunun. Və ya ünvanları Android ayarlarında özünüz aktiv edin.</string>
+    <string name="setup_patch_sub">InstaEclipse burada Xposed framework-də işləmir. O, Instagram-ın içinə qurulur və bir dəfə də daxil olmalı olursunuz.</string>
+</resources>

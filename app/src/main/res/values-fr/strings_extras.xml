@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">Copier sans hashtags</string>
     <string name="ig_dialog_clean_feed_following_only">Fil des abonnements uniquement</string>
-    <string name="ig_dialog_menu_extras">Extras</string>
     <string name="ig_dialog_extras_no_swipe_camera">Désactiver le balayage vers la caméra</string>
     <string name="ig_dialog_extras_reels_auto_scroll">Option de défilement auto des Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">Bloquer le défilement des Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">Position actuelle</string>
     <string name="ig_dialog_location_recent">Lieux récents</string>
     <string name="ig_dialog_location_applied">Position appliquée</string>
-    <string name="ig_dialog_extras_reels_blur_bars">Flouter les bandes autour des Reels</string>
-    <string name="ig_dialog_reels_clean_up">Épurer les Reels</string>
-    <string name="ig_dialog_extras_reels_hide_follow">Masquer le bouton Suivre</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">Masquer les suggestions Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">Masquer les pastilles modèle et audio</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">Masquer la barre de commentaire</string>
-    <string name="ig_dialog_extras_safe_pacing">Réduire le risque de blocage (actions groupées plus lentes)</string>
+    <string name="ig_lock_title_app">Entrez le code pour ouvrir Instagram</string>
+    <string name="ig_lock_title_dm">Entrez le code pour ouvrir les messages</string>
+    <string name="ig_lock_unlock">Déverrouiller</string>
+    <string name="ig_lock_wrong_passcode">Code incorrect</string>
+    <string name="ig_like_undo_message">Aimé</string>
+    <string name="ig_like_undo_action">Annuler</string>
+    <string name="ig_follow_list_tools">Outils de liste</string>
+    <string name="ig_nav_move_up">Monter</string>
+    <string name="ig_nav_move_down">Descendre</string>
+    <string name="theme_accent_blue">Bleu Instagram</string>
+    <string name="theme_accent_purple">Violet</string>
+    <string name="theme_accent_pink">Rose</string>
+    <string name="theme_accent_red">Rouge</string>
+    <string name="theme_accent_orange">Orange</string>
+    <string name="theme_accent_green">Vert</string>
+    <string name="theme_accent_teal">Sarcelle</string>
+    <string name="theme_accent_indigo">Indigo</string>
+    <string name="theme_accent_magenta">Magenta</string>
+    <string name="theme_accent_amber">Ambre</string>
+    <string name="media_info_carousel">Carrousel</string>
+    <string name="media_info_original">Original</string>
+    <string name="media_info_duration">Durée</string>
+    <string name="media_info_codec">Codec</string>
+    <string name="media_info_audio">Audio</string>
+    <string name="media_info_qualities">Qualités</string>
+    <string name="media_info_file_size">Taille du fichier</string>
+    <string name="media_info_yes">Oui</string>
+    <string name="media_info_no">Non</string>
 </resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram startet neu</string>
+    <string name="igtool_restart_opened">Instagram hat nicht geantwortet und wurde deshalb geöffnet. War es schon offen, wisch es in den letzten Apps weg und öffne es erneut.</string>
+    <string name="igtool_dexkit_sub">Instagram sucht seine Hooks beim nächsten Start neu (langsamerer Start)</string>
+    <string name="igtool_dexkit_not_running">Instagram hat nicht geantwortet. Öffne Instagram und versuch es erneut: Nur ein laufendes Instagram kann seinen eigenen Cache leeren.</string>
+    <string name="igtool_crashes">Wartende Absturzberichte speichern</string>
+    <string name="igtool_crashes_sub">Speichert Berichte, die Instagram noch nicht übergeben konnte</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d Absturzbericht gespeichert</item>
+        <item quantity="other">%d Absturzberichte gespeichert</item>
+    </plurals>
+    <string name="igtool_crashes_none">Es warteten keine Absturzberichte</string>
+    <string name="igtool_crashes_not_running">Instagram hat nicht geantwortet. Es speichert wartende Berichte beim nächsten Start selbst.</string>
+    <string name="igtool_crashes_off">Absturzberichte sind ausgeschaltet (Funktionen → App &amp; Konto → Absturzberichte)</string>
+    <string name="igtool_no_instagram">Keine unterstützte Instagram-App installiert</string>
+    <string name="links_android">Android-Einstellungen</string>
+    <string name="links_android_sub">Ohne Shizuku schaltest du die Adressen selbst unter \"Standardmäßig öffnen\" ein. Android kann ein gepatchtes Instagram später wieder auf den Browser umstellen.</string>
+</resources>

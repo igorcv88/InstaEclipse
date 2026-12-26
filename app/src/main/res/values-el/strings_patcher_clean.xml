@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Μετά την εγκατάσταση</string>
+    <string name="patch_clean">Καθαρισμός υπολειμμάτων</string>
+    <string name="patch_clean_sub">Διαγράφει τα αρχεία εργασίας μόλις εγκατασταθεί το Instagram. Μένουν αν αποτύχει, για να ξαναδοκιμάσεις.</string>
+    <string name="patch_delete_original">Διαγραφή του αρχικού αρχείου Instagram</string>
+    <string name="patch_delete_original_sub">Το αρχείο που διάλεξες, μόλις εγκατασταθεί το Instagram</string>
+    <string name="patch_keep_copy">Κράτα αντίγραφο του αρχείου με patch</string>
+    <string name="patch_clear_files">Καθαρισμός αρχείων patcher</string>
+    <string name="patch_clear_size">%1$s σε χρήση</string>
+    <string name="patch_clear_none">Τίποτα για καθαρισμό</string>
+    <string name="patch_clear">Καθαρισμός</string>
+    <string name="patch_cleared">Ελευθερώθηκαν %1$s</string>
+    <string name="patch_original_kept">Το αρχικό αρχείο δεν διαγράφηκε. Μπορείς να το διαγράψεις μόνος σου.</string>
+    <string name="patch_started">Το patch ξεκίνησε</string>
+    <string name="patch_pill_wait">Patch…</string>
+    <string name="patch_pill_installing">Εγκατάσταση %1$d%%</string>
+    <string name="patch_pill_installing_wait">Εγκατάσταση…</string>
+</resources>

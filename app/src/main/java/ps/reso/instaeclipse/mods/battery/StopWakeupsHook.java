@@ -14,9 +14,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
@@ -26,17 +26,17 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * the phone while the app is in the background, each behind its own switch, all default OFF.
  *
  * <ul>
- *   <li><b>stopBackgroundHeartbeat</b> — IG's "warm heartbeat" alarm, an {@link AlarmManager} alarm
+ *   <li><b>stopBackgroundHeartbeat</b> - IG's "warm heartbeat" alarm, an {@link AlarmManager} alarm
  *       re-armed every minute or two whose only job is to note the app is still alive
  *       ({@code com.instagram.warm_heartbeat}, delivered to {@code KeepWarmReceiver}).</li>
- *   <li><b>stopUploadAlarm</b> — the analytics upload alarm, an {@link AlarmManager} alarm that wakes
+ *   <li><b>stopUploadAlarm</b> - the analytics upload alarm, an {@link AlarmManager} alarm that wakes
  *       the phone ~5 minutes on to flush queued usage events
  *       ({@code action_batch_upload}, delivered to {@code AnalyticsUploadAlarmReceiver}).</li>
- *   <li><b>stopBackgroundPrefetch</b> — IG's background prefetch {@code JobScheduler} job
+ *   <li><b>stopBackgroundPrefetch</b> - IG's background prefetch {@code JobScheduler} job
  *       ({@code IgBgFetchSchedulerService}) that periodically downloads the feed ahead of time.</li>
  * </ul>
  *
- * <p>Mechanism (version-independent — no DexKit, no obfuscated class names): the two alarms are keyed
+ * <p>Mechanism (version-independent - no DexKit, no obfuscated class names): the two alarms are keyed
  * only off Instagram's own stable, unobfuscated Intent action strings. Every {@link PendingIntent}
  * IG builds for one of those actions is tagged at creation (hooking the framework
  * {@code PendingIntent.getBroadcast}); the matching {@code AlarmManager.set*} call is then skipped.
@@ -44,7 +44,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * {@code JobScheduler.schedule/enqueue} time. Everything fails open: a hook that can't be placed
  * leaves Instagram's normal behaviour untouched.
  *
- * <p>Scope is deliberately narrow — only these periodic background wake-ups are suppressed. Realtime
+ * <p>Scope is deliberately narrow - only these periodic background wake-ups are suppressed. Realtime
  * messaging, push notifications, uploads the user starts, and foreground network all go through
  * different paths and are never touched.
  */
@@ -96,7 +96,7 @@ public final class StopWakeupsHook {
                     });
             ModuleLog.line("(InstaEclipse | StopWakeups): ✅ tagging heartbeat/upload PendingIntents");
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | StopWakeups): ⚠️ could not hook PendingIntent.getBroadcast: " + t);
+            ModuleLog.error("(InstaEclipse | StopWakeups): ⚠️ could not hook PendingIntent.getBroadcast: " + t);
         }
     }
 
@@ -149,6 +149,8 @@ public final class StopWakeupsHook {
             ModuleLog.line("(InstaEclipse | StopWakeups): ✅ AlarmManager set* hooks: " + n);
         } else {
             ModuleLog.line("(InstaEclipse | StopWakeups): ⚠️ no AlarmManager set* overloads hooked");
+            FeatureStatusTracker.setBroken("StopBackgroundHeartbeat", "Android's alarm methods could not be hooked");
+            FeatureStatusTracker.setBroken("StopUploadAlarm", "Android's alarm methods could not be hooked");
         }
     }
 
@@ -181,29 +183,58 @@ public final class StopWakeupsHook {
             }
         };
 
-        Class<?> impl;
+        // The real class comes from the app's own JobScheduler service: the hidden
+        // android.app.JobSchedulerImpl name is only a fallback, and JobScheduler itself is abstract.
+        java.util.LinkedHashSet<Class<?>> impls = new java.util.LinkedHashSet<>();
+        String source = "none";
         try {
-            impl = Class.forName("android.app.JobSchedulerImpl");
-        } catch (Throwable t) {
-            impl = JobScheduler.class; // last resort (abstract — hook may be inert); fail open
+            android.app.Application app = ps.reso.instaeclipse.compat.AndroidAppHelper.currentApplication();
+            JobScheduler js = app == null ? null : app.getSystemService(JobScheduler.class);
+            if (js != null) {
+                impls.add(js.getClass());
+                source = "service " + js.getClass().getName();
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            if (impls.add(Class.forName("android.app.JobSchedulerImpl")) && impls.size() == 1) {
+                source = "name android.app.JobSchedulerImpl";
+            }
+        } catch (Throwable ignored) {
         }
 
-        int n = 0;
-        try {
-            XposedHelpers.findAndHookMethod(impl, "schedule", JobInfo.class, jobHook);
-            n++;
-        } catch (Throwable ignored) {
+        Set<Method> hooked = new java.util.HashSet<>();
+        for (Class<?> impl : impls) {
+            hookConcrete(impl, "schedule", new Class<?>[]{JobInfo.class}, jobHook, hooked);
+            hookConcrete(impl, "enqueue", new Class<?>[]{JobInfo.class, JobWorkItem.class}, jobHook, hooked);
         }
-        try {
-            XposedHelpers.findAndHookMethod(impl, "enqueue", JobInfo.class, JobWorkItem.class, jobHook);
-            n++;
-        } catch (Throwable ignored) {
-        }
+        int n = hooked.size();
+        ModuleLog.line("(InstaEclipse | StopWakeups): JobScheduler class from " + source);
         if (n > 0) {
             FeatureStatusTracker.setHooked("StopBackgroundPrefetch");
             ModuleLog.line("(InstaEclipse | StopWakeups): ✅ JobScheduler hooks: " + n);
         } else {
             ModuleLog.line("(InstaEclipse | StopWakeups): ⚠️ could not hook JobScheduler.schedule");
+            FeatureStatusTracker.setBroken("StopBackgroundPrefetch", "Android's job scheduler could not be hooked");
+        }
+    }
+
+    /** Hooks the nearest non-abstract declaration of {@code name} from {@code cls} up to JobScheduler. */
+    private static void hookConcrete(Class<?> cls, String name, Class<?>[] params,
+                                     XC_MethodHook hook, Set<Method> hooked) {
+        for (Class<?> c = cls; c != null && c != JobScheduler.class && c != Object.class; c = c.getSuperclass()) {
+            try {
+                Method m = c.getDeclaredMethod(name, params);
+                if (java.lang.reflect.Modifier.isAbstract(m.getModifiers())) return;
+                if (hooked.contains(m)) return;
+                XposedBridge.hookMethod(m, hook);
+                hooked.add(m);
+                return;
+            } catch (NoSuchMethodException ignored) {
+                // Declared further up.
+            } catch (Throwable t) {
+                return;
+            }
         }
     }
 }

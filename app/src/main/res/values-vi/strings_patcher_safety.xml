@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Giữ lại Instagram đã vá?</string>
+    <string name="patch_leave_body">Nó chưa được cài. Giữ lại để trình vá đề xuất lần sau, hoặc xóa để giải phóng %1$s.</string>
+    <string name="patch_leave_keep">Giữ để dùng sau</string>
+    <string name="patch_leave_delete">Xóa</string>
+    <string name="patch_leave_stay">Ở lại</string>
+    <string name="patch_earlier_title">Instagram đã vá từ trước</string>
+    <string name="patch_earlier_body">Instagram %1$s đã được vá và đang chờ. Cài ngay bây giờ, hoặc xóa để giải phóng %2$s.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">Đã xóa tệp đã vá.</string>
+</resources>

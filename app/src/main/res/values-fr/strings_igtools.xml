@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram redémarre</string>
+    <string name="igtool_restart_opened">Instagram n\'a pas répondu, il a donc été ouvert. S\'il était déjà ouvert, fermez-le dans les apps récentes et rouvrez-le.</string>
+    <string name="igtool_dexkit_sub">Instagram recherche à nouveau ses hooks au prochain démarrage (démarrage plus lent)</string>
+    <string name="igtool_dexkit_not_running">Instagram n\'a pas répondu. Ouvrez Instagram et réessayez : seul un Instagram lancé peut vider son propre cache.</string>
+    <string name="igtool_crashes">Enregistrer les rapports de plantage en attente</string>
+    <string name="igtool_crashes_sub">Enregistre les rapports qu\'Instagram n\'a pas encore pu transmettre</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d rapport de plantage enregistré</item>
+        <item quantity="many">%d rapports de plantage enregistrés</item>
+        <item quantity="other">%d rapports de plantage enregistrés</item>
+    </plurals>
+    <string name="igtool_crashes_none">Aucun rapport de plantage en attente</string>
+    <string name="igtool_crashes_not_running">Instagram n\'a pas répondu. Il enregistrera lui-même les rapports en attente à son prochain démarrage.</string>
+    <string name="igtool_crashes_off">Les rapports de plantage sont désactivés (Fonctionnalités → Appli et compte → Rapports de plantage)</string>
+    <string name="igtool_no_instagram">Aucune appli Instagram prise en charge n\'est installée</string>
+    <string name="links_android">Paramètres d\'Android</string>
+    <string name="links_android_sub">Sans Shizuku, activez vous-même les adresses dans \"Ouvrir par défaut\". Android peut plus tard renvoyer un Instagram patché vers le navigateur.</string>
+</resources>

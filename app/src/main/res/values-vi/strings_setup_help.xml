@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Thiết lập</string>
+    <string name="home_get_vector">Tải Vector</string>
+    <string name="home_not_set_up">Chưa thiết lập</string>
+    <string name="home_not_set_up_sub">InstaEclipse chưa có trong Instagram của bạn. Chỉ cần vài bước.</string>
+    <string name="home_not_active">Chưa hoạt động trong Instagram</string>
+    <string name="home_not_active_sub">Trong Vector, mở InstaEclipse, tick Instagram, rồi khởi động lại Instagram.</string>
+    <string name="home_paused">Đã tạm dừng sau khi lỗi</string>
+    <string name="home_paused_sub">Hầu hết tính năng đã tắt để Instagram mở được. Để bật lại, hãy giữ thẻ Tìm kiếm trong Instagram, mở Khắc phục sự cố và nhấn Đặt lại &amp; khởi động lại.</string>
+    <string name="home_repatch_body_shared">Hãy vá lại để có mọi thứ trong phiên bản này. Bạn vẫn đăng nhập. Trước đó nó dùng một khóa mà ai cũng dùng được, nên cài đặt từ ứng dụng này không đến được nó và việc tải xuống bị tạm dừng.</string>
+    <string name="setup_root_steps">1. Cài Vector 2.2 trở lên.\n2. Trong Vector, bật InstaEclipse.\n3. Tick Instagram trong danh sách.\n4. Khởi động lại Instagram.</string>
+    <string name="get_which_file">Chọn file nào</string>
+    <string name="get_which_file_sub">Trên APKMirror, chọn bản cho %1$s, loại mà điện thoại này dùng. Hầu hết điện thoại cần arm64-v8a.</string>
+    <string name="get_back_to_patcher">Vá file bạn tải về</string>
+    <string name="get_back_to_patcher_sub">Tải nó trên APKMirror, rồi quay lại và chọn nó trong trình vá. Đừng cài nó ở đây.</string>
+    <string name="get_back_to_patcher_button">Quay lại trình vá</string>
+    <string name="get_next_patch">Tiếp theo: vá Instagram</string>
+    <string name="get_next_patch_sub">Không có root, InstaEclipse chỉ hoạt động sau bước này.</string>
+    <string name="patch_done_menu">Sau đó mở menu</string>
+    <string name="patch_done_menu_sub">Trong Instagram, chạm và giữ thẻ Tìm kiếm (kính lúp).</string>
+    <string name="setup_framework_alt">Điện thoại của tôi đã root</string>
+</resources>

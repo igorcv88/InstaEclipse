@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">הגדרה</string>
+    <string name="home_get_vector">קבל את Vector</string>
+    <string name="home_not_set_up">עדיין לא הוגדר</string>
+    <string name="home_not_set_up_sub">InstaEclipse עדיין לא נמצא ב-Instagram שלך. זה לוקח כמה צעדים.</string>
+    <string name="home_not_active">עדיין לא פעיל ב-Instagram</string>
+    <string name="home_not_active_sub">ב-Vector, פתח את InstaEclipse, סמן את Instagram ואז הפעל מחדש את Instagram.</string>
+    <string name="home_paused">מושהה אחרי קריסות</string>
+    <string name="home_paused_sub">רוב התכונות כבויות כדי ש-Instagram תוכל להיפתח. כדי להפעיל אותן שוב, לחץ לחיצה ארוכה על לשונית החיפוש ב-Instagram, פתח את פתרון בעיות והקש על אפס והפעל מחדש.</string>
+    <string name="home_repatch_body_shared">תקן אותה שוב כדי לקבל את כל מה שבגרסה הזו. תישאר מחובר. עד אז יש לה מפתח שכל אחד יכול להשתמש בו, ולכן הגדרות מהאפליקציה הזו לא מגיעות אליה וההורדות מושהות.</string>
+    <string name="setup_root_steps">1. התקן את Vector 2.2 או חדש יותר.\n2. ב-Vector, הפעל את InstaEclipse.\n3. סמן את Instagram ברשימה שלו.\n4. הפעל מחדש את Instagram.</string>
+    <string name="get_which_file">איזה קובץ לבחור</string>
+    <string name="get_which_file_sub">ב-APKMirror, בחר את הקובץ עבור %1$s, הסוג שהטלפון הזה משתמש בו. רוב הטלפונים צריכים arm64-v8a.</string>
+    <string name="get_back_to_patcher">תקן את הקובץ שתוריד</string>
+    <string name="get_back_to_patcher_sub">הורד אותו ב-APKMirror, ואז חזור ובחר אותו בכלי התיקון. אל תתקין אותו כאן.</string>
+    <string name="get_back_to_patcher_button">חזרה לכלי התיקון</string>
+    <string name="get_next_patch">הבא: תקן את Instagram</string>
+    <string name="get_next_patch_sub">בלי root, InstaEclipse עובד רק אחרי השלב הזה.</string>
+    <string name="patch_done_menu">אחר כך פתח את התפריט</string>
+    <string name="patch_done_menu_sub">ב-Instagram, לחץ לחיצה ארוכה על לשונית החיפוש (זכוכית מגדלת).</string>
+    <string name="setup_framework_alt">הטלפון שלי עם root</string>
+</resources>

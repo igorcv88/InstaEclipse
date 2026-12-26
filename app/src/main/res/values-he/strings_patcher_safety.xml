@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">לשמור את האינסטגרם המותאם?</string>
+    <string name="patch_leave_body">הוא עדיין לא מותקן. שמור אותו והכלי יציע אותו בפעם הבאה, או מחק אותו כדי לפנות %1$s.</string>
+    <string name="patch_leave_keep">שמור לאחר כך</string>
+    <string name="patch_leave_delete">מחק אותו</string>
+    <string name="patch_leave_stay">הישאר</string>
+    <string name="patch_earlier_title">אינסטגרם מותאם מקודם</string>
+    <string name="patch_earlier_body">אינסטגרם %1$s מותאם וממתין. התקן אותו עכשיו, או מחק אותו כדי לפנות %2$s.</string>
+    <string name="patch_earlier_sub">אינסטגרם %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">הקובץ המותאם נמחק.</string>
+</resources>

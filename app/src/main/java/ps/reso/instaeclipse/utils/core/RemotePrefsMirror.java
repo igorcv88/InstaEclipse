@@ -21,11 +21,14 @@ import io.github.libxposed.service.XposedServiceHelper;
  */
 public final class RemotePrefsMirror {
 
-    private static final String TAG = "IE|RemotePrefs";
+    private static final String TAG = "InstaEclipse|RemotePrefs";
     private static final String GROUP = "instaeclipse_cache";
 
     private static SharedPreferences local;
     private static volatile SharedPreferences remote;
+    private static volatile XposedService service;
+    /** Told when the framework connects or goes away (Home shows a different status with it). */
+    private static final java.util.List<Runnable> CONNECT_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     // held strongly: SharedPreferences keeps its listeners weakly
     private static final SharedPreferences.OnSharedPreferenceChangeListener ON_CHANGE = (prefs, key) -> {
@@ -52,7 +55,9 @@ public final class RemotePrefsMirror {
                     SharedPreferences r = service.getRemotePreferences(GROUP);
                     copyAll(local, r);
                     remote = r;
-                    Log.i(TAG, "connected to " + service.getFrameworkName() + " " + service.getFrameworkVersion()
+                    RemotePrefsMirror.service = service;
+                    for (Runnable l : CONNECT_LISTENERS) l.run();
+                    if (ps.reso.instaeclipse.BuildConfig.VERBOSE_LOG) Log.i(TAG, "connected to " + service.getFrameworkName() + " " + service.getFrameworkVersion()
                             + " (API " + service.getApiVersion() + "), mirrored " + local.getAll().size() + " values");
                 } catch (Throwable t) {
                     Log.w(TAG, "remote preferences unavailable: " + t);
@@ -62,8 +67,37 @@ public final class RemotePrefsMirror {
             @Override
             public void onServiceDied(@NonNull XposedService service) {
                 remote = null;
+                RemotePrefsMirror.service = null;
+                for (Runnable l : CONNECT_LISTENERS) l.run();
             }
         });
+    }
+
+    /** Runs {@code listener} (on the framework's thread) each time the framework connects or goes away. */
+    public static void addConnectListener(Runnable listener) {
+        CONNECT_LISTENERS.add(listener);
+    }
+
+    public static void removeConnectListener(Runnable listener) {
+        CONNECT_LISTENERS.remove(listener);
+    }
+
+    /**
+     * Whether the framework has {@code pkg} ticked for InstaEclipse; null without a framework or
+     * when it can't say. A Binder call: not on the main thread.
+     */
+    @androidx.annotation.Nullable
+    @androidx.annotation.WorkerThread
+    public static Boolean inScope(String pkg) {
+        XposedService s = service;
+        if (s == null || pkg == null) return null;
+        try {
+            java.util.List<String> scope = s.getScope();
+            return scope == null ? null : scope.contains(pkg);
+        } catch (Throwable t) {
+            Log.w(TAG, "scope unavailable: " + t);
+            return null;
+        }
     }
 
     /** True once the framework service connected and the settings are mirrored. */

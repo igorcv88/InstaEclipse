@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Czyść powyżej</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Kopiuj nazwę użytkownika długim naciśnięciem</string>
+    <string name="ig_feat_hide_story_follow">Ukryj Obserwuj w relacjach</string>
+    <string name="ig_feat_filter_story_tray">Filtruj pasek relacji</string>
+    <string name="ig_story_filter_types">Ukryj na pasku</string>
+    <string name="ig_story_filter_users">Konta</string>
+    <string name="ig_story_filter_none">Brak</string>
+    <string name="ig_story_filter_ads">Reklamy</string>
+    <string name="ig_story_filter_suggested">Proponowane</string>
+    <string name="ig_story_filter_live">Na żywo</string>
+    <string name="ig_story_filter_everyone">Wszyscy</string>
+    <string name="ig_story_filter_hide_verified">Ukryj zweryfikowane</string>
+    <string name="ig_story_filter_hide_unverified">Ukryj niezweryfikowane</string>
+    <string name="ig_feat_story_ring_size">Własny rozmiar pierścienia relacji</string>
+    <string name="ig_story_ring_size">Rozmiar pierścienia</string>
+    <string name="ig_feat_hide_reels_follow">Ukryj Obserwuj w rolkach</string>
+    <string name="ig_feat_resume_reels">Wznawiaj rolki tam, gdzie skończyłeś</string>
+    <string name="ig_feat_disappearing_swipe">Przesunięcie w górę nie włącza trybu znikania</string>
+    <string name="ig_feat_hide_hidden_requests">Ukryj ukryte prośby</string>
+</resources>

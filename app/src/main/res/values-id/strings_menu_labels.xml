@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Story yang belum dilihat, bukan di baki beranda</string>
+    <string name="menu_sub_free_app_icons">Tekan lama logo Instagram</string>
+    <string name="menu_sub_photo_zoom">Tekan lama sebuah foto</string>
+    <string name="menu_sub_extreme_mode">Mengunci sakelar ini sampai Anda memasang ulang Instagram</string>
+    <string name="menu_sub_saved_collections">Menambahkan tombol kunci ke setiap koleksi</string>
+    <string name="menu_hdr_links">Tautan</string>
+    <string name="menu_hdr_meta">Meta AI &amp; petunjuk</string>
+    <string name="menu_hdr_uploads">Unggahan</string>
+</resources>

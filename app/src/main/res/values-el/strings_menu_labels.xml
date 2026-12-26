@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Μη προβεβλημένες ιστορίες, όχι στην αρχική λωρίδα</string>
+    <string name="menu_sub_free_app_icons">Παρατεταμένο πάτημα στο λογότυπο Instagram</string>
+    <string name="menu_sub_photo_zoom">Πατήστε παρατεταμένα μια φωτογραφία</string>
+    <string name="menu_sub_extreme_mode">Κλειδώνει αυτούς τους διακόπτες μέχρι να επανεγκαταστήσετε το Instagram</string>
+    <string name="menu_sub_saved_collections">Προσθέτει κουμπί κλειδώματος σε κάθε συλλογή</string>
+    <string name="menu_hdr_links">Σύνδεσμοι</string>
+    <string name="menu_hdr_meta">Meta AI &amp; προτροπές</string>
+    <string name="menu_hdr_uploads">Μεταφορτώσεις</string>
+</resources>

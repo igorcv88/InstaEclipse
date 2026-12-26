@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Το Instagram κάνει επανεκκίνηση</string>
+    <string name="igtool_restart_opened">Το Instagram δεν απάντησε, οπότε άνοιξε. Αν ήταν ήδη ανοιχτό, σύρετέ το έξω από τις Πρόσφατες και ανοίξτε το ξανά.</string>
+    <string name="igtool_dexkit_sub">Το Instagram ψάχνει ξανά τα hooks του στην επόμενη εκκίνηση (πιο αργή εκκίνηση)</string>
+    <string name="igtool_dexkit_not_running">Το Instagram δεν απάντησε. Ανοίξτε το Instagram και δοκιμάστε ξανά: μόνο ένα Instagram που τρέχει μπορεί να καθαρίσει τη δική του κρυφή μνήμη.</string>
+    <string name="igtool_crashes">Αποθήκευση αναφορών κατάρρευσης σε αναμονή</string>
+    <string name="igtool_crashes_sub">Αποθηκεύει αναφορές που το Instagram δεν μπόρεσε να παραδώσει ακόμα</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">Αποθηκεύτηκε %d αναφορά κατάρρευσης</item>
+        <item quantity="other">Αποθηκεύτηκαν %d αναφορές κατάρρευσης</item>
+    </plurals>
+    <string name="igtool_crashes_none">Δεν υπήρχαν αναφορές κατάρρευσης σε αναμονή</string>
+    <string name="igtool_crashes_not_running">Το Instagram δεν απάντησε. Θα αποθηκεύσει μόνο του τις αναφορές σε αναμονή την επόμενη φορά που θα ξεκινήσει.</string>
+    <string name="igtool_crashes_off">Οι αναφορές κατάρρευσης είναι απενεργοποιημένες (Λειτουργίες → Εφαρμογή &amp; Λογαριασμός → Αναφορές κατάρρευσης)</string>
+    <string name="igtool_no_instagram">Δεν είναι εγκατεστημένη καμία υποστηριζόμενη εφαρμογή Instagram</string>
+    <string name="links_android">Ρυθμίσεις του Android</string>
+    <string name="links_android_sub">Χωρίς Shizuku, ενεργοποιήστε μόνοι σας τις διευθύνσεις στο \"Άνοιγμα από προεπιλογή\". Το Android μπορεί αργότερα να γυρίσει ένα τροποποιημένο Instagram πίσω στο πρόγραμμα περιήγησης.</string>
+</resources>

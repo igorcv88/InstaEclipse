@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Trang trí</string>
+    <string name="cos_hint">Cách Instagram trông và chuyển động: nhân vật, lượt thích, vòng tin, phông chữ và emoji.</string>
+    <string name="cos_characters">Nhân vật</string>
+    <string name="cos_studio_hint">Chọn một chỗ rồi một thẻ. Giữ một thẻ để xem nó chuyển động, đúng như trong Instagram.</string>
+    <string name="cos_show_in">Hiển thị ở</string>
+    <string name="cos_like_in_instagram">Hiệu ứng thích của chính Instagram được chọn trong menu bên trong Instagram, mục Trang trí.</string>
+</resources>

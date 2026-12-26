@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Desativar %1$s?</string>
+    <string name="lock_safety_ask_message">O app InstaEclipse pediu para desativar este bloqueio. Digite seu código para permitir.</string>
+    <string name="lock_safety_turn_off">Desativar</string>
+    <string name="lock_safety_turned_off">%1$s desativado</string>
+    <string name="lock_safety_kept_on">%1$s continua ativado</string>
+    <string name="lock_safety_set_first">Defina um código primeiro. O bloqueio só funciona depois que um código é definido.</string>
+    <string name="lock_safety_not_active">Inativo: defina um código no Instagram primeiro</string>
+    <string name="lock_safety_confirm_in_ig">Digite seu código no Instagram para desativar</string>
+    <string name="lock_safety_open_ig">Abra o Instagram para desativar. O código será pedido lá.</string>
+    <string name="lock_safety_restore_kept">Bloqueios ativados continuam ativados. Para desativar um, use o Instagram, que pede seu código.</string>
+    <string name="lock_safety_restore_not_active">Um backup nunca traz o código. Bloqueios restaurados só funcionam depois que você define um código no Instagram.</string>
+</resources>

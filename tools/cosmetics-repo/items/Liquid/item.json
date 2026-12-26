@@ -1,0 +1,20 @@
+{
+  "id": "Liquid",
+  "kind": "wallpaper.live",
+  "title": "Liquid gradient",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "calm",
+    "colourful"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {}
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp"
+  }
+}

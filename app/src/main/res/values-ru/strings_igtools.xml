@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram перезапускается</string>
+    <string name="igtool_restart_opened">Instagram не ответил, поэтому его открыли. Если он уже был открыт, смахните его в недавних приложениях и откройте снова.</string>
+    <string name="igtool_dexkit_sub">Instagram заново найдёт свои хуки при следующем запуске (запуск будет дольше)</string>
+    <string name="igtool_dexkit_not_running">Instagram не ответил. Откройте Instagram и попробуйте снова: только запущенный Instagram может очистить свой кэш.</string>
+    <string name="igtool_crashes">Сохранить ожидающие отчёты о сбоях</string>
+    <string name="igtool_crashes_sub">Сохраняет отчёты, которые Instagram ещё не смог передать</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">Сохранён %d отчёт о сбое</item>
+        <item quantity="few">Сохранено %d отчёта о сбоях</item>
+        <item quantity="many">Сохранено %d отчётов о сбоях</item>
+        <item quantity="other">Сохранено %d отчёта о сбоях</item>
+    </plurals>
+    <string name="igtool_crashes_none">Ожидающих отчётов о сбоях не было</string>
+    <string name="igtool_crashes_not_running">Instagram не ответил. Он сам сохранит ожидающие отчёты при следующем запуске.</string>
+    <string name="igtool_crashes_off">Отчёты о сбоях выключены (Функции → Приложение и аккаунт → Отчёты о сбоях)</string>
+    <string name="igtool_no_instagram">Поддерживаемое приложение Instagram не установлено</string>
+    <string name="links_android">Настройки Android</string>
+    <string name="links_android_sub">Без Shizuku включите адреса сами в разделе «Открывать по умолчанию». Позже Android может снова переключить пропатченный Instagram на браузер.</string>
+</resources>

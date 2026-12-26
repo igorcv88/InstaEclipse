@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Bật các địa chỉ giúp bạn chỉ với một lần nhấn</string>
+    <string name="links_shizuku_missing">Cần có Shizuku. Hãy cài Shizuku, khởi động nó, rồi quay lại và nhấn Bật. Hoặc tự bật các địa chỉ trong cài đặt Android.</string>
+    <string name="setup_patch_sub">InstaEclipse không chạy trong framework Xposed ở đây. Nó được tích hợp sẵn vào Instagram và bạn cần đăng nhập thêm một lần.</string>
+</resources>

@@ -1,0 +1,997 @@
+package ps.reso.instaeclipse.mods.media;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.content.res.Resources;
+import android.graphics.Color;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import org.luckypray.dexkit.DexKitBridge;
+import org.luckypray.dexkit.query.FindMethod;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.result.MethodData;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+
+import ps.reso.instaeclipse.R;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
+import ps.reso.instaeclipse.utils.core.IgModels;
+import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
+import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
+import ps.reso.instaeclipse.utils.i18n.I18n;
+import ps.reso.instaeclipse.utils.log.ModuleLog;
+import ps.reso.instaeclipse.utils.ui.ResIds;
+
+/**
+ * Download buttons right on feed posts and on Reels, each behind its own switch. The Download
+ * rows in the post and Reel menus are not touched by these switches.
+ *
+ * <p><b>Posts:</b> the feed's binders tell which row is an action bar and which post it shows
+ * ({@code bindView(int, View, Object, Object)}, row type "compose_media_ufi" or "litho_media_ufi").
+ * Instagram 460 builds that row in one of three ways, picked by its servers: the host below, its
+ * own Compose view or a plain ComposeView. On IG 459 the post action bar (like, comment, share ... save) is a Compose
+ * view inside a "standalone composition host" FrameLayout (X.055c on 459, found by its
+ * "only accepts AndroidComposeView children" message), and that host is its own row in the feed
+ * list. Our icon goes into that host, just left of Save. The host's addView refuses other views,
+ * so it is added with addViewInLayout. The post is the Media found in the row's view holder, or
+ * in the row above it (the media row of the same post).
+ *
+ * <p><b>Reels:</b> the button sits between Save and the "..." menu of the right-hand column
+ * ({@code clips_ufi_component}): the column moves up by one place and what starts at the menu stays.
+ * Counts are drawn by Litho without a view of their own, so only whole items can be moved. In a column
+ * laid out another way it sits above it. The button is in the page's own FrameLayout and follows the
+ * column. The reel is the Media of the page's view holder.
+ */
+public final class PostReelDownloadButtons {
+
+    public static final String KEY_POSTS = "download_button_posts";
+    public static final String KEY_REELS = "download_button_reels";
+    private static final String TAG = "(InstaEclipse | DownloadButtons) ";
+    private static final String POST_TAG = "ie_post_download";
+    private static final String REEL_TAG = "ie_reel_download";
+
+    private static final Set<String> LOGGED = ConcurrentHashMap.newKeySet();
+    private static final Map<View, Boolean> WATCHED = Collections.synchronizedMap(new WeakHashMap<>());
+    private static Method addViewInLayout;
+
+    private PostReelDownloadButtons() {}
+
+    static void install(DexKitBridge bridge, ClassLoader cl) {
+        installPosts(bridge, cl);
+        installReels(bridge, cl);
+    }
+
+    private static boolean postsOn() {
+        return FeatureCatalog.on(KEY_POSTS);
+    }
+
+    private static boolean reelsOn() {
+        return FeatureCatalog.on(KEY_REELS);
+    }
+
+    private static void once(String key, String line) {
+        if (LOGGED.add(key)) ModuleLog.line(TAG + line);
+    }
+
+    /** A caught failure, once per key: written also in the release build. */
+    private static void onceError(String key, String line) {
+        if (LOGGED.add(key)) ModuleLog.error(TAG + line);
+    }
+
+    // ---- Posts --------------------------------------------------------------
+
+    /** Action bars bound by the feed, and the post each one shows now. */
+    private static final Map<View, java.lang.ref.WeakReference<Object>> BOUND = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<String, Boolean> BAR_ROWS = new ConcurrentHashMap<>();
+    private static volatile Class<?> composeBase;
+    private static int binders, bound, shown, calls, candidates;
+    private static String lastPost = "";
+
+    /** One line for the health report: why the button is or isn't there. */
+    public static String status() {
+        return "posts " + (postsOn() ? "on" : "off") + ", " + binders + " binders, " + bound + " bars bound, " + shown + " placed"
+                + (lastPost.isEmpty() ? "" : ", last: " + lastPost) + "; reels " + (reelsOn() ? "on" : "off")
+                + (lastReel.isEmpty() ? "" : ", last: " + lastReel) + "\nfeed callbacks " + calls + ", compact candidates " + candidates
+                + "\n" + InlineDownloadButtons.headerStatus();
+    }
+
+    /** A feed binder's row type name is an action bar's ("FeedItem[compose_media_ufi]"). */
+    static boolean isBar(String typeName) {
+        return typeName != null && typeName.toLowerCase(java.util.Locale.ROOT).contains("media_ufi");
+    }
+
+    private static boolean isBar(Object binder, int type) {
+        if (binder == null) return false;
+        String key = binder.getClass().getName() + ":" + type;
+        Boolean cached = BAR_ROWS.get(key);
+        if (cached != null) return cached;
+        try {
+            Method method = binder.getClass().getMethod("getViewTypeName", int.class);
+            method.setAccessible(true);
+            Object name = method.invoke(binder, type);
+            if (name == null) return false;
+            boolean match = isBar(name.toString());
+            if (match) BAR_ROWS.put(key, true);
+            return match;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Returns {saveCenterX, saveCenterY} in host pixels when host draws a feed action bar row, else null. */
+    private static int[] saveAnchor(ViewGroup host) {
+        float d = host.getResources().getDisplayMetrics().density;
+        int w = host.getWidth(), h = host.getHeight();
+        if (w < 240 * d || h < 36 * d || h > 128 * d) return null;
+        int saveId = ResIds.id(host.getContext(), "row_feed_button_save");
+        if (saveId != 0) {
+            View save = host.findViewById(saveId);
+            if (save != null && save.getVisibility() == View.VISIBLE && save.getWidth() > 0 && save.getHeight() > 0) {
+                int[] hp = new int[2], sp = new int[2];
+                host.getLocationInWindow(hp);
+                save.getLocationInWindow(sp);
+                int cx = sp[0] - hp[0] + save.getWidth() / 2;
+                int cy = sp[1] - hp[1] + save.getHeight() / 2;
+                if (cx > w / 2 && cx < w && cy > 0 && cy < h) return new int[]{cx, cy};
+            }
+        }
+        final int step = 4;
+        int sw = Math.max(1, w / step), sh = Math.max(1, h / step);
+        int[] pixels = drawBarScaled(host, host.findViewWithTag(POST_TAG), sw, sh, step);
+        if (pixels == null) return null;
+        int bg = dominant(pixels);
+        float sd = d / step;
+        int edge = Math.max(0, sw - Math.round(52 * sd));
+        int saveTop = -1, saveBottom = -1;
+        for (int y = 0; y < sh; y++) {
+            int rowInk = 0;
+            for (int x = edge; x < sw; x++) if (pixels[y * sw + x] != bg) rowInk++;
+            if (rowInk >= 1) {
+                if (saveTop < 0) saveTop = y;
+                saveBottom = y;
+            } else if (saveTop >= 0 && saveBottom - saveTop >= Math.max(2, Math.round(12 * sd))) {
+                break;
+            } else {
+                saveTop = saveBottom = -1;
+            }
+        }
+        int bandH = saveBottom - saveTop + 1;
+        if (saveTop < 0 || bandH < Math.max(2, Math.round(12 * sd)) || bandH > Math.round(44 * sd) + 2) return null;
+        int groups = 0, gap = sw, saveLeft = -1, saveRight = -1, first = sw;
+        for (int x = 0; x < sw; x++) {
+            int ink = 0;
+            for (int y = saveTop; y <= saveBottom; y++) if (pixels[y * sw + x] != bg) ink++;
+            if (ink < 1) { gap++; continue; }
+            if (gap >= Math.max(1, Math.round(5 * sd))) {
+                groups++;
+                if (x > sw - Math.round(60 * sd) && gap >= Math.round(32 * sd) && groups >= 3 && first < Math.round(44 * sd)) saveLeft = x;
+            }
+            if (saveLeft >= 0) saveRight = x;
+            first = Math.min(first, x);
+            gap = 0;
+        }
+        if (saveLeft < 0 || saveRight < saveLeft || gap < 1 || gap >= Math.round(42 * sd)) return null;
+        return new int[]{((saveLeft + saveRight) / 2) * step, ((saveTop + saveBottom) / 2) * step};
+    }
+
+    private static int[] drawBarScaled(ViewGroup host, View button, int sw, int sh, int step) {
+        View bar = null;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            if (host.getChildAt(i) != button) { bar = host.getChildAt(i); break; }
+        }
+        if (litho(host)) {
+            if (hasVideoLayer(host, 0)) return null;
+            bar = host;
+        }
+        if (bar == null || bar.getWidth() == 0 || sw <= 0 || sh <= 0) return null;
+        try {
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(sw, sh, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            c.scale(1f / step, 1f / step);
+            if (bar != host) c.translate(bar.getLeft(), bar.getTop());
+            bar.draw(c);
+            int[] px = new int[sw * sh];
+            bm.getPixels(px, 0, sw, 0, 0, sw, sh);
+            bm.recycle();
+            return px;
+        } catch (Throwable t) {
+            onceError("probe", "bar draw failed: " + t);
+            return null;
+        }
+    }
+
+    private static boolean compactActions(ViewGroup host) {
+        return saveAnchor(host) != null;
+    }
+
+    private static boolean litho(View v) {
+        return v.getClass().getName().endsWith(".LithoView");
+    }
+
+    // Litho owns its mounted children. Keep the action outside that mount list.
+    private static final Map<View, java.lang.ref.WeakReference<ImageView>> overlays = new WeakHashMap<>();
+
+    private static void mountAction(ViewGroup host, Object media, int[] savePos) {
+        ViewParent parent = host.getParent();
+        while (parent instanceof View v && !(parent instanceof FrameLayout)) parent = v.getParent();
+        if (!(parent instanceof FrameLayout frame)) return;
+        Context ctx = host.getContext();
+        ImageView action = newButton(ctx, POST_TAG);
+        if (action == null) return;
+        float density = host.getResources().getDisplayMetrics().density;
+        int size = Math.round(44*density);
+        if (savePos == null) savePos = saveAnchor(host);
+        final int offsetX = savePos != null
+                ? savePos[0] - Math.round(46 * density) - size / 2
+                : host.getWidth() - Math.round(74 * density) - size / 2;
+        final int offsetY = savePos != null
+                ? savePos[1] - size / 2
+                : (host.getHeight() - size) / 2;
+        action.setImageTintList(ColorStateList.valueOf(themeColor(ctx, "igds_color_primary_icon")));
+        action.setVisibility(View.INVISIBLE);
+        frame.addView(action, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.LEFT));
+        overlays.put(host, new java.lang.ref.WeakReference<>(action));
+        java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(media);
+        action.setOnClickListener(v -> {
+            Object post = current.get();
+            if (!postsOn() || post == null || !host.isAttachedToWindow()) return;
+            Context activity = InlineDownloadButtons.activityOf(v);
+            SelectedMediaDownloads.captureAndShowPost(activity, post, "post",
+                    n -> Math.max(0, ReelDownloadHook.findCarouselIndexFromView(activity, n)));
+        });
+        class Tracker implements android.view.ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+            final int[] origin = new int[2], anchor = new int[2];
+            final android.graphics.Rect visible = new android.graphics.Rect();
+            boolean counted;
+            @Override public boolean onPreDraw() {
+                if (!action.hasOnClickListeners() || action.getParent() != frame || !host.isAttachedToWindow()) { release(); return true; }
+                host.getLocationInWindow(anchor);
+                frame.getLocationInWindow(origin);
+                int x = Math.max(0, Math.min(offsetX, host.getWidth() - size));
+                int y = Math.max(0, Math.min(offsetY, host.getHeight() - size));
+                boolean show = postsOn() && host.isShown() && host.getLocalVisibleRect(visible)
+                        && visible.contains(x, y, x + size, y + size) && current.get() != null;
+                action.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+                action.setX(anchor[0]-origin[0]+x);
+                action.setY(anchor[1]-origin[1]+y);
+                if (show && !counted) { counted = true; shown++; lastPost = "placed in LithoView"; }
+                return true;
+            }
+            void release() {
+                host.removeOnAttachStateChangeListener(this);
+                if (frame.getViewTreeObserver().isAlive()) frame.getViewTreeObserver().removeOnPreDrawListener(this);
+                if (action.getParent() == frame) frame.post(() -> frame.removeView(action));
+            }
+            @Override public void onViewAttachedToWindow(View v) {}
+            @Override public void onViewDetachedFromWindow(View v) { action.setVisibility(View.INVISIBLE); release(); }
+        }
+        Tracker tracker = new Tracker();
+        host.addOnAttachStateChangeListener(tracker);
+        frame.getViewTreeObserver().addOnPreDrawListener(tracker);
+    }
+
+    private static void connect(ViewGroup host, Object media, int[] savePos) {
+        if (litho(host)) { mountAction(host, media, savePos); return; }
+        BOUND.put(host, new java.lang.ref.WeakReference<>(media));
+        if (WATCHED.put(host, Boolean.TRUE) == null)
+            host.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.post(() -> bindPost(host)));
+        host.post(() -> bindPost(host));
+    }
+
+    private static final Map<View, Object> GENERATIONS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static void invalidateBinding(ViewGroup host) {
+        if (host == null) return;
+        java.lang.ref.WeakReference<ImageView> previous = overlays.remove(host);
+        ImageView overlay = previous == null ? null : previous.get();
+        if (overlay != null && overlay.getParent() instanceof ViewGroup parent) {
+            overlay.setOnClickListener(null);
+            overlay.setVisibility(View.INVISIBLE);
+            parent.post(() -> parent.removeView(overlay));
+        }
+        BOUND.remove(host);
+        View old = host.findViewWithTag(POST_TAG);
+        if (old != null) {
+            old.setOnClickListener(null);
+            old.setVisibility(View.GONE);
+        }
+    }
+
+    private static void inspectRow(View row, Object model, Object extra) {
+        Object generation = new Object();
+        GENERATIONS.put(row, generation);
+        inspectRowAttempt(row, model, extra, generation, false);
+    }
+
+    private static void inspectRowAttempt(View row, Object model, Object extra, Object generation, boolean retried) {
+        Runnable run = () -> {
+            try {
+                if (GENERATIONS.get(row) != generation || !postsOn() || !row.isAttachedToWindow()) return;
+                ViewGroup host = hostOf(row, 0);
+                if (host == null) return;
+                invalidateBinding(host);
+                int[] savePos = saveAnchor(host);
+                if (savePos == null) {
+                    if (!retried) inspectRowAttempt(row, model, extra, generation, true);
+                    return;
+                }
+                candidates++;
+                Object media = mediaIn(model, 4);
+                if (media == null) media = mediaIn(extra, 4);
+                if (media == null) media = mediaNear(row, 4);
+                if (media == null) { lastPost = "no post in the row"; return; }
+                bound++;
+                connect(host, media, savePos);
+            } catch (Throwable t) { onceError("feed-row", "post bind: " + t.getClass().getSimpleName()); }
+        };
+        if (retried) row.postDelayed(run, 160);
+        else row.post(run);
+    }
+
+    private static void installBinders(DexKitBridge bridge, ClassLoader cl) {
+        try {
+            composeBase = cl.loadClass("androidx.compose.ui.platform.ComposeView").getSuperclass();
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "compose view: " + t);
+        }
+        for (String name : new String[]{"FeedItemBinderGroup.bindView: ", "FeedFullHeightMediaBinderGroup.bindView: "}) {
+            try {
+                for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
+                        MethodMatcher.create().usingEqStrings(List.of(name)).paramCount(4)))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (m.getParameterTypes()[0] != int.class || m.getParameterTypes()[1] != View.class) continue;
+                    XposedBridge.hookMethod(m, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                            if (!postsOn() || !(param.args[1] instanceof View row)) return;
+                            calls++;
+                            invalidateBinding(hostOf(row, 0));
+                            if (!isBar(param.thisObject, (int) param.args[0])) {
+                                inspectRow(row, param.args[2], param.args[3]);
+                                return;
+                            }
+                            GENERATIONS.remove(row);
+                            bound++;
+                            Object media = mediaIn(param.args[2], 4);
+                            if (media == null) media = mediaIn(param.args[3], 4);
+                            if (media == null) { lastPost = "no post in the row"; return; }
+                            ViewGroup host = hostOf(row, 0);
+                            if (host == null) { lastPost = "unknown bar " + row.getClass().getName(); return; }
+                            if (litho(host)) {
+                                Object model = media;
+                                Object pass = new Object();
+                                GENERATIONS.put(row, pass);
+                                host.post(() -> {
+                                    if (host.isAttachedToWindow() && GENERATIONS.get(row) == pass && postsOn()) {
+                                        try { mountAction(host, model, null); }
+                                        catch (Throwable t) { onceError("mount", "post bind: " + t.getClass().getSimpleName()); }
+                                    }
+                                });
+                            } else connect(host, media, null);
+                        }
+                    });
+                    binders++;
+                }
+            } catch (Throwable t) {
+                ModuleLog.error(TAG + "❌ binder: " + t);
+            }
+        }
+        if (binders > 0) FeatureStatusTracker.setHooked("PostDownloadButton");
+    }
+
+    private static volatile Class<?> hostClass;
+
+    /** The view that draws the bar and can hold our button: a Compose host, itself or in a wrapper. */
+    private static ViewGroup hostOf(View v, int depth) {
+        if (!(v instanceof ViewGroup g)) return null;
+        if (litho(v) || hostClass != null && hostClass.isInstance(v) || composeBase != null && composeBase.isInstance(v)) return g;
+        for (int i = 0; depth < 3 && i < g.getChildCount(); i++) {
+            ViewGroup h = hostOf(g.getChildAt(i), depth + 1);
+            if (h != null) return h;
+        }
+        return null;
+    }
+
+    private static void installPosts(DexKitBridge bridge, ClassLoader cl) {
+        installBinders(bridge, cl);
+        try {
+            Class<?> host = null;
+            for (MethodData md : DexKitQueryCache.findMethod(bridge, FindMethod.create().matcher(
+                    MethodMatcher.create().usingStrings("only accepts AndroidComposeView children")))) {
+                Class<?> c = md.getMethodInstance(cl).getDeclaringClass();
+                if (FrameLayout.class.isAssignableFrom(c)) { host = c; break; }
+            }
+            hostClass = host;
+            if (host == null) {
+                ModuleLog.line(TAG + "❌ post bar host not found");
+                if (binders == 0) FeatureStatusTracker.setMissing("PostDownloadButton", "the post action bar was not found in this Instagram version");
+                return;
+            }
+            // onLayout, not the constructor: the first feed rows can be made before our hooks are in
+            XposedBridge.hookMethod(layoutPass(host),
+                    new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    if (!(param.thisObject instanceof FrameLayout f)) return;
+                    if (postsOn() || f.findViewWithTag(POST_TAG) != null) f.post(() -> bindPost(f));
+                }
+            });
+            FeatureStatusTracker.setHooked("PostDownloadButton");
+            ModuleLog.line(TAG + "post bar host " + host.getName());
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "❌ posts: " + t);
+        }
+    }
+
+    /** The host's own layout-pass method. 454's host does not override onLayout, only onMeasure. */
+    static java.lang.reflect.Method layoutPass(Class<?> host) throws NoSuchMethodException {
+        try {
+            return host.getDeclaredMethod("onLayout", boolean.class, int.class, int.class, int.class, int.class);
+        } catch (NoSuchMethodException inherited) {
+            return host.getDeclaredMethod("onMeasure", int.class, int.class);
+        }
+    }
+
+    private static void bindPost(ViewGroup host) {
+        try {
+            View existing = host.findViewWithTag(POST_TAG);
+            if (!postsOn()) {
+                if (existing != null) existing.setVisibility(View.GONE);
+                return;
+            }
+            java.lang.ref.WeakReference<Object> known = BOUND.get(host);
+            ViewGroup list = host.getParent() instanceof ViewGroup g ? g : null;
+            if (known == null && WATCHED.containsKey(host)) return;
+            if (known == null && (list == null || !isRecycler(list))) {
+                once("post-parent", "post bar parent " + (host.getParent() == null ? "null" : host.getParent().getClass().getName()));
+                return;
+            }
+            Resources res = host.getResources();
+            float d = res.getDisplayMetrics().density;
+            int h = host.getHeight();
+            // The action bar row only (about 44-80dp); other Compose rows in the feed are taller
+            if (h == 0 || host.getWidth() == 0) return;
+            if (known == null && (h < 36 * d || h > 96 * d)) {
+                once("post-h" + h, "post bar height " + h);
+                if (existing != null) existing.setVisibility(View.GONE);
+                return;
+            }
+            if (known == null && !compactActions(host)) {
+                if (existing != null) existing.setVisibility(View.GONE);
+                return;
+            }
+            Object media = known != null ? known.get() : postMedia(host, list);
+            if (media == null) {
+                if (existing != null) existing.setVisibility(View.GONE);
+                once("nomedia-post", "no post found for the action bar");
+                return;
+            }
+            ImageView button = (ImageView) existing;
+            if (button == null) {
+                button = newButton(host.getContext(), POST_TAG);
+                if (button == null) return;
+                button.setImageTintList(ColorStateList.valueOf(themeColor(host.getContext(), "igds_color_primary_icon")));
+                int size = Math.round(44 * d);
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size, size, Gravity.END | Gravity.TOP);
+                lp.topMargin = (h - size) / 2;
+                // Save sits at the right edge (its icon about 27dp from it): leave its slot free
+                lp.setMarginEnd(Math.round(50 * d));
+                if (!addTo(host, button, lp)) { lastPost = host.getClass().getName() + " refused the button"; return; }
+                if (host instanceof FrameLayout) host.requestLayout();
+                once("post-added", "post button added");
+            }
+            // Next to Save, in the free space the counts leave; no room at all: step aside
+            boolean room = placeBySave(host, button);
+            button.setVisibility(room ? View.VISIBLE : View.GONE);
+            if (room) shown++;
+            lastPost = (room ? "placed in " : "no room in ") + host.getClass().getName() + " " + Math.round(h / d) + "dp";
+            if (!(host instanceof FrameLayout)) {   // a Compose view lays out its own child only
+                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
+                button.measure(View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY));
+                int left = host.getWidth() - lp.getMarginEnd() - lp.width;
+                button.layout(left, lp.topMargin, left + lp.width, lp.topMargin + lp.height);
+                host.invalidate();
+            }
+            final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(media);
+            button.setOnClickListener(v -> {
+                Object m = current.get();
+                if (m == null) return;
+                Context ctx = InlineDownloadButtons.activityOf(v);
+                SelectedMediaDownloads.captureAndShowPost(ctx, m, "post", n -> {
+                    int idx = ReelDownloadHook.findCarouselIndexFromView(ctx, n);
+                    return Math.max(idx, 0);
+                });
+            });
+        } catch (Throwable t) {
+            onceError("post-bind", "post bind: " + t);
+        }
+    }
+
+    /**
+     * A Compose view takes other views only while a flag of its own says it is adding its content.
+     * The flag has no fixed name, so each boolean is tried and put back.
+     */
+    private static boolean addTo(ViewGroup host, View child, FrameLayout.LayoutParams lp) {
+        if (host instanceof FrameLayout) return addInLayout(host, child, lp);
+        for (Field f : composeBase.getDeclaredFields()) {
+            if (f.getType() != boolean.class || Modifier.isStatic(f.getModifiers())) continue;
+            try {
+                f.setAccessible(true);
+                boolean was = f.getBoolean(host);
+                if (was) continue;
+                f.setBoolean(host, true);
+                try {
+                    host.addView(child, lp);
+                } finally {
+                    f.setBoolean(host, false);
+                }
+                if (child.getParent() == host) return true;
+            } catch (Throwable notThisOne) { /* the next one */ }
+        }
+        return false;
+    }
+
+    /** Bitmap of a part of the bar (x, y, w, h in host coordinates), or null. */
+    private static boolean hasVideoLayer(View view, int depth) {
+        if (view instanceof android.view.SurfaceView || view instanceof android.view.TextureView || depth > 10) return true;
+        if (view instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (hasVideoLayer(group.getChildAt(i), depth+1)) return true;
+        return false;
+    }
+
+    private static int[] drawBar(ViewGroup host, View button, int x, int y, int w, int h) {
+        View bar = null;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            if (host.getChildAt(i) != button) { bar = host.getChildAt(i); break; }
+        }
+        if (litho(host)) {
+            if (hasVideoLayer(host, 0)) return null;
+            bar = host;
+        }
+        if (bar == null || bar.getWidth() == 0 || w <= 0 || h <= 0) return null;
+        try {
+            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bm);
+            if (bar != host) c.translate(-(x - bar.getLeft()), -(y - bar.getTop()));
+            bar.draw(c);
+            int[] px = new int[w * h];
+            bm.getPixels(px, 0, w, 0, 0, w, h);
+            bm.recycle();
+            return px;
+        } catch (Throwable t) {
+            onceError("probe", "bar draw failed: " + t);
+            return null;
+        }
+    }
+
+    private static int dominant(int[] px) {
+        Map<Integer, Integer> counts = new java.util.HashMap<>();
+        int best = 0, color = 0;
+        for (int i = 0; i < px.length; i += 7) {     // a sample is enough for the background
+            int n = counts.merge(px[i], 1, Integer::sum);
+            if (n > best) { best = n; color = px[i]; }
+        }
+        return color;
+    }
+
+    /**
+     * Puts the button at the Save icon's height, left of Save, in the free space the like,
+     * comment and share counts leave. The bar is drawn into a bitmap to see where it draws:
+     * Save is the last thing on the right, the counts end at the next thing to its left.
+     * Returns false when there is no room.
+     */
+    private static boolean placeBySave(ViewGroup host, View button) {
+        float d = host.getResources().getDisplayMetrics().density;
+        int W = host.getWidth(), H = host.getHeight();
+        int[] px = drawBar(host, button, 0, 0, W, H);
+        if (px == null) return true;
+        int bg = dominant(px);
+        // Save's rows: content in the right-most 48dp
+        int edge = Math.max(0, W - Math.round(48 * d)), top = -1, bottom = -1;
+        for (int y = 0; y < H; y++) {
+            for (int x = edge; x < W; x++) {
+                if (px[y * W + x] != bg) {
+                    if (top < 0) top = y;
+                    bottom = y;
+                    break;
+                }
+            }
+        }
+        if (top < 0) return true; // nothing could be read: stay where it was put
+        // Columns with content in Save's rows, scanned from the right
+        int saveLeft = -1, saveRight = -1, leftEnd = 0, gap = 0, minGap = Math.round(4 * d);
+        for (int x = W - 1; x >= 0; x--) {
+            boolean ink = false;
+            for (int y = top; y <= bottom && !ink; y++) ink = px[y * W + x] != bg;
+            if (saveRight < 0) {
+                if (ink) saveRight = saveLeft = x;
+                continue;
+            }
+            if (ink) {
+                if (gap >= minGap && saveLeft >= 0 && x < saveLeft - minGap) { leftEnd = x + 1; break; }
+                saveLeft = x;
+                gap = 0;
+            } else {
+                gap++;
+            }
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) button.getLayoutParams();
+        int size = lp.width;
+        int half = Math.round(20 * d);                 // the 24dp icon plus a little air
+        int saveCenter = (saveLeft + saveRight) / 2;
+        int center = saveCenter - Math.round(46 * d);  // where it goes when nothing is in the way
+        if (center - half < leftEnd) {
+            if (saveLeft - leftEnd < 2 * half) return false;
+            center = (leftEnd + saveLeft) / 2;
+        }
+        int marginEnd = W - center - size / 2, topMargin = (top + bottom) / 2 - size / 2;
+        if (Math.abs(lp.getMarginEnd() - marginEnd) > 1 || Math.abs(lp.topMargin - topMargin) > 1) {
+            lp.setMarginEnd(marginEnd);
+            lp.topMargin = topMargin;
+            button.setLayoutParams(lp);
+        }
+        return true;
+    }
+
+    /** The post of an action-bar row: from its own holder, else from the row above it. */
+    private static Object postMedia(View row, ViewGroup list) {
+        Object m = mediaNear(row, 4);
+        if (m != null) return m;
+        int i = list.indexOfChild(row);
+        if (i > 0) return mediaNear(list.getChildAt(i - 1), 4);
+        return null;
+    }
+
+    // ---- Reels --------------------------------------------------------------
+
+    private static void installReels(DexKitBridge bridge, ClassLoader cl) {
+        try {
+            Class<?> layout = ps.reso.instaeclipse.mods.extras.ReelsBlurBarsHook.findLayoutClass(bridge, cl);
+            if (layout == null) {
+                ModuleLog.line(TAG + "❌ reel container not found");
+                FeatureStatusTracker.setMissing("ReelDownloadButton", "the reel container was not found in this Instagram version");
+                return;
+            }
+            View.OnLayoutChangeListener onLayout = (v, l, t, r, b, ol, ot, or, ob) -> {
+                if (reelsOn()) v.post(() -> bindReel(v));
+                else hideReel(v);
+            };
+            XposedBridge.hookAllConstructors(layout, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    if (param.thisObject instanceof View v) v.addOnLayoutChangeListener(onLayout);
+                }
+            });
+            FeatureStatusTracker.setHooked("ReelDownloadButton");
+            ModuleLog.line(TAG + "reel container " + layout.getName());
+        } catch (Throwable t) {
+            ModuleLog.error(TAG + "❌ reels: " + t);
+        }
+    }
+
+    private static FrameLayout reelPage(View inner) {
+        ViewParent vp = inner.getParent();
+        for (int i = 0; i < 10 && vp instanceof View v; i++, vp = v.getParent()) {
+            if (v.getClass().getName().endsWith(".RoundedCornerFrameLayout") && v instanceof FrameLayout f) return f;
+        }
+        return null;
+    }
+
+    private static void hideReel(View inner) {
+        FrameLayout page = reelPage(inner);
+        View b = page == null ? null : page.findViewWithTag(REEL_TAG);
+        if (b == null) return;
+        b.setVisibility(View.GONE);
+        View ufi = page.findViewById(ResIds.id(page.getContext(), "clips_ufi_component"));
+        if (ufi != null) closeGap(ufi);
+    }
+
+    private static void bindReel(View inner) {
+        try {
+            FrameLayout page = reelPage(inner);
+            if (page == null) return;
+            Context ctx = page.getContext();
+            int ufiId = ResIds.id(ctx, "clips_ufi_component");
+            View ufi = ufiId == 0 ? null : page.findViewById(ufiId);
+            ImageView button = page.findViewWithTag(REEL_TAG);
+            if (ufi == null || ufi.getWidth() == 0) {
+                if (button != null) button.setVisibility(View.GONE);
+                if (ufi != null) closeGap(ufi);
+                return;
+            }
+            float d = page.getResources().getDisplayMetrics().density;
+            if (button == null) {
+                button = newButton(ctx, REEL_TAG);
+                if (button == null) return;
+                button.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+                int size = Math.round(48 * d);
+                page.addView(button, new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START));
+                once("reel-added", "reel button added");
+            }
+            final ImageView btn = button;
+            if (WATCHED.put(ufi, Boolean.TRUE) == null) {
+                // Follow the column when it moves (caption opens, the bar above appears)
+                ufi.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+                    if (reelsOn()) place(page, v, btn);
+                });
+                ufi.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View v) {}
+                    @Override public void onViewDetachedFromWindow(View v) { closeGap(v); } // Litho reuses the items elsewhere
+                });
+            }
+            place(page, ufi, btn);
+            if ("above the column".equals(lastReel)) {
+                // Litho can mount controls after the column layout without changing its bounds.
+                for (int delay : new int[]{48, 180, 420}) ufi.postDelayed(() -> {
+                    if (!reelsOn() || !ufi.isAttachedToWindow() || btn.getParent() != page
+                            || page.findViewById(ufiId) != ufi || GAPS.containsKey(ufi)) return;
+                    try { place(page, ufi, btn); }
+                    catch (Throwable t) { onceError("reel-layout", "reel bind: " + t.getClass().getSimpleName()); }
+                }, delay);
+            }
+            btn.setVisibility(View.VISIBLE);
+            btn.setOnClickListener(v -> {
+                Object media = reelMedia(page);
+                if (media == null) {
+                    once("nomedia-reel", "no reel found for the button");
+                    return;
+                }
+                SelectedMediaDownloads.captureAndShowPost(InlineDownloadButtons.activityOf(v), media, "reel");
+            });
+        } catch (Throwable t) {
+            onceError("reel-bind", "reel bind: " + t);
+        }
+    }
+
+    /** Columns opened for the button, and the items moved back down in each. */
+    private static final Map<View, List<View>> GAPS = new WeakHashMap<>();
+    private static String lastReel = "";
+
+    /** Above the column without shifting Litho UFI items out of their parent touch/clip bounds. */
+    private static void place(FrameLayout page, View ufi, View btn) {
+        int w = btn.getLayoutParams().width;
+        float d = page.getResources().getDisplayMetrics().density;
+        closeGap(ufi);
+        lastReel = "above the column";
+        int[] p = new int[2], u = new int[2];
+        page.getLocationInWindow(p);
+        ufi.getLocationInWindow(u);
+        // Centre on the like button when it is there (the column is a bit wider than its icons)
+        int likeId = ResIds.id(page.getContext(), "like_button");
+        View like = likeId == 0 ? null : ufi.findViewById(likeId);
+        float cx = u[0] - p[0] + ufi.getWidth() / 2f;
+        if (like != null && like.getWidth() > 0) {
+            int[] l = new int[2];
+            like.getLocationInWindow(l);
+            cx = l[0] - p[0] + like.getWidth() / 2f;
+        }
+        btn.setTranslationX(cx - w / 2f);
+        btn.setTranslationY(u[1] - p[1] - w - 4 * d);
+    }
+
+    /** The column's own child holding the "..." menu and nothing above it, or null. */
+    private static final Map<View, java.lang.ref.WeakReference<ViewGroup>> nested = new WeakHashMap<>();
+    private static final java.util.Set<View> unclippedColumns = Collections.newSetFromMap(new WeakHashMap<>());
+
+    static ViewGroup controls(ViewGroup outer) {
+        ViewGroup cur = outer;
+        for (int depth = 0; depth < 6; depth++) {
+            if (cur.getChildCount() == 1 && cur.getChildAt(0) instanceof ViewGroup inner
+                    && inner.getHeight() >= cur.getHeight() * .8f) {
+                cur = inner;
+            } else {
+                break;
+            }
+        }
+        return cur;
+    }
+
+    static View menuItem(ViewGroup column, float d) {
+        for (String name : new String[]{"clips_ufi_more_button_component", "clips_ufi_more_button"}) {
+            int id = ResIds.id(column.getContext(), name);
+            View v = id == 0 ? null : column.findViewById(id);
+            while (v != null && v.getParent() != column) v = v.getParent() instanceof View p && p != column ? p : null;
+            if (v != null && v.getHeight() > 0 && v.getHeight() <= 96 * d && v.getTop() > 0) return v;
+        }
+        int saveId = ResIds.id(column.getContext(), "clips_action_bar_save_button");
+        View save = saveId == 0 ? null : column.findViewById(saveId);
+        return nextAction(column, save, d);
+    }
+
+    static View nextAction(ViewGroup column, View save, float d) {
+        if (save == null || save.getHeight() <= 0 || save.getVisibility() != View.VISIBLE) return null;
+        android.graphics.Rect bounds = new android.graphics.Rect(0, 0, save.getWidth(), save.getHeight());
+        column.offsetDescendantRectToMyCoords(save, bounds);
+        View nearest = null;
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View child = column.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getWidth() < 16*d || child.getTop() < bounds.bottom
+                    || child.getHeight() < 16*d || child.getHeight() > 88*d
+                    || child.getTop() - bounds.bottom > 44*d
+                    || Math.abs((child.getLeft()+child.getRight()) / 2 - bounds.centerX()) > 18*d) continue;
+            if (nearest == null || child.getTop() < nearest.getTop()) nearest = child;
+        }
+        return nearest;
+    }
+
+    /** Moves the column up by {@code room} and what starts at the menu back down. */
+    static void openGap(ViewGroup column, View menu, int room) {
+        List<View> now = new ArrayList<>();
+        for (int i = 0; i < column.getChildCount(); i++) {
+            View c = column.getChildAt(i);
+            if (c.getTop() >= menu.getTop()) now.add(c);
+        }
+        List<View> was = GAPS.put(column, now);
+        if (was != null) for (View v : was) if (!now.contains(v)) v.setTranslationY(0);
+        for (View v : now) v.setTranslationY(room);
+        column.setTranslationY(-room);
+        // They now end below the column's own edge, where it would neither draw nor be touched.
+        int bottom = column.getTop() + column.getMeasuredHeight() + room;
+        if (column.getBottom() != bottom) column.setBottom(bottom);
+    }
+
+    static void closeGap(View column) {
+        java.lang.ref.WeakReference<ViewGroup> child = nested.remove(column);
+        if (child != null && child.get() != null) closeGap(child.get());
+        if (unclippedColumns.remove(column) && column instanceof ViewGroup parent) parent.setClipChildren(true);
+        List<View> was = GAPS.remove(column);
+        if (was == null) return;
+        for (View v : was) v.setTranslationY(0);
+        column.setTranslationY(0);
+        column.setBottom(column.getTop() + column.getMeasuredHeight());
+    }
+
+    /** The reel of a page: the Media in the page's view holder. */
+    private static Object reelMedia(FrameLayout page) {
+        ViewParent vp = page;
+        for (int i = 0; i < 4 && vp instanceof View v; i++, vp = v.getParent()) {
+            if (v.getParent() instanceof ViewGroup g && isRecycler(g)) {
+                return mediaNear(v, 5);
+            }
+        }
+        return mediaNear(page, 5);
+    }
+
+    // ---- Shared -------------------------------------------------------------
+
+    static boolean isRecycler(ViewGroup g) {
+        for (Class<?> c = g.getClass(); c != null && c != ViewGroup.class; c = c.getSuperclass())
+            if (c.getName().equals("androidx.recyclerview.widget.RecyclerView")) return true;
+        return false;
+    }
+
+    private static ImageView newButton(Context ctx, String tag) {
+        int icon = ResIds.drawable(ctx, "instagram_download_pano_outline_24");
+        if (icon == 0) icon = ResIds.drawable(ctx, "instagram_download_outline_24");
+        if (icon == 0) icon = android.R.drawable.stat_sys_download;
+        ImageView b = new ImageView(ctx);
+        b.setTag(tag);
+        b.setImageResource(icon);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        b.setContentDescription(I18n.t(ctx, R.string.ig_dl_title));
+        return b;
+    }
+
+    private static int themeColor(Context ctx, String attr) {
+        try {
+            int id = ctx.getResources().getIdentifier(attr, "attr", ctx.getPackageName());
+            TypedValue tv = new TypedValue();
+            if (id != 0 && ctx.getTheme().resolveAttribute(id, tv, true))
+                return tv.resourceId != 0 ? ctx.getColor(tv.resourceId) : tv.data;
+        } catch (Throwable ignored) {}
+        return (ctx.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES ? Color.WHITE : Color.BLACK;
+    }
+
+    private static boolean addInLayout(ViewGroup parent, View child, ViewGroup.LayoutParams lp) {
+        try {
+            if (addViewInLayout == null) {
+                Method m = ViewGroup.class.getDeclaredMethod("addViewInLayout",
+                        View.class, int.class, ViewGroup.LayoutParams.class, boolean.class);
+                m.setAccessible(true);
+                addViewInLayout = m;
+            }
+            return (boolean) addViewInLayout.invoke(parent, child, -1, lp, true);
+        } catch (Throwable t) {
+            onceError("addInLayout", "add failed: " + t);
+            return false;
+        }
+    }
+
+    /**
+     * The Media nearest to a list row: a breadth-first walk over the row's own fields and its
+     * view holder (through the RecyclerView layout params), skipping views and framework classes,
+     * so the closest Media wins and not one of a neighbouring row.
+     */
+    static Object mediaNear(View row, int maxDepth) {
+        if (row == null) return null;
+        List<Object> start = new ArrayList<>();
+        start.add(row);
+        if (row.getLayoutParams() != null) start.add(row.getLayoutParams());
+        return nearest(start, row, maxDepth);
+    }
+
+    /** The Media a binder was given, itself or inside the row's model. */
+    static Object mediaIn(Object model, int maxDepth) {
+        return model == null ? null : nearest(List.of(model), null, maxDepth);
+    }
+
+    private static Object nearest(List<Object> start, View row, int maxDepth) {
+        IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
+        ArrayDeque<Object> level = new ArrayDeque<>(start);
+        for (Object o : start) seen.put(o, Boolean.TRUE);
+        int visited = 0;
+        for (int depth = 0; depth <= maxDepth && !level.isEmpty(); depth++) {
+            ArrayDeque<Object> next = new ArrayDeque<>();
+            for (Object o : level) {
+                if (IgModels.isMedia(o)) return o;
+                if (++visited > 1500) return null;
+                for (Object child : fieldsOf(o, o == row)) {
+                    if (child != null && seen.put(child, Boolean.TRUE) == null) next.add(child);
+                }
+            }
+            level = next;
+        }
+        return null;
+    }
+
+    private static final Map<Class<?>, List<Field>> FIELDS = new ConcurrentHashMap<>();
+
+    private static List<Object> fieldsOf(Object o, boolean isRoot) {
+        List<Object> out = new ArrayList<>();
+        if (o instanceof View && !isRoot) return out;
+        Class<?> c = o.getClass();
+        if (c.isArray() || skipped(c.getName())) return out;
+        List<Field> fs = FIELDS.get(c);
+        if (fs == null) {
+            fs = new ArrayList<>();
+            for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass()) {
+                if (skipped(k.getName()) && !k.getName().startsWith("androidx.recyclerview")) continue;
+                for (Field f : k.getDeclaredFields()) {
+                    Class<?> t = f.getType();
+                    if (Modifier.isStatic(f.getModifiers()) || t.isPrimitive() || t == String.class
+                            || View.class.isAssignableFrom(t) || Context.class.isAssignableFrom(t)) continue;
+                    try {
+                        f.setAccessible(true);
+                        fs.add(f);
+                    } catch (Throwable ignored) {}
+                }
+            }
+            FIELDS.put(c, fs);
+        }
+        for (Field f : fs) {
+            try {
+                Object v = f.get(o);
+                if (v != null && !(v instanceof View && v != o)) out.add(v);
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    private static boolean skipped(String name) {
+        return name.startsWith("java.") || name.startsWith("android.") || name.startsWith("kotlin")
+                || name.startsWith("androidx.compose") || name.startsWith("dalvik.")
+                || name.startsWith("com.facebook.litho") || name.startsWith("ps.reso.");
+    }
+}

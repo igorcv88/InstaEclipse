@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>ליקוי חצות</item>
+        <item>OLED טהור</item>
+        <item>כפור ארקטי</item>
+        <item>זהב ורוד</item>
+        <item>מעמקי האוקיינוס</item>
+        <item>חופת היער</item>
+        <item>ענבר שקיעה</item>
+        <item>חלום לבנדר</item>
+        <item>פריחת הדובדבן</item>
+        <item>ניאון סייבר</item>
+        <item>קפה מוקה</item>
+        <item>סגול מלכותי</item>
+        <item>מנטה רעננה</item>
+        <item>צפחה Pro</item>
+        <item>שונית אלמוגים</item>
+        <item>קרח נורדי</item>
+        <item>שעת זהב</item>
+        <item>ירוק מטריקס</item>
+        <item>לילה אמטיסט</item>
+        <item>אפרסק רך</item>
+        <item>אפור פלדה</item>
+        <item>טורקיז טרופי</item>
+        <item>בורדו יין</item>
+        <item>תכלת שמיים</item>
+        <item>דיונת חול</item>
+        <item>סערה סגולה</item>
+        <item>עיר האזמרגד</item>
+        <item>ורוד סומק</item>
+        <item>סיבי פחמן</item>
+        <item>זוהר צפוני</item>
+    </string-array>
+</resources>

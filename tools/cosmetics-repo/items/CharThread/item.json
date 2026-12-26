@@ -1,0 +1,17 @@
+{
+  "id": "CharThread",
+  "kind": "pack",
+  "title": "Needle and thread",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "craft"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

@@ -101,7 +101,7 @@ public final class MediaLibrary {
         return lock;
     }
 
-    Sql sql() {
+    public Sql sql() {
         return sql;
     }
 

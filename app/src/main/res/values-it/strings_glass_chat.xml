@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Messaggi in vetro</string>
+    <string name="ig_glass_chat_bubbles_sub">Bolle, risposte e reazioni diventano di vetro. Attiva anche l’intestazione e la barra dei messaggi in vetro.</string>
+    <string name="ig_glass_chat_look">Aspetto dei messaggi in vetro</string>
+    <string name="ig_glass_chat_blur">Intensità sfocatura</string>
+    <string name="ig_glass_chat_tint">Tinta</string>
+    <string name="ig_glass_chat_tint_theme">Segui il tema</string>
+    <string name="ig_glass_chat_tint_custom">Colore personale</string>
+    <string name="ig_glass_chat_readable">Il testo resta leggibile (WCAG AA) su ogni sfondo.</string>
+    <string name="ig_glass_chat_preview_in">Vieni stasera?</string>
+    <string name="ig_glass_chat_preview_out">Sto arrivando!</string>
+    <string name="ig_glass_chat_preview_reply">Ti ha risposto</string>
+    <string name="ig_glass_chat_preview_title">Anteprima</string>
+</resources>

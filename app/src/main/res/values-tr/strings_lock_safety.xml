@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">%1$s kapatılsın mı?</string>
+    <string name="lock_safety_ask_message">InstaEclipse uygulaması bu kilidin kapatılmasını istedi. İzin vermek için şifrenizi girin.</string>
+    <string name="lock_safety_turn_off">Kapat</string>
+    <string name="lock_safety_turned_off">%1$s kapalı</string>
+    <string name="lock_safety_kept_on">%1$s açık kalıyor</string>
+    <string name="lock_safety_set_first">Önce bir şifre belirleyin. Kilit yalnızca şifre belirlendikten sonra çalışır.</string>
+    <string name="lock_safety_not_active">Etkin değil: önce Instagram\'da bir şifre belirleyin</string>
+    <string name="lock_safety_confirm_in_ig">Bunu kapatmak için Instagram\'da şifrenizi girin</string>
+    <string name="lock_safety_open_ig">Bunu kapatmak için Instagram\'ı açın. Şifreniz orada sorulur.</string>
+    <string name="lock_safety_restore_kept">Açık olan kilitler açık kalır. Birini kapatmak için şifrenizi soran Instagram\'ı kullanın.</string>
+    <string name="lock_safety_restore_not_active">Yedek hiçbir zaman şifreyi içermez. Geri yüklenen kilitler yalnızca Instagram\'da şifre belirledikten sonra çalışır.</string>
+</resources>

@@ -1,0 +1,20 @@
+{
+  "id": "Caustics",
+  "kind": "wallpaper.live",
+  "title": "Caustics",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "water",
+    "light"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {}
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp"
+  }
+}

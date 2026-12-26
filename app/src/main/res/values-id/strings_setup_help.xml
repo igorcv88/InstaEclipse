@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Siapkan</string>
+    <string name="home_get_vector">Dapatkan Vector</string>
+    <string name="home_not_set_up">Belum disiapkan</string>
+    <string name="home_not_set_up_sub">InstaEclipse belum ada di Instagram Anda. Hanya perlu beberapa langkah.</string>
+    <string name="home_not_active">Belum aktif di Instagram</string>
+    <string name="home_not_active_sub">Di Vector, buka InstaEclipse, centang Instagram, lalu mulai ulang Instagram.</string>
+    <string name="home_paused">Dijeda setelah crash</string>
+    <string name="home_paused_sub">Sebagian besar fitur dimatikan agar Instagram bisa terbuka. Untuk menyalakannya lagi, tahan tab Cari di Instagram, buka Atasi masalah, lalu ketuk Reset &amp; mulai ulang.</string>
+    <string name="home_repatch_body_shared">Patch lagi untuk mendapatkan semua yang ada di versi ini. Anda tetap masuk. Sampai saat itu, Instagram tersebut memakai kunci yang bisa dipakai siapa saja, jadi pengaturan dari aplikasi ini tidak sampai ke sana dan unduhan dijeda.</string>
+    <string name="setup_root_steps">1. Pasang Vector 2.2 atau yang lebih baru.\n2. Di Vector, aktifkan InstaEclipse.\n3. Centang Instagram di daftarnya.\n4. Mulai ulang Instagram.</string>
+    <string name="get_which_file">File mana yang dipilih</string>
+    <string name="get_which_file_sub">Di APKMirror, pilih yang untuk %1$s, jenis yang dipakai ponsel ini. Sebagian besar ponsel memerlukan arm64-v8a.</string>
+    <string name="get_back_to_patcher">Patch file yang Anda unduh</string>
+    <string name="get_back_to_patcher_sub">Unduh di APKMirror, lalu kembali dan pilih di patcher. Jangan pasang di sini.</string>
+    <string name="get_back_to_patcher_button">Kembali ke patcher</string>
+    <string name="get_next_patch">Berikutnya: patch Instagram</string>
+    <string name="get_next_patch_sub">Tanpa root, InstaEclipse baru berfungsi setelah langkah ini.</string>
+    <string name="patch_done_menu">Lalu buka menu</string>
+    <string name="patch_done_menu_sub">Di Instagram, sentuh lama tab Cari (kaca pembesar).</string>
+    <string name="setup_framework_alt">Ponsel saya sudah di-root</string>
+</resources>

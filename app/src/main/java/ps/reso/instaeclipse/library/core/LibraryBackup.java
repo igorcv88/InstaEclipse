@@ -75,6 +75,17 @@ public final class LibraryBackup {
     }
 
     ExportReport export(OutputStream sink, char[] password, int iterations, int chunkSize) throws IOException {
+        return write(() -> StreamingAead.encrypt(sink, password, iterations, chunkSize));
+    }
+
+    /** The same records without encryption, for a container that encrypts everything itself. Closes {@code sink}. */
+    public ExportReport exportInto(OutputStream sink) throws IOException {
+        return write(() -> sink);
+    }
+
+    private interface Opener<T> { T open() throws IOException; }
+
+    private ExportReport write(Opener<OutputStream> opener) throws IOException {
         // Snapshot the catalog under the lock, then stream outside it so a long export does not
         // block imports. Blobs are immutable content addresses; one purged meanwhile fails the
         // export explicitly instead of producing an incomplete backup.
@@ -93,7 +104,7 @@ public final class LibraryBackup {
                 }
             }
         }
-        try (DataOutputStream out = new DataOutputStream(StreamingAead.encrypt(sink, password, iterations, chunkSize))) {
+        try (DataOutputStream out = new DataOutputStream(opener.open())) {
             JSONObject header = new JSONObject();
             header.put("format", FORMAT_VERSION);
             header.put("createdAt", library.now());
@@ -187,12 +198,20 @@ public final class LibraryBackup {
     }
 
     RestoreReport restore(InputStream source, char[] password, int maxIterations) throws IOException {
+        return read(() -> StreamingAead.decrypt(source, password, maxIterations));
+    }
+
+    /** Reads what {@link #exportInto} wrote. The caller authenticated {@code source} already. */
+    public RestoreReport restoreFrom(InputStream source) throws IOException {
+        return read(() -> source);
+    }
+
+    private RestoreReport read(Opener<InputStream> opener) throws IOException {
         Map<String, BlobStore.Staged> staged = new HashMap<>();
         try (BlobStore.StageSession session = library.blobs().beginStaging()) {
             List<JSONObject> items;
             JSONObject extras = null;
-            try (StreamingAead.DecryptingInputStream decrypted =
-                         (StreamingAead.DecryptingInputStream) StreamingAead.decrypt(source, password, maxIterations);
+            try (InputStream decrypted = opener.open();
                  DataInputStream in = new DataInputStream(decrypted)) {
                 JSONObject header = readRecord(in, 'H');
                 if (header.optInt("format", -1) != FORMAT_VERSION) throw invalid("Unsupported backup format");
@@ -232,7 +251,7 @@ public final class LibraryBackup {
                 }
                 JSONObject end = readRecord(in, 'E');
                 if (end.optInt("blobs", -1) != declaredBlobs) throw invalid("Backup end marker is inconsistent");
-                if (in.read() != -1 || !decrypted.isComplete()) throw invalid("Backup did not end where expected");
+                if (in.read() != -1 || decrypted instanceof StreamingAead.DecryptingInputStream sealed && !sealed.isComplete()) throw invalid("Backup did not end where expected");
             } catch (JSONException failure) {
                 throw invalid("Backup catalog is malformed", failure);
             }
@@ -254,7 +273,11 @@ public final class LibraryBackup {
                         + "FROM blobs WHERE sha256=? AND state!='missing'", blob.sha256).get(0), "n");
                 newBytes += blob.size - accounted;
             }
-            if (library.usedBytes() + newBytes > library.quotaBytes()) {
+            // Where the user never chose a limit here, the backup's own applies: on a new phone a
+            // library larger than the default could otherwise never come back.
+            long quota = library.quotaBytes();
+            if (extras != null && !library.hasExplicitQuota()) quota = Math.max(quota, extras.optLong("quotaBytes", 0));
+            if (library.usedBytes() + newBytes > quota) {
                 throw new LibraryException(LibraryException.Code.QUOTA_EXCEEDED,
                         "Restoring this backup would exceed the library quota");
             }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram yenidən başladılır</string>
+    <string name="igtool_restart_opened">Instagram cavab vermədi, ona görə açıldı. Əgər artıq açıq idisə, Son tətbiqlərdə onu sürüşdürüb bağlayın və yenidən açın.</string>
+    <string name="igtool_dexkit_sub">Instagram növbəti başlanğıcda hook-larını yenidən axtarır (başlanğıc daha yavaş olur)</string>
+    <string name="igtool_dexkit_not_running">Instagram cavab vermədi. Instagram-ı açıb yenidən cəhd edin: öz keşini yalnız işləyən Instagram təmizləyə bilər.</string>
+    <string name="igtool_crashes">Gözləyən qəza hesabatlarını saxla</string>
+    <string name="igtool_crashes_sub">Instagram-ın hələ ötürə bilmədiyi hesabatları saxlayır</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d qəza hesabatı saxlanıldı</item>
+        <item quantity="other">%d qəza hesabatı saxlanıldı</item>
+    </plurals>
+    <string name="igtool_crashes_none">Gözləyən qəza hesabatı yox idi</string>
+    <string name="igtool_crashes_not_running">Instagram cavab vermədi. Gözləyən hesabatları növbəti dəfə başlayanda özü saxlayacaq.</string>
+    <string name="igtool_crashes_off">Qəza hesabatları söndürülüb (Funksiyalar → Tətbiq və Hesab → Qəza hesabatları)</string>
+    <string name="igtool_no_instagram">Dəstəklənən Instagram tətbiqi quraşdırılmayıb</string>
+    <string name="links_android">Android ayarları</string>
+    <string name="links_android_sub">Shizuku olmadan ünvanları \"Standart olaraq aç\" bölməsində özünüz aktiv edin. Android patch edilmiş Instagram-ı sonradan yenidən brauzerə qaytara bilər.</string>
+</resources>

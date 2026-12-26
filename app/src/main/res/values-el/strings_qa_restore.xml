@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Ένα αντίγραφο ασφαλείας δεν έχει αρχεία. Διάλεξε ξανά αυτά: %1$s</string>
+    <string name="restore_repick_font">Προσαρμοσμένη γραμματοσειρά</string>
+    <string name="restore_repick_emoji">Προσαρμοσμένα emoji</string>
+    <string name="restore_repick_wallpaper">Δική σου ταπετσαρία συνομιλίας</string>
+    <string name="restore_repick_picture">Η εικόνα σου</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

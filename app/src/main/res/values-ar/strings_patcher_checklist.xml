@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">نسخ الملف</string>
+    <string name="patch_check_check">فحص الملف</string>
+    <string name="patch_check_patch">ترقيع Instagram</string>
+    <string name="patch_check_sign">التوقيع بمفتاحك</string>
+    <string name="patch_check_pack">تجميع الأجزاء</string>
+    <string name="patch_check_save">حفظ نسخة</string>
+    <string name="patch_check_waiting">بالانتظار</string>
+    <string name="patch_check_running">قيد التنفيذ</string>
+    <string name="patch_check_done">تم</string>
+    <string name="patch_check_failed">فشل</string>
+    <string name="patch_check_stopped">متوقف</string>
+    <string name="patch_part_of">الجزء %1$d من %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">لا يمكن قراءة مفتاح التوقيع على هذا الهاتف، لذا لا يمكن توقيع أي شيء به. استعِد النسخة الاحتياطية لمفتاحك، ثم رقّع مجددًا.</string>
+    <string name="patch_key_broken_title">لا يمكن قراءة مفتاح التوقيع</string>
+    <string name="patcher_err_full">امتلأت مساحة تخزين الهاتف أثناء الترقيع. أفرغ بعض المساحة، ثم حاول مجددًا.</string>
+    <string name="patcher_err_memory">نفدت ذاكرة الهاتف أثناء الترقيع. أغلق التطبيقات الأخرى، ثم حاول مجددًا.</string>
+    <string name="patcher_err_file_gone">لم يعد بالإمكان قراءة ملف Instagram. ربما نُقل أو حُذف. اختره مجددًا.</string>
+    <string name="install_err_memory">لم تكن هناك ذاكرة كافية لتسليم التطبيق إلى Android. أغلق التطبيقات الأخرى، ثم حاول مجددًا.</string>
+    <string name="patch_time_limit">نفد الحد اليومي في Android للعمل في الخلفية، لذا توقف الترقيع. رقّع مجددًا عندما تكون جاهزًا.</string>
+    <string name="patch_ask_title">ترقيع هذا الإصدار؟</string>
+    <string name="patch_ask_newer">Instagram %1$s أحدث من الإصدارات التي جُرّب عليها InstaEclipse. قد لا تعمل بعض الميزات حتى صدور تحديث.</string>
+    <string name="patch_ask_older">Instagram %1$s أقدم من الإصدارات التي يدعمها InstaEclipse. كثير من الميزات لن تعمل.</string>
+    <string name="patch_ask_unknown">الملف لا يذكر إصدار Instagram الخاص به، لذا لا يستطيع InstaEclipse معرفة ما إذا كان مدعومًا.</string>
+    <string name="patch_ask_below_installed">هذا الملف (%1$s) أقدم من Instagram الموجود على هاتفك (%2$s). لا يثبّته Android إلا بعد إزالة الأحدث، وهذا يسجّل خروجك.</string>
+    <string name="patch_ask_go">ترقيع على أي حال</string>
+    <string name="patch_version_unknown_name">هذا الإصدار</string>
+    <string name="patch_note_channel">الترقيع</string>
+    <string name="patch_note_channel_desc">التقدم أثناء ترقيع InstaEclipse لـ Instagram، وعندما يصبح جاهزًا للتثبيت</string>
+    <string name="patch_note_running">جارٍ ترقيع Instagram</string>
+    <string name="patch_note_waiting">بانتظار ردّك. افتح InstaEclipse للمتابعة.</string>
+    <string name="patch_note_ready">Instagram المرقّع جاهز</string>
+    <string name="patch_note_ready_sub">الإصدار %1$s جاهز للتثبيت. اضغط للفتح.</string>
+    <string name="patch_note_open">افتح InstaEclipse للمتابعة.</string>
+    <string name="patch_killed_title">لم يكتمل الترقيع</string>
+    <string name="patch_killed_body">أغلق Android تطبيق InstaEclipse أثناء الترقيع، لذا توقف الترقيع. قد يحدث هذا عندما يحتاج الهاتف إلى ذاكرة أو يوفّر البطارية. لم يُثبَّت شيء. الترقيع من جديد يبدأ من البداية.</string>
+    <string name="patch_killed_again">رقّعه مجددًا</string>
+    <string name="patch_killed_over">البدء من جديد</string>
+    <string name="patch_killed_pick">لم يعد بالإمكان فتح الملف. اختره مجددًا.</string>
+</resources>

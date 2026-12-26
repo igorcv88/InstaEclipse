@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Schaltet die Adressen mit einem Tipp für dich ein</string>
+    <string name="links_shizuku_missing">Dafür brauchst du Shizuku. Hol dir Shizuku, starte es, komm zurück und tippe auf Einschalten. Oder schalte die Adressen selbst in den Android-Einstellungen ein.</string>
+    <string name="setup_patch_sub">InstaEclipse läuft hier nicht in einem Xposed-Framework. Es ist in Instagram eingebaut und du meldest dich noch einmal an.</string>
+</resources>

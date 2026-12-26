@@ -2,16 +2,13 @@
 <resources>
     <!-- Logs tab (0.8) -->
     <string name="logs_filter_all">Todos</string>
-    <string name="logs_filter_hooked">Correctos ✅</string>
-    <string name="logs_filter_errors">Errores ❌</string>
-    <string name="logs_filter_warnings">Avisos ⚠️</string>
+    <string name="logs_filter_hooked">Correctos</string>
+    <string name="logs_filter_errors">Errores</string>
+    <string name="logs_filter_warnings">Avisos</string>
     <string name="logs_filter_count">%1$s · %2$d</string>
     <string name="logs_refresh">Actualizar</string>
     <string name="logs_copy">Copiar</string>
-    <string name="logs_share">Compartir</string>
     <string name="logs_clear">Borrar</string>
-    <string name="logs_share_title">Compartir registros de InstaEclipse</string>
-    <string name="logs_share_subject">Registros de InstaEclipse</string>
     <string name="logs_loading">Cargando registros…</string>
     <string name="logs_count_format">%1$d de %2$d entradas</string>
     <string name="logs_status_live">Instagram en ejecución · en vivo</string>
@@ -26,4 +23,12 @@
     <string name="logs_entry_copied">Entrada copiada</string>
     <string name="logs_cleared">Registros borrados</string>
     <string name="logs_source_companion">[app]</string>
+    <string name="logs_save">Guardar en el almacenamiento</string>
+    <string name="logs_saving">Guardando el registro completo…</string>
+    <string name="logs_saved">Registro guardado</string>
+    <string name="logs_save_failed">No se pudo guardar el registro</string>
+    <string name="logs_status_updated">Actualizado · %1$s</string>
+    <string name="logs_status_updated_only">Actualizado</string>
+    <string name="logs_empty_release_title">No se registraron problemas</string>
+    <string name="logs_empty_release_body">Esta versión solo registra errores. Si algo falla en Instagram, aparecerá aquí. Toca Actualizar para volver a comprobar.</string>
 </resources>

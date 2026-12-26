@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">Salin tanpa Tagar</string>
     <string name="ig_dialog_clean_feed_following_only">Feed Hanya yang Diikuti</string>
-    <string name="ig_dialog_menu_extras">Ekstra</string>
     <string name="ig_dialog_extras_no_swipe_camera">Nonaktifkan Geser ke Kamera</string>
     <string name="ig_dialog_extras_reels_auto_scroll">Opsi Gulir Otomatis Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">Kunci Gulir Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">Lokasi saat ini</string>
     <string name="ig_dialog_location_recent">Tempat terbaru</string>
     <string name="ig_dialog_location_applied">Lokasi diterapkan</string>
-    <string name="ig_dialog_extras_reels_blur_bars">Buramkan bilah di sekitar Reels</string>
-    <string name="ig_dialog_reels_clean_up">Rapikan Reels</string>
-    <string name="ig_dialog_extras_reels_hide_follow">Sembunyikan tombol Ikuti</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">Sembunyikan saran Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">Sembunyikan tombol template dan audio</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">Sembunyikan bilah komentar</string>
-    <string name="ig_dialog_extras_safe_pacing">Kurangi risiko blokir (tindakan massal lebih lambat)</string>
+    <string name="ig_lock_title_app">Masukkan kode sandi untuk membuka Instagram</string>
+    <string name="ig_lock_title_dm">Masukkan kode sandi untuk membuka DM</string>
+    <string name="ig_lock_unlock">Buka kunci</string>
+    <string name="ig_lock_wrong_passcode">Kode sandi salah</string>
+    <string name="ig_like_undo_message">Disukai</string>
+    <string name="ig_like_undo_action">Urungkan</string>
+    <string name="ig_follow_list_tools">Alat daftar</string>
+    <string name="ig_nav_move_up">Pindah ke atas</string>
+    <string name="ig_nav_move_down">Pindah ke bawah</string>
+    <string name="theme_accent_blue">Biru Instagram</string>
+    <string name="theme_accent_purple">Ungu</string>
+    <string name="theme_accent_pink">Merah muda</string>
+    <string name="theme_accent_red">Merah</string>
+    <string name="theme_accent_orange">Oranye</string>
+    <string name="theme_accent_green">Hijau</string>
+    <string name="theme_accent_teal">Biru kehijauan</string>
+    <string name="theme_accent_indigo">Nila</string>
+    <string name="theme_accent_magenta">Magenta</string>
+    <string name="theme_accent_amber">Kuning sawo</string>
+    <string name="media_info_carousel">Karusel</string>
+    <string name="media_info_original">Asli</string>
+    <string name="media_info_duration">Durasi</string>
+    <string name="media_info_codec">Kodek</string>
+    <string name="media_info_audio">Audio</string>
+    <string name="media_info_qualities">Kualitas</string>
+    <string name="media_info_file_size">Ukuran file</string>
+    <string name="media_info_yes">Ya</string>
+    <string name="media_info_no">Tidak</string>
 </resources>

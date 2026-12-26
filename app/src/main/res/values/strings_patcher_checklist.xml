@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Patch page checklist: the steps the patcher really goes through. -->
+    <string name="patch_check_copy">Copy the file</string>
+    <string name="patch_check_check">Check the file</string>
+    <string name="patch_check_patch">Patch Instagram</string>
+    <string name="patch_check_sign">Sign with your key</string>
+    <string name="patch_check_pack">Pack the parts</string>
+    <string name="patch_check_save">Save a copy</string>
+    <string name="patch_check_waiting">Waiting</string>
+    <string name="patch_check_running">Running</string>
+    <string name="patch_check_done">Done</string>
+    <string name="patch_check_failed">Failed</string>
+    <string name="patch_check_stopped">Stopped</string>
+    <!-- %1$d part number, %2$d number of parts, %3$s what it is doing. -->
+    <string name="patch_part_of">Part %1$d of %2$d: %3$s</string>
+    <!-- %1$s step name, %2$s what it is doing now. -->
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+
+    <!-- Failure reasons, in plain words. -->
+    <string name="patch_err_key">The signing key on this phone can\'t be read, so nothing can be signed with it. Restore your key backup, then patch again.</string>
+    <string name="patch_key_broken_title">The signing key can\'t be read</string>
+    <string name="patcher_err_full">The phone ran out of storage while patching. Free up some space, then try again.</string>
+    <string name="patcher_err_memory">The phone ran out of memory while patching. Close other apps, then try again.</string>
+    <string name="patcher_err_file_gone">The Instagram file can\'t be read any more. It may have been moved or deleted. Choose it again.</string>
+    <string name="install_err_memory">There wasn\'t enough memory to hand the app to Android. Close other apps, then try again.</string>
+    <string name="patch_time_limit">Android\'s daily limit for background work ran out, so patching stopped. Patch again when you\'re ready.</string>
+
+    <!-- Version check before the long part. -->
+    <string name="patch_ask_title">Patch this version?</string>
+    <!-- %1$s Instagram version. -->
+    <string name="patch_ask_newer">Instagram %1$s is newer than the versions InstaEclipse was checked on. Some features may not work until an update.</string>
+    <string name="patch_ask_older">Instagram %1$s is older than the versions InstaEclipse supports. Many features won\'t work.</string>
+    <string name="patch_ask_unknown">The file doesn\'t say which Instagram version it is, so InstaEclipse can\'t tell if it is supported.</string>
+    <!-- %1$s version in the file, %2$s version on the phone. -->
+    <string name="patch_ask_below_installed">This file (%1$s) is older than the Instagram on your phone (%2$s). Android only installs it after the newer one is removed, and that signs you out.</string>
+    <string name="patch_ask_go">Patch anyway</string>
+    <string name="patch_version_unknown_name">this version</string>
+
+    <!-- Background patching notification. -->
+    <string name="patch_note_channel">Patching</string>
+    <string name="patch_note_channel_desc">Progress while InstaEclipse patches Instagram, and when it is ready to install</string>
+    <string name="patch_note_running">Patching Instagram</string>
+    <string name="patch_note_waiting">Waiting for your answer. Open InstaEclipse to go on.</string>
+    <string name="patch_note_ready">Patched Instagram is ready</string>
+    <!-- %1$s Instagram version. -->
+    <string name="patch_note_ready_sub">Version %1$s is ready to install. Tap to open.</string>
+    <string name="patch_note_open">Open InstaEclipse to go on.</string>
+
+    <!-- After Android closed the app mid-patch. -->
+    <string name="patch_killed_title">Patching didn\'t finish</string>
+    <string name="patch_killed_body">Android closed InstaEclipse while it was patching, so the patch stopped. This can happen when the phone needs memory or saves battery. Nothing was installed. Patching again starts from the beginning.</string>
+    <string name="patch_killed_again">Patch it again</string>
+    <string name="patch_killed_over">Start over</string>
+    <string name="patch_killed_pick">The file can\'t be opened any more. Choose it again.</string>
+</resources>

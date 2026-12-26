@@ -9,12 +9,11 @@ import java.util.Set;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /**
- * Keeps ART's JIT away from LSPlant's generated hook stubs (class "LSPHooker_" on LSPosed,
- * "Vector_" on Vector, one per hooked method, defined from an in-memory dex). On Android 13
- * compiling such a stub crashes the JIT in DexCache::SetResolvedType (SIGSEGV in "Jit thread
- * pool"), so any hook whose target is called a few thousand times kills Instagram. Every hook
- * callback calls {@link #tick}, which takes a backtrace, finds the stub classes on it and marks
- * their methods kAccCompileDontBother.
+ * Keeps ART's JIT away from LSPlant's generated hook stubs (class "LSPHooker_", one per hooked
+ * method, defined from an in-memory dex). On Android 13 compiling such a stub crashes the JIT in
+ * DexCache::SetResolvedType (SIGSEGV in "Jit thread pool"), so any hook whose target is called a
+ * few thousand times kills Instagram. Every hook callback calls {@link #tick}, which takes a
+ * backtrace, finds the stub classes on it and marks their methods kAccCompileDontBother.
  */
 public final class JitGuard {
     private static final int K_ACC_COMPILE_DONT_BOTHER = 0x02000000; // art/libdexfile/dex/modifiers.h
@@ -32,11 +31,15 @@ public final class JitGuard {
     private static volatile IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<>();
 
     /** Called first thing in every hook callback with the hooked member. The first call for each
-     *  member scans right away (its stub is on the stack now); after that every 64th call samples. */
+     *  member scans right away (its stub is on the stack now); later calls cost one map lookup. */
     public static void tick(Object member) {
         if (broken) return;
+        // Only the first call per hooked member scans: its stub is on the stack then. Sampling
+        // every 64th call forever took a full backtrace hundreds of times a second on hot
+        // hooks (Paint.setColor, touch dispatch) and made frames late at 120 Hz. A null member
+        // (no way to tell hooks apart) still samples now and then.
         boolean first = member != null && !seen.containsKey(member);
-        if (!first && ((++calls) & 0x3F) != 0) return;
+        if (!first && (member != null || ((++calls) & 0x3F) != 0)) return;
         if (first) {
             synchronized (JitGuard.class) {
                 IdentityHashMap<Object, Boolean> next = new IdentityHashMap<>(seen);
@@ -48,12 +51,8 @@ public final class JitGuard {
             scan();
         } catch (Throwable t) {
             broken = true;
-            ModuleLog.line("(IE|JitGuard) disabled: " + t);
+            ModuleLog.error("(InstaEclipse | JitGuard) disabled: " + t);
         }
-    }
-
-    private static boolean isStub(String name) {
-        return name.startsWith("LSPHooker_") || name.startsWith("Vector_");
     }
 
     private static void scan() throws Throwable {
@@ -72,10 +71,10 @@ public final class JitGuard {
         Object bt = backtrace.get(new Throwable());
         if (!(bt instanceof Object[] frames)) return;
         for (Object f : frames) {
-            if (!(f instanceof Class<?> c) || done.contains(c) || !isStub(c.getName())) continue;
+            if (!(f instanceof Class<?> c) || done.contains(c) || !c.getName().startsWith("LSPHooker_")) continue;
             done.add(c);
             int n = 0;
-            for (Method m : ps.reso.instaeclipse.utils.core.SafeReflect.methods(c)) {
+            for (Method m : c.getDeclaredMethods()) {
                 if (m.getDeclaringClass() != c) continue; // the backup copy of the original method
                 long art = (long) artMethod.get(m);
                 if (art == 0) continue;
@@ -88,8 +87,8 @@ public final class JitGuard {
                 }
             }
             if (done.size() <= 3 || done.size() % 25 == 0)
-                ModuleLog.line("(IE|JitGuard) stubs protected: " + done.size() + " (last: " + n + " of "
-                        + java.util.Arrays.toString(ps.reso.instaeclipse.utils.core.SafeReflect.methods(c)) + ")");
+                ModuleLog.line("(InstaEclipse | JitGuard) stubs protected: " + done.size() + " (last: " + n + " of "
+                        + java.util.Arrays.toString(c.getDeclaredMethods()) + ")");
         }
     }
 }

@@ -45,6 +45,9 @@ public final class MessageMirror {
         migrate();
     }
 
+    /** The tables themselves, for the full backup. */
+    public Sql sql() { return sql; }
+
     private void migrate() {
         sql.inTransaction(() -> {
             int version = sql.userVersion();

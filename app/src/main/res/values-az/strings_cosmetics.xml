@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Kosmetika</string>
+    <string name="cos_hint">Instagram necə görünür və hərəkət edir: personajlar, bəyənmələr, hekayə halqaları, şriftlər və emoji.</string>
+    <string name="cos_characters">Personajlar</string>
+    <string name="cos_studio_hint">Yer seçin, sonra kart. Kartı hərəkətdə görmək üçün basıb saxlayın, Instagram-da olduğu kimi.</string>
+    <string name="cos_show_in">Göstər</string>
+    <string name="cos_like_in_instagram">Instagram-ın öz bəyənmə animasiyaları Instagram menyusunda, Kosmetika bölməsində seçilir.</string>
+</resources>

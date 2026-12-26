@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">备份不包含文件。请重新选择：%1$s</string>
+    <string name="restore_repick_font">自定义字体</string>
+    <string name="restore_repick_emoji">自定义表情</string>
+    <string name="restore_repick_wallpaper">自己的聊天壁纸</string>
+    <string name="restore_repick_picture">你的图片</string>
+    <string name="restore_repick_join">"、"</string>
+</resources>

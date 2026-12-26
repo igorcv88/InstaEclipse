@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Clear above</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Copy username on long press</string>
+    <string name="ig_feat_hide_story_follow">Hide Follow on stories</string>
+    <string name="ig_feat_filter_story_tray">Filter the story tray</string>
+    <string name="ig_story_filter_types">Hide in the tray</string>
+    <string name="ig_story_filter_users">Accounts</string>
+    <string name="ig_story_filter_none">None</string>
+    <string name="ig_story_filter_ads">Ads</string>
+    <string name="ig_story_filter_suggested">Suggested</string>
+    <string name="ig_story_filter_live">Live</string>
+    <string name="ig_story_filter_everyone">Everyone</string>
+    <string name="ig_story_filter_hide_verified">Hide verified</string>
+    <string name="ig_story_filter_hide_unverified">Hide unverified</string>
+    <string name="ig_feat_story_ring_size">Custom story ring size</string>
+    <string name="ig_story_ring_size">Ring size</string>
+    <string name="ig_feat_hide_reels_follow">Hide Follow on Reels</string>
+    <string name="ig_feat_resume_reels">Resume Reels where you left off</string>
+    <string name="ig_feat_disappearing_swipe">Swipe up can\'t turn on vanish mode</string>
+    <string name="ig_feat_hide_hidden_requests">Hide Hidden requests</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">النسخة الاحتياطية لا تحتوي على ملفات. اختر هذه من جديد: %1$s</string>
+    <string name="restore_repick_font">خط مخصص</string>
+    <string name="restore_repick_emoji">إيموجي مخصص</string>
+    <string name="restore_repick_wallpaper">خلفية دردشة خاصة بك</string>
+    <string name="restore_repick_picture">صورتك</string>
+    <string name="restore_repick_join">"، "</string>
+</resources>

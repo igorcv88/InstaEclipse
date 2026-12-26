@@ -1,7 +1,8 @@
 package ps.reso.instaeclipse.utils.ghost;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import android.app.Activity;
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 import android.app.Application;
 import android.os.Bundle;
 import android.os.Looper;
@@ -19,11 +20,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /** Shared foreground binding, independent of retention and never sourced from a last-thread ID. */
 public final class CurrentConversation {
@@ -68,11 +68,11 @@ public final class CurrentConversation {
                 if (method == null) continue;
                 final boolean resumed = name.equals("performResume");
                 XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
                         state.invalidate();
                         if (!resumed) removeFragment(param.thisObject);
                     }
-                    @Override protected void afterHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
                         if (resumed) {
                             removeFragment(param.thisObject);
                             fragments.add(new WeakReference<>(param.thisObject));
@@ -81,8 +81,8 @@ public final class CurrentConversation {
                 });
                 hooked++;
             }
-        } catch (Throwable failure) { status("fragment lifecycle unavailable"); }
-        ModuleLog.line("(IE|Conversation) lifecycle dispatchers resolved=" + hooked);
+        } catch (Throwable failure) { statusError("fragment lifecycle unavailable"); }
+        ModuleLog.line("(InstaEclipse | Conversation) lifecycle dispatchers resolved=" + hooked);
         // igThreadIgid is also an ephemeral-removal path in this build. It is telemetry only:
         // neither a true boolean nor a background store callback proves a foreground conversation.
         try {
@@ -90,15 +90,15 @@ public final class CurrentConversation {
                     .usingStrings("igThreadIgid").paramTypes(KEY, "boolean").returnType("void")))) {
                 XposedBridge.hookMethod(data.getMethodInstance(loader), new XC_MethodHook() {
                     private boolean logged;
-                    @Override protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
                         if (!logged) {
                             logged = true;
-                            ModuleLog.line("(IE|Conversation) igThreadIgid callback observed; not used as foreground authority");
+                            ModuleLog.line("(InstaEclipse | Conversation) igThreadIgid callback observed; not used as foreground authority");
                         }
                     }
                 });
             }
-        } catch (Throwable ignored) { status("igThreadIgid telemetry unavailable"); }
+        } catch (Throwable ignored) { statusError("igThreadIgid telemetry unavailable"); }
     }
     /** Called with the actual attach receiver: currentApplication may still be null at attach. */
     public static synchronized void registerApplication(Application application) {
@@ -121,6 +121,8 @@ public final class CurrentConversation {
         });
         lifecycleRegistered = true;
     }
+    /** The resumed activity, or null. A chat runs in its own one, above the main activity. */
+    public static Activity foreground() { return foreground.get(); }
     private static void resolveKeyFormatter(DexKitBridge bridge, ClassLoader loader) {
         // Version-scoped cache plus an algorithm revision; descriptors are checked before reuse.
         String cacheKey = "ConversationKeyFormatter_v2";
@@ -247,7 +249,7 @@ public final class CurrentConversation {
             }
             addAccount(accounts, owner);
             for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+                for (Field field : c.getDeclaredFields()) {
                     if (Modifier.isStatic(field.getModifiers()) || !field.getType().getName().equals(SESSION)) continue;
                     field.setAccessible(true);
                     Object session = field.get(owner);
@@ -270,7 +272,7 @@ public final class CurrentConversation {
     private static List<Object> ownedControllers(Object owner) throws IllegalAccessException {
         List<Object> controllers = new ArrayList<>();
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+            for (Field field : c.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
                 field.setAccessible(true);
                 Object candidate = field.get(owner);
@@ -284,7 +286,7 @@ public final class CurrentConversation {
      * after proving controller ownership, so same-Fragment A -> B -> A invalidates old callbacks. */
     private static boolean watchRebinding(Object controller) {
         List<Method> candidates = new ArrayList<>();
-        for (Method method : ps.reso.instaeclipse.utils.core.SafeReflect.methods(controller.getClass())) {
+        for (Method method : controller.getClass().getDeclaredMethods()) {
             Class<?>[] parameters = method.getParameterTypes();
             if (!Modifier.isStatic(method.getModifiers()) && method.getReturnType() == void.class
                     && parameters.length == 1 && parameters[0].getName().equals(KEY)) candidates.add(method);
@@ -294,20 +296,20 @@ public final class CurrentConversation {
         if (rebindHooks.contains(method)) return true;
         try {
             XposedBridge.hookMethod(method, new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
                     for (WeakReference<Object> reference : boundControllers) {
                         if (reference.get() == param.thisObject) { state.invalidate(); break; }
                     }
                 }
             });
             rebindHooks.add(method);
-            ModuleLog.line("(IE|Conversation) owned controller rebind method resolved");
+            ModuleLog.line("(InstaEclipse | Conversation) owned controller rebind method resolved");
             return true;
         } catch (Throwable failure) { return false; }
     }
     private static void addDirectKeys(Object owner, Set<String> threads) throws IllegalAccessException {
         for (Class<?> c = owner.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+            for (Field field : c.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers()) || !field.getType().getName().equals(KEY)) continue;
                 field.setAccessible(true);
                 Object key = field.get(owner);
@@ -323,7 +325,7 @@ public final class CurrentConversation {
         String name = candidate.getClass().getName();
         if (!name.startsWith("X.") && !name.startsWith("com.instagram.")) return false;
         for (Class<?> c = candidate.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
-            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(c)) {
+            for (Field field : c.getDeclaredFields()) {
                 if (Modifier.isStatic(field.getModifiers()) || !field.getType().isInstance(owner)) continue;
                 try { field.setAccessible(true); if (field.get(candidate) == owner) return true; }
                 catch (Throwable ignored) {}
@@ -390,6 +392,11 @@ public final class CurrentConversation {
     }
 
     private static void status(String status) {
-        if (!status.equals(lastStatus)) { lastStatus = status; ModuleLog.line("(IE|Conversation) " + status); }
+        if (!status.equals(lastStatus)) { lastStatus = status; ModuleLog.line("(InstaEclipse | Conversation) " + status); }
+    }
+
+    /** A caught failure: written also in the release build. */
+    private static void statusError(String status) {
+        if (!status.equals(lastStatus)) { lastStatus = status; ModuleLog.error("(InstaEclipse | Conversation) " + status); }
     }
 }

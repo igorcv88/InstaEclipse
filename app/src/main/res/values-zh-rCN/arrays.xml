@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>午夜日食</item>
+        <item>纯黑 OLED</item>
+        <item>极地冰霜</item>
+        <item>玫瑰金</item>
+        <item>深海</item>
+        <item>森林树冠</item>
+        <item>日落琥珀</item>
+        <item>薰衣草之梦</item>
+        <item>樱花</item>
+        <item>赛博霓虹</item>
+        <item>摩卡咖啡</item>
+        <item>皇家紫</item>
+        <item>清新薄荷</item>
+        <item>石板灰 Pro</item>
+        <item>珊瑚礁</item>
+        <item>北欧冰川</item>
+        <item>黄金时刻</item>
+        <item>矩阵绿</item>
+        <item>紫晶之夜</item>
+        <item>柔和蜜桃</item>
+        <item>钢铁灰</item>
+        <item>热带青</item>
+        <item>勃艮第酒红</item>
+        <item>天空蓝</item>
+        <item>沙丘</item>
+        <item>紫色风暴</item>
+        <item>翡翠城</item>
+        <item>腮红粉</item>
+        <item>碳纤维</item>
+        <item>北极光</item>
+    </string-array>
+</resources>

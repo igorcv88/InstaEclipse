@@ -190,7 +190,7 @@ public final class MirrorThreadActivity extends Activity {
                         // Nothing deleted: the conversation stays listed.
                     }
                     runOnUiThread(() -> {
-                        Toast.makeText(this, R.string.mirror_deleted, Toast.LENGTH_SHORT).show();
+                        ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.mirror_deleted, Toast.LENGTH_SHORT).show();
                         finish();
                     });
                 }))

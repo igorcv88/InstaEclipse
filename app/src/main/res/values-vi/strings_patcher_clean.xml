@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Sau khi cài đặt</string>
+    <string name="patch_clean">Xóa tệp còn sót</string>
+    <string name="patch_clean_sub">Xóa các tệp tạm khi Instagram đã cài xong. Giữ lại nếu thất bại để bạn thử lại.</string>
+    <string name="patch_delete_original">Xóa tệp Instagram gốc</string>
+    <string name="patch_delete_original_sub">Tệp bạn đã chọn, khi Instagram đã cài xong</string>
+    <string name="patch_keep_copy">Giữ một bản sao của tệp đã vá</string>
+    <string name="patch_clear_files">Xóa tệp của trình vá</string>
+    <string name="patch_clear_size">Đang dùng %1$s</string>
+    <string name="patch_clear_none">Không có gì để xóa</string>
+    <string name="patch_clear">Xóa</string>
+    <string name="patch_cleared">Đã xóa %1$s</string>
+    <string name="patch_original_kept">Không xóa được tệp gốc. Bạn có thể tự xóa.</string>
+    <string name="patch_started">Đã bắt đầu vá</string>
+    <string name="patch_pill_wait">Đang vá…</string>
+    <string name="patch_pill_installing">Đang cài %1$d%%</string>
+    <string name="patch_pill_installing_wait">Đang cài…</string>
+</resources>

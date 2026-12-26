@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Borrar a partir de</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Copiar el nombre de usuario al mantener pulsado</string>
+    <string name="ig_feat_hide_story_follow">Ocultar Seguir en las historias</string>
+    <string name="ig_feat_filter_story_tray">Filtrar la bandeja de historias</string>
+    <string name="ig_story_filter_types">Ocultar en la bandeja</string>
+    <string name="ig_story_filter_users">Cuentas</string>
+    <string name="ig_story_filter_none">Ninguno</string>
+    <string name="ig_story_filter_ads">Anuncios</string>
+    <string name="ig_story_filter_suggested">Sugeridas</string>
+    <string name="ig_story_filter_live">En directo</string>
+    <string name="ig_story_filter_everyone">Todos</string>
+    <string name="ig_story_filter_hide_verified">Ocultar verificadas</string>
+    <string name="ig_story_filter_hide_unverified">Ocultar no verificadas</string>
+    <string name="ig_feat_story_ring_size">Tamaño personalizado del anillo de historias</string>
+    <string name="ig_story_ring_size">Tamaño del anillo</string>
+    <string name="ig_feat_hide_reels_follow">Ocultar Seguir en los Reels</string>
+    <string name="ig_feat_resume_reels">Retomar los Reels donde los dejaste</string>
+    <string name="ig_feat_disappearing_swipe">Deslizar hacia arriba no activa el modo efímero</string>
+    <string name="ig_feat_hide_hidden_requests">Ocultar solicitudes ocultas</string>
+</resources>

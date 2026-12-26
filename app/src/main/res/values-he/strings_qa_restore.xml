@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">גיבוי לא כולל קבצים. צריך לבחור שוב: %1$s</string>
+    <string name="restore_repick_font">גופן מותאם</string>
+    <string name="restore_repick_emoji">אימוג\'י מותאם</string>
+    <string name="restore_repick_wallpaper">רקע צ\'אט משלך</string>
+    <string name="restore_repick_picture">התמונה שלך</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

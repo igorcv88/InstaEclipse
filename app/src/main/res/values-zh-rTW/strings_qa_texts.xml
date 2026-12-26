@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">無法讀取這個檔案。設定檔最多可包含 200,000 個字元。</string>
+    <string name="qa_dl_bad_request">無法讀取所選媒體</string>
+    <string name="qa_dl_save_failed">無法儲存檔案</string>
+    <string name="qa_export_failed">無法完成匯出</string>
+    <string name="qa_translate_chooser">翻譯</string>
+    <string name="qa_hue_a11y">色相，%1$s</string>
+    <string name="qa_companion_unreachable">無法連線到 InstaEclipse 應用程式。請安裝或開啟 InstaEclipse，然後再試一次。</string>
+    <string name="qa_companion_busy">InstaEclipse 忙碌中，請稍後再試。</string>
+    <string name="qa_companion_failed">InstaEclipse 無法完成這個動作，請再試一次。</string>
+    <string name="qa_companion_denied">InstaEclipse 不允許這個動作。請開啟 InstaEclipse，確認這個 Instagram 已獲核准。</string>
+    <string name="qa_companion_open_screen">請回到那個畫面再試一次。</string>
+    <string name="qa_companion_bad_request">無法讀取這個要求，請再試一次。</string>
+    <string name="qa_ig_no_answer">Instagram 沒有回應。請開啟 Instagram 再試一次。</string>
+    <string name="qa_config_none">Instagram 還沒有開發人員設定，請先匯入一個。</string>
+    <string name="qa_config_export_failed">Instagram 無法讀取它的開發人員設定。</string>
+    <string name="qa_ig_follow_words">追蹤|回追|也追蹤</string>
+    <string name="qa_ig_message">發送訊息|訊息</string>
+    <string name="qa_ig_edit_profile">編輯個人檔案</string>
+    <string name="qa_ig_share_profile">分享個人檔案</string>
+    <string name="qa_ig_options_words">選項|更多選項</string>
+    <string name="qa_ig_note_prompt">今天的心情...</string>
+    <string name="qa_legacy_hide_save">在所有地方隱藏儲存</string>
+    <string name="qa_legacy_hide_save_sub">舊開關。移除所有貼文的儲存按鈕，效果等同同時開啟上方兩個儲存選項。</string>
+    <string name="qa_legacy_hide_repost">在所有地方隱藏轉發</string>
+    <string name="qa_legacy_hide_repost_sub">舊開關。移除所有貼文的轉發按鈕，效果等同同時開啟上方兩個轉發選項。</string>
+    <string name="qa_legacy_highlights">隱藏精選動態（舊開關）</string>
+    <string name="qa_legacy_highlights_sub">舊開關。效果與上方的隱藏精選動態列相同。</string>
+    <string name="qa_legacy_chat_calls">隱藏通話按鈕（舊開關）</string>
+    <string name="qa_legacy_chat_calls_sub">舊開關。效果與更多選項中的隱藏通話按鈕相同。</string>
+</resources>

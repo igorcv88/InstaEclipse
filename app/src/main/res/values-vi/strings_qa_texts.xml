@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Không đọc được tệp này. Tệp cài đặt có thể chứa tối đa 200.000 ký tự.</string>
+    <string name="qa_dl_bad_request">không đọc được nội dung đã chọn</string>
+    <string name="qa_dl_save_failed">không lưu được tệp</string>
+    <string name="qa_export_failed">không hoàn tất được việc xuất</string>
+    <string name="qa_translate_chooser">Dịch</string>
+    <string name="qa_hue_a11y">Sắc độ, %1$s</string>
+    <string name="qa_companion_unreachable">Không kết nối được với ứng dụng InstaEclipse. Hãy cài đặt hoặc mở InstaEclipse rồi thử lại.</string>
+    <string name="qa_companion_busy">InstaEclipse đang bận. Hãy thử lại sau giây lát.</string>
+    <string name="qa_companion_failed">InstaEclipse không làm được việc này. Hãy thử lại.</string>
+    <string name="qa_companion_denied">InstaEclipse không cho phép việc này. Hãy mở InstaEclipse và kiểm tra Instagram này đã được duyệt.</string>
+    <string name="qa_companion_open_screen">Hãy quay lại màn hình đó và thử lại.</string>
+    <string name="qa_companion_bad_request">Không đọc được yêu cầu này. Hãy thử lại.</string>
+    <string name="qa_ig_no_answer">Instagram không phản hồi. Hãy mở Instagram rồi thử lại.</string>
+    <string name="qa_config_none">Instagram chưa có cấu hình nhà phát triển. Hãy nhập một tệp trước.</string>
+    <string name="qa_config_export_failed">Instagram không đọc được cấu hình nhà phát triển của nó.</string>
+    <string name="qa_ig_follow_words">Theo dõi|Theo dõi lại</string>
+    <string name="qa_ig_message">Nhắn tin</string>
+    <string name="qa_ig_edit_profile">Chỉnh sửa trang cá nhân</string>
+    <string name="qa_ig_share_profile">Chia sẻ trang cá nhân</string>
+    <string name="qa_ig_options_words">Tùy chọn|Tùy chọn khác</string>
+    <string name="qa_ig_note_prompt">Tâm trạng hôm nay...</string>
+    <string name="qa_legacy_hide_save">Ẩn nút Lưu ở mọi nơi</string>
+    <string name="qa_legacy_hide_save_sub">Công tắc cũ. Bỏ nút Lưu khỏi mọi bài viết, giống cả hai dòng Lưu ở trên.</string>
+    <string name="qa_legacy_hide_repost">Ẩn nút Đăng lại ở mọi nơi</string>
+    <string name="qa_legacy_hide_repost_sub">Công tắc cũ. Bỏ nút Đăng lại khỏi mọi bài viết, giống cả hai dòng Đăng lại ở trên.</string>
+    <string name="qa_legacy_highlights">Ẩn tin nổi bật (công tắc cũ)</string>
+    <string name="qa_legacy_highlights_sub">Công tắc cũ. Hoạt động giống Ẩn thanh tin nổi bật ở trên.</string>
+    <string name="qa_legacy_chat_calls">Ẩn nút gọi (công tắc cũ)</string>
+    <string name="qa_legacy_chat_calls_sub">Công tắc cũ. Hoạt động giống Ẩn nút gọi trong Tùy chọn khác.</string>
+</resources>

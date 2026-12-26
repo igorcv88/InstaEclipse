@@ -1,0 +1,17 @@
+{
+  "id": "CharSnail",
+  "kind": "pack",
+  "title": "Snail",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "nature"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">无法读取此文件。设置文件最多可包含 200,000 个字符。</string>
+    <string name="qa_dl_bad_request">无法读取所选媒体</string>
+    <string name="qa_dl_save_failed">无法保存文件</string>
+    <string name="qa_export_failed">无法完成导出</string>
+    <string name="qa_translate_chooser">翻译</string>
+    <string name="qa_hue_a11y">色相，%1$s</string>
+    <string name="qa_companion_unreachable">无法连接 InstaEclipse 应用。请安装或打开 InstaEclipse，然后重试。</string>
+    <string name="qa_companion_busy">InstaEclipse 正忙，请稍后重试。</string>
+    <string name="qa_companion_failed">InstaEclipse 无法完成此操作，请重试。</string>
+    <string name="qa_companion_denied">InstaEclipse 不允许此操作。请打开 InstaEclipse，确认此 Instagram 已获批准。</string>
+    <string name="qa_companion_open_screen">请回到那个页面后重试。</string>
+    <string name="qa_companion_bad_request">无法读取此请求，请重试。</string>
+    <string name="qa_ig_no_answer">Instagram 没有响应。请打开 Instagram 后重试。</string>
+    <string name="qa_config_none">Instagram 还没有开发者配置，请先导入一个。</string>
+    <string name="qa_config_export_failed">Instagram 无法读取它的开发者配置。</string>
+    <string name="qa_ig_follow_words">关注|回关</string>
+    <string name="qa_ig_message">发消息|消息</string>
+    <string name="qa_ig_edit_profile">编辑主页</string>
+    <string name="qa_ig_share_profile">分享主页</string>
+    <string name="qa_ig_options_words">选项|更多选项</string>
+    <string name="qa_ig_note_prompt">今天的心情...</string>
+    <string name="qa_legacy_hide_save">在所有地方隐藏收藏</string>
+    <string name="qa_legacy_hide_save_sub">旧开关。移除所有帖子的收藏按钮，效果等同于同时开启上面两个收藏选项。</string>
+    <string name="qa_legacy_hide_repost">在所有地方隐藏转发</string>
+    <string name="qa_legacy_hide_repost_sub">旧开关。移除所有帖子的转发按钮，效果等同于同时开启上面两个转发选项。</string>
+    <string name="qa_legacy_highlights">隐藏精选快拍（旧开关）</string>
+    <string name="qa_legacy_highlights_sub">旧开关。效果与上面的隐藏精选栏相同。</string>
+    <string name="qa_legacy_chat_calls">隐藏通话按钮（旧开关）</string>
+    <string name="qa_legacy_chat_calls_sub">旧开关。效果与更多选项中的隐藏通话按钮相同。</string>
+</resources>

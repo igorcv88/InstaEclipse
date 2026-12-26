@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Bu fayl oxunmur. Ayarlar faylında ən çox 200,000 simvol ola bilər.</string>
+    <string name="qa_dl_bad_request">seçilmiş media oxunmadı</string>
+    <string name="qa_dl_save_failed">fayl saxlanılmadı</string>
+    <string name="qa_export_failed">ixrac tamamlanmadı</string>
+    <string name="qa_translate_chooser">Tərcümə et</string>
+    <string name="qa_hue_a11y">Çalar, %1$s</string>
+    <string name="qa_companion_unreachable">InstaEclipse tətbiqinə qoşulmaq olmur. InstaEclipse-i quraşdırın və ya açın, sonra yenidən cəhd edin.</string>
+    <string name="qa_companion_busy">InstaEclipse məşğuldur. Bir az sonra yenidən cəhd edin.</string>
+    <string name="qa_companion_failed">InstaEclipse bunu edə bilmədi. Yenidən cəhd edin.</string>
+    <string name="qa_companion_denied">InstaEclipse buna icazə vermədi. InstaEclipse-i açın və bu Instagram-ın təsdiqləndiyini yoxlayın.</string>
+    <string name="qa_companion_open_screen">Həmin ekrana qayıdın və yenidən cəhd edin.</string>
+    <string name="qa_companion_bad_request">Bu sorğu oxunmadı. Yenidən cəhd edin.</string>
+    <string name="qa_ig_no_answer">Instagram cavab vermədi. Instagram-ı açın və yenidən cəhd edin.</string>
+    <string name="qa_config_none">Instagram-da hələ developer konfiqurasiyası yoxdur. Əvvəlcə birini idxal edin.</string>
+    <string name="qa_config_export_failed">Instagram developer konfiqurasiyasını oxuya bilmədi.</string>
+    <string name="qa_ig_follow_words">İzlə|Sən də izlə|Qarşılıqlı izlə</string>
+    <string name="qa_ig_message">Mesaj</string>
+    <string name="qa_ig_edit_profile">Profilə düzəliş et|Profili redaktə et</string>
+    <string name="qa_ig_share_profile">Profili paylaş</string>
+    <string name="qa_ig_options_words">Seçimlər|Digər seçimlər</string>
+    <string name="qa_ig_note_prompt">Bugünkü əhval...</string>
+    <string name="qa_legacy_hide_save">Yadda saxla düyməsini hər yerdə gizlət</string>
+    <string name="qa_legacy_hide_save_sub">Köhnə açar. Yadda saxla düyməsini bütün paylaşımlardan götürür, yuxarıdakı iki Yadda saxla sətri kimi.</string>
+    <string name="qa_legacy_hide_repost">Repost düyməsini hər yerdə gizlət</string>
+    <string name="qa_legacy_hide_repost_sub">Köhnə açar. Repost düyməsini bütün paylaşımlardan götürür, yuxarıdakı iki Repost sətri kimi.</string>
+    <string name="qa_legacy_highlights">Seçilmişləri gizlət (köhnə açar)</string>
+    <string name="qa_legacy_highlights_sub">Köhnə açar. Yuxarıdakı Seçilmişlər zolağını gizlət kimi işləyir.</string>
+    <string name="qa_legacy_chat_calls">Zəng düymələrini gizlət (köhnə açar)</string>
+    <string name="qa_legacy_chat_calls_sub">Köhnə açar. Daha çox seçimdəki Zəng düymələrini gizlət kimi işləyir.</string>
+</resources>

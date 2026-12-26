@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Turn off %1$s?</string>
+    <string name="lock_safety_ask_message">The InstaEclipse app asked to turn this lock off. Enter your passcode to allow it.</string>
+    <string name="lock_safety_turn_off">Turn off</string>
+    <string name="lock_safety_turned_off">%1$s is off</string>
+    <string name="lock_safety_kept_on">%1$s stays on</string>
+    <string name="lock_safety_set_first">Set a passcode first. The lock only works once one is set.</string>
+    <string name="lock_safety_not_active">Not active: set a passcode in Instagram first</string>
+    <string name="lock_safety_confirm_in_ig">Enter your passcode in Instagram to turn this off</string>
+    <string name="lock_safety_open_ig">Open Instagram to turn this off. It asks for your passcode there.</string>
+    <string name="lock_safety_restore_kept">Locks that are on stay on. To turn one off, use Instagram, which asks for your passcode.</string>
+    <string name="lock_safety_restore_not_active">A backup never brings the passcode. Restored locks only work once you set a passcode in Instagram.</string>
+</resources>

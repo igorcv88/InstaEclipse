@@ -145,7 +145,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
     private void unavailable() {
         runOnUiThread(() -> {
             if (!isFinishing() && !isDestroyed())
-                Toast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_SHORT).show();
+                ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_SHORT).show();
         });
     }
 
@@ -208,9 +208,9 @@ public final class LibraryViewerActivity extends AppCompatActivity {
                                     item.mimeType, "InstaEclipse-" + item.uuid + (ext == null ? "" : "." + ext),
                                     "DCIM/Instagram Library/");
                         }
-                        runOnUiThread(() -> Toast.makeText(this, R.string.media_library_exported, Toast.LENGTH_SHORT).show());
+                        runOnUiThread(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.media_library_exported, Toast.LENGTH_SHORT).show());
                     } catch (Exception failure) {
-                        runOnUiThread(() -> Toast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_LONG).show());
+                        runOnUiThread(() -> ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.media_library_item_unavailable, Toast.LENGTH_LONG).show());
                     }
                 })).show();
     }
@@ -245,7 +245,7 @@ public final class LibraryViewerActivity extends AppCompatActivity {
             }
             video.setOnErrorListener((mp, what, extra) -> {
                 if (video != player || isDestroyed() || isFinishing()) return true;
-                Toast.makeText(this, R.string.media_library_cannot_play, Toast.LENGTH_LONG).show();
+                ps.reso.instaeclipse.utils.toast.IeToast.makeText(this, R.string.media_library_cannot_play, Toast.LENGTH_LONG).show();
                 return true;
             });
             video.setOnPreparedListener(mp -> {

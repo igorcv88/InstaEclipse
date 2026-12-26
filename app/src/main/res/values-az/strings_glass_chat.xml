@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Şüşə mesajlar</string>
+    <string name="ig_glass_chat_bubbles_sub">Baloncuklar, cavablar və reaksiyalar şüşəyə çevrilir. Şüşə söhbət başlığını və mesaj panelini də yandırır.</string>
+    <string name="ig_glass_chat_look">Şüşə mesajların görünüşü</string>
+    <string name="ig_glass_chat_blur">Bulanıqlıq gücü</string>
+    <string name="ig_glass_chat_tint">Rəng çaları</string>
+    <string name="ig_glass_chat_tint_theme">Temaya uyğun</string>
+    <string name="ig_glass_chat_tint_custom">Xüsusi rəng</string>
+    <string name="ig_glass_chat_readable">Mətn istənilən divar kağızında oxunaqlı qalır (WCAG AA).</string>
+    <string name="ig_glass_chat_preview_in">Bu axşam gəlirsən?</string>
+    <string name="ig_glass_chat_preview_out">Yoldayam!</string>
+    <string name="ig_glass_chat_preview_reply">Sənə cavab verdi</string>
+    <string name="ig_glass_chat_preview_title">Önizləmə</string>
+</resources>

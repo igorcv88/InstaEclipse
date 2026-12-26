@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">Copiar sin hashtags</string>
     <string name="ig_dialog_clean_feed_following_only">Feed solo de seguidos</string>
-    <string name="ig_dialog_menu_extras">Extras</string>
     <string name="ig_dialog_extras_no_swipe_camera">Desactivar deslizar a la cámara</string>
     <string name="ig_dialog_extras_reels_auto_scroll">Opción de desplazamiento automático en Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">Bloquear desplazamiento de Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">Ubicación actual</string>
     <string name="ig_dialog_location_recent">Lugares recientes</string>
     <string name="ig_dialog_location_applied">Ubicación aplicada</string>
-    <string name="ig_dialog_extras_reels_blur_bars">Desenfocar las barras alrededor de los Reels</string>
-    <string name="ig_dialog_reels_clean_up">Limpiar Reels</string>
-    <string name="ig_dialog_extras_reels_hide_follow">Ocultar botón Seguir</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">Ocultar sugerencias de Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">Ocultar botones de plantilla y audio</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">Ocultar barra de comentarios</string>
-    <string name="ig_dialog_extras_safe_pacing">Reducir riesgo de bloqueo (acciones masivas más lentas)</string>
+    <string name="ig_lock_title_app">Introduce el código para abrir Instagram</string>
+    <string name="ig_lock_title_dm">Introduce el código para abrir los mensajes</string>
+    <string name="ig_lock_unlock">Desbloquear</string>
+    <string name="ig_lock_wrong_passcode">Código incorrecto</string>
+    <string name="ig_like_undo_message">Me gusta</string>
+    <string name="ig_like_undo_action">Deshacer</string>
+    <string name="ig_follow_list_tools">Herramientas de lista</string>
+    <string name="ig_nav_move_up">Subir</string>
+    <string name="ig_nav_move_down">Bajar</string>
+    <string name="theme_accent_blue">Azul Instagram</string>
+    <string name="theme_accent_purple">Morado</string>
+    <string name="theme_accent_pink">Rosa</string>
+    <string name="theme_accent_red">Rojo</string>
+    <string name="theme_accent_orange">Naranja</string>
+    <string name="theme_accent_green">Verde</string>
+    <string name="theme_accent_teal">Verde azulado</string>
+    <string name="theme_accent_indigo">Índigo</string>
+    <string name="theme_accent_magenta">Magenta</string>
+    <string name="theme_accent_amber">Ámbar</string>
+    <string name="media_info_carousel">Carrusel</string>
+    <string name="media_info_original">Original</string>
+    <string name="media_info_duration">Duración</string>
+    <string name="media_info_codec">Códec</string>
+    <string name="media_info_audio">Audio</string>
+    <string name="media_info_qualities">Calidades</string>
+    <string name="media_info_file_size">Tamaño del archivo</string>
+    <string name="media_info_yes">Sí</string>
+    <string name="media_info_no">No</string>
 </resources>

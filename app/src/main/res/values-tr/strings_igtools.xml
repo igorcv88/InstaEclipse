@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram yeniden başlatılıyor</string>
+    <string name="igtool_restart_opened">Instagram yanıt vermedi, bu yüzden açıldı. Zaten açıksa Son kullanılanlar\'dan kaydırıp kapatın ve yeniden açın.</string>
+    <string name="igtool_dexkit_sub">Instagram bir sonraki açılışta kancalarını yeniden arar (açılış daha yavaş olur)</string>
+    <string name="igtool_dexkit_not_running">Instagram yanıt vermedi. Instagram\'ı açıp tekrar deneyin: önbelleğini yalnızca çalışan Instagram temizleyebilir.</string>
+    <string name="igtool_crashes">Bekleyen çökme raporlarını kaydet</string>
+    <string name="igtool_crashes_sub">Instagram\'ın henüz teslim edemediği raporları kaydeder</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d çökme raporu kaydedildi</item>
+        <item quantity="other">%d çökme raporu kaydedildi</item>
+    </plurals>
+    <string name="igtool_crashes_none">Bekleyen çökme raporu yoktu</string>
+    <string name="igtool_crashes_not_running">Instagram yanıt vermedi. Bekleyen raporları bir sonraki açılışında kendisi kaydeder.</string>
+    <string name="igtool_crashes_off">Çökme raporları kapalı (Özellikler → Uygulama ve Hesap → Çökme raporları)</string>
+    <string name="igtool_no_instagram">Desteklenen bir Instagram uygulaması yüklü değil</string>
+    <string name="links_android">Android ayarları</string>
+    <string name="links_android_sub">Shizuku olmadan adresleri \"Varsayılan olarak aç\" bölümünden kendiniz açın. Android, yamalı Instagram\'ı daha sonra tarayıcıya geri döndürebilir.</string>
+</resources>

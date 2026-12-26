@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Depois de instalar</string>
+    <string name="patch_clean">Limpar restos</string>
+    <string name="patch_clean_sub">Apaga os arquivos de trabalho quando o Instagram é instalado. Ficam se falhar, para tentar de novo.</string>
+    <string name="patch_delete_original">Apagar o arquivo original do Instagram</string>
+    <string name="patch_delete_original_sub">O arquivo que você escolheu, quando o Instagram é instalado</string>
+    <string name="patch_keep_copy">Guardar uma cópia do arquivo modificado</string>
+    <string name="patch_clear_files">Limpar arquivos do patcher</string>
+    <string name="patch_clear_size">%1$s em uso</string>
+    <string name="patch_clear_none">Nada para limpar</string>
+    <string name="patch_clear">Limpar</string>
+    <string name="patch_cleared">%1$s liberados</string>
+    <string name="patch_original_kept">Não foi possível apagar o arquivo original. Você pode apagá-lo.</string>
+    <string name="patch_started">Patch iniciado</string>
+    <string name="patch_pill_wait">Aplicando patch…</string>
+    <string name="patch_pill_installing">Instalando %1$d%%</string>
+    <string name="patch_pill_installing_wait">Instalando…</string>
+</resources>

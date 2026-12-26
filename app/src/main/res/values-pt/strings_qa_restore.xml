@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Uma cópia de segurança não guarda ficheiros. Escolhe de novo: %1$s</string>
+    <string name="restore_repick_font">Tipo de letra personalizado</string>
+    <string name="restore_repick_emoji">Emoji personalizado</string>
+    <string name="restore_repick_wallpaper">Fundo de conversa próprio</string>
+    <string name="restore_repick_picture">Sua imagem</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

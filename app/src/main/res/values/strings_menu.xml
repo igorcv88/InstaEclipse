@@ -2,7 +2,40 @@
 <resources>
     <!-- In-Instagram menu: version and health chips -->
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d active</string>
-    <string name="menu_inactive_all_good">Every enabled feature is active on this Instagram version.</string>
-    <string name="menu_inactive_hint">These are switched on, but they could not attach to this Instagram version:</string>
+    <string name="menu_health_title">Feature health</string>
+    <string name="menu_health_note">Working means Instagram has used this feature. Ready means it is set up but hasn\'t been used yet. Not checked means there is no sign of it working yet; try it in Instagram. Failed means it couldn\'t be set up; Logs in the InstaEclipse app say why.</string>
+    <string name="menu_health_sheet_intro">Status for %1$d enabled features on this Instagram process</string>
+    <string name="menu_health_short_runtime">Working</string>
+    <string name="menu_health_short_installed">Ready</string>
+    <string name="menu_health_short_unverified">Not checked</string>
+    <string name="menu_health_short_failed">Failed</string>
+    <string name="menu_health_sheet_close">Close feature health</string>
+    <string name="menu_health_sheet_done">Done</string>
+    <string name="ig_toast_feature_details">Details</string>
+    <string name="tool_patch_diagnostics">Run patch diagnostics</string>
+    <string name="tool_patch_diagnostics_sub">Test enabled patches inside the running Instagram process</string>
+    <string name="patch_diagnostics_title">Patch diagnostics</string>
+    <string name="patch_diagnostics_share">Share</string>
+    <string name="patch_diagnostics_running">Testing patches inside Instagram…</string>
+    <string name="patch_diagnostics_no_instagram">Install or start Instagram first, then run diagnostics again.</string>
+    <string name="patch_diagnostics_no_reply">Instagram didn\'t answer. It may be closed, or Android paused it in the background.</string>
+    <string name="patch_diagnostics_never_heard">Instagram didn\'t answer, and InstaEclipse has never heard from it. If it is open, InstaEclipse may not be active in it: turn it on for Instagram in Vector (root), or patch Instagram in InstaEclipse (no root).</string>
+    <string name="patch_diagnostics_last_report">It last sent a report on %1$s.</string>
+    <string name="patch_diagnostics_other_copy">%1$s sent a report more recently than %2$s. If that is the one you use, pick it on Home.</string>
+    <string name="patch_diagnostics_untrusted">InstaEclipse doesn\'t talk to this Instagram copy until you approve it in Instagram copies.</string>
+    <string name="patch_diagnostics_shared_key">This Instagram copy was patched with LSPatch\'s default key, so InstaEclipse doesn\'t talk to it. In Instagram copies you can patch it again with this phone\'s key, or allow it anyway.</string>
+    <string name="patch_diagnostics_show_last">Last report</string>
+    <string name="patch_diagnostics_last_header">Instagram didn\'t answer just now. This is the last report it sent, on %1$s.</string>
+    <string name="patch_diagnostics_restarting">Restarting Instagram, then testing again…</string>
+    <string name="patch_diagnostics_no_reply_after_restart">Instagram restarted but still didn\'t answer. Open Instagram, wait a few seconds, then run diagnostics again. If it still doesn\'t answer, InstaEclipse isn\'t active in this Instagram.</string>
+    <string name="patch_diagnostics_cant_restart">InstaEclipse can\'t open this Instagram. Close Instagram from your recent apps, open it yourself, wait a few seconds, then run diagnostics again.</string>
+    <string name="patch_diagnostics_copied">Diagnostic report copied</string>
+    <string name="feat_group_browsing">Browsing</string>
+    <string name="feat_group_messages">Messages</string>
+    <string name="menu_lock_hidden">Lock &amp; hidden chats</string>
+    <string name="menu_hidden_chats">Hidden chats</string>
+    <string name="menu_explore_search">Explore &amp; search</string>
+    <string name="ig_dialog_unsent_clear_all">Clear all unsent messages</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Delete the saved unsent messages of every chat? This can\'t be undone.</string>
+    <string name="ig_menu_open_full_settings">Open full settings</string>
 </resources>

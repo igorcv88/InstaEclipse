@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Tenere l\'Instagram con la patch?</string>
+    <string name="patch_leave_body">Non è ancora installato. Tienilo e il patcher te lo proporrà la prossima volta, oppure eliminalo per liberare %1$s.</string>
+    <string name="patch_leave_keep">Tieni per dopo</string>
+    <string name="patch_leave_delete">Eliminalo</string>
+    <string name="patch_leave_stay">Resta</string>
+    <string name="patch_earlier_title">Instagram con la patch di prima</string>
+    <string name="patch_earlier_body">Instagram %1$s ha la patch ed è in attesa. Installalo ora oppure eliminalo per liberare %2$s.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">Il file con la patch è stato eliminato.</string>
+</resources>

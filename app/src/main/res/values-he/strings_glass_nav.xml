@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_nav_size">גודל הסרגל</string>
+    <string name="ig_glass_nav_height">גובה</string>
+    <string name="ig_glass_nav_width">רוחב</string>
+    <string name="ig_glass_nav_lens">הכרטיסייה שנבחרה</string>
+    <string name="ig_glass_nav_reset">איפוס</string>
+</resources>

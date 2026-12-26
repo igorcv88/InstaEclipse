@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Cosmetics</string>
+    <string name="cos_hint">How Instagram looks and moves: characters, likes, story rings, fonts and emoji.</string>
+    <string name="cos_characters">Characters</string>
+    <string name="cos_studio_hint">Pick a place, then a card. Hold a card to see it move, exactly as it looks in Instagram.</string>
+    <string name="cos_show_in">Show in</string>
+    <string name="cos_like_in_instagram">Instagram\'s own like animations are picked in Instagram\'s menu, under Cosmetics.</string>
+</resources>

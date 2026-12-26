@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Kopiera filen</string>
+    <string name="patch_check_check">Kontrollera filen</string>
+    <string name="patch_check_patch">Patcha Instagram</string>
+    <string name="patch_check_sign">Signera med din nyckel</string>
+    <string name="patch_check_pack">Packa delarna</string>
+    <string name="patch_check_save">Spara en kopia</string>
+    <string name="patch_check_waiting">Väntar</string>
+    <string name="patch_check_running">Pågår</string>
+    <string name="patch_check_done">Klart</string>
+    <string name="patch_check_failed">Misslyckades</string>
+    <string name="patch_check_stopped">Avbruten</string>
+    <string name="patch_part_of">Del %1$d av %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Signeringsnyckeln på den här telefonen går inte att läsa, så inget kan signeras med den. Återställ din nyckelbackup och patcha sedan igen.</string>
+    <string name="patch_key_broken_title">Signeringsnyckeln går inte att läsa</string>
+    <string name="patcher_err_full">Telefonen fick slut på lagringsutrymme under patchningen. Frigör lite utrymme och försök sedan igen.</string>
+    <string name="patcher_err_memory">Telefonen fick slut på minne under patchningen. Stäng andra appar och försök sedan igen.</string>
+    <string name="patcher_err_file_gone">Instagram-filen går inte att läsa längre. Den kan ha flyttats eller raderats. Välj den igen.</string>
+    <string name="install_err_memory">Det fanns inte tillräckligt med minne för att lämna över appen till Android. Stäng andra appar och försök sedan igen.</string>
+    <string name="patch_time_limit">Androids dagliga gräns för bakgrundsarbete tog slut, så patchningen stoppades. Patcha igen när du är redo.</string>
+    <string name="patch_ask_title">Patcha den här versionen?</string>
+    <string name="patch_ask_newer">Instagram %1$s är nyare än de versioner som InstaEclipse har testats på. Vissa funktioner kanske inte fungerar förrän efter en uppdatering.</string>
+    <string name="patch_ask_older">Instagram %1$s är äldre än de versioner som InstaEclipse stöder. Många funktioner fungerar inte.</string>
+    <string name="patch_ask_unknown">Filen säger inte vilken Instagram-version den är, så InstaEclipse kan inte avgöra om den stöds.</string>
+    <string name="patch_ask_below_installed">Den här filen (%1$s) är äldre än Instagram på din telefon (%2$s). Android installerar den bara efter att den nyare har tagits bort, och då loggas du ut.</string>
+    <string name="patch_ask_go">Patcha ändå</string>
+    <string name="patch_version_unknown_name">den här versionen</string>
+    <string name="patch_note_channel">Patchning</string>
+    <string name="patch_note_channel_desc">Förlopp medan InstaEclipse patchar Instagram, och när den är redo att installera</string>
+    <string name="patch_note_running">Patchar Instagram</string>
+    <string name="patch_note_waiting">Väntar på ditt svar. Öppna InstaEclipse för att fortsätta.</string>
+    <string name="patch_note_ready">Patchad Instagram är klar</string>
+    <string name="patch_note_ready_sub">Version %1$s är redo att installera. Tryck för att öppna.</string>
+    <string name="patch_note_open">Öppna InstaEclipse för att fortsätta.</string>
+    <string name="patch_killed_title">Patchningen blev inte klar</string>
+    <string name="patch_killed_body">Android stängde InstaEclipse under patchningen, så den stoppades. Det kan hända när telefonen behöver minne eller sparar batteri. Inget installerades. Att patcha igen börjar från början.</string>
+    <string name="patch_killed_again">Patcha igen</string>
+    <string name="patch_killed_over">Börja om</string>
+    <string name="patch_killed_pick">Filen går inte att öppna längre. Välj den igen.</string>
+</resources>

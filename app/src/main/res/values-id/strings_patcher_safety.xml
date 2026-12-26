@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patcher: keeping a patched file that is not installed yet. -->
+<resources>
+    <string name="patch_leave_title">Simpan Instagram yang sudah di-patch?</string>
+    <string name="patch_leave_body">Belum terpasang. Simpan agar patcher menawarkannya lain kali, atau hapus untuk mengosongkan %1$s.</string>
+    <string name="patch_leave_keep">Simpan untuk nanti</string>
+    <string name="patch_leave_delete">Hapus</string>
+    <string name="patch_leave_stay">Tetap di sini</string>
+    <string name="patch_earlier_title">Instagram yang di-patch sebelumnya</string>
+    <string name="patch_earlier_body">Instagram %1$s sudah di-patch dan menunggu. Pasang sekarang, atau hapus untuk mengosongkan %2$s.</string>
+    <string name="patch_earlier_sub">Instagram %1$s, %2$s</string>
+    <string name="patch_earlier_deleted">File yang di-patch telah dihapus.</string>
+</resources>

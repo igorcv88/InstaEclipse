@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Копирование файла</string>
+    <string name="patch_check_check">Проверка файла</string>
+    <string name="patch_check_patch">Патч Instagram</string>
+    <string name="patch_check_sign">Подпись вашим ключом</string>
+    <string name="patch_check_pack">Сборка частей</string>
+    <string name="patch_check_save">Сохранение копии</string>
+    <string name="patch_check_waiting">Ожидание</string>
+    <string name="patch_check_running">Выполняется</string>
+    <string name="patch_check_done">Готово</string>
+    <string name="patch_check_failed">Ошибка</string>
+    <string name="patch_check_stopped">Остановлено</string>
+    <string name="patch_part_of">Часть %1$d из %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Ключ подписи на этом телефоне не читается, поэтому им ничего нельзя подписать. Восстановите резервную копию ключа и пропатчите снова.</string>
+    <string name="patch_key_broken_title">Ключ подписи не читается</string>
+    <string name="patcher_err_full">Во время патча на телефоне закончилось место. Освободите немного места и попробуйте снова.</string>
+    <string name="patcher_err_memory">Во время патча на телефоне закончилась память. Закройте другие приложения и попробуйте снова.</string>
+    <string name="patcher_err_file_gone">Файл Instagram больше не читается. Возможно, его переместили или удалили. Выберите его снова.</string>
+    <string name="install_err_memory">Не хватило памяти, чтобы передать приложение Android. Закройте другие приложения и попробуйте снова.</string>
+    <string name="patch_time_limit">Дневной лимит Android на фоновую работу исчерпан, поэтому патч остановлен. Пропатчите снова, когда будете готовы.</string>
+    <string name="patch_ask_title">Пропатчить эту версию?</string>
+    <string name="patch_ask_newer">Instagram %1$s новее версий, на которых проверялся InstaEclipse. Некоторые функции могут не работать до обновления.</string>
+    <string name="patch_ask_older">Instagram %1$s старше версий, которые поддерживает InstaEclipse. Многие функции не будут работать.</string>
+    <string name="patch_ask_unknown">В файле не указана версия Instagram, поэтому InstaEclipse не может понять, поддерживается ли она.</string>
+    <string name="patch_ask_below_installed">Этот файл (%1$s) старше Instagram на вашем телефоне (%2$s). Android установит его только после удаления более новой версии, а это выведет вас из аккаунта.</string>
+    <string name="patch_ask_go">Всё равно пропатчить</string>
+    <string name="patch_version_unknown_name">эта версия</string>
+    <string name="patch_note_channel">Патч</string>
+    <string name="patch_note_channel_desc">Ход работы, пока InstaEclipse патчит Instagram, и когда всё готово к установке</string>
+    <string name="patch_note_running">Патч Instagram</string>
+    <string name="patch_note_waiting">Ждём вашего ответа. Откройте InstaEclipse, чтобы продолжить.</string>
+    <string name="patch_note_ready">Пропатченный Instagram готов</string>
+    <string name="patch_note_ready_sub">Версия %1$s готова к установке. Нажмите, чтобы открыть.</string>
+    <string name="patch_note_open">Откройте InstaEclipse, чтобы продолжить.</string>
+    <string name="patch_killed_title">Патч не завершён</string>
+    <string name="patch_killed_body">Android закрыл InstaEclipse во время патча, поэтому патч остановился. Так бывает, когда телефону нужна память или он экономит заряд. Ничего не установлено. Новый патч начнётся с самого начала.</string>
+    <string name="patch_killed_again">Пропатчить снова</string>
+    <string name="patch_killed_over">Начать заново</string>
+    <string name="patch_killed_pick">Файл больше не открывается. Выберите его снова.</string>
+</resources>

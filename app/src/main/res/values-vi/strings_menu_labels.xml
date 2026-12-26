@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Tin chưa xem, không ở khay trang chủ</string>
+    <string name="menu_sub_free_app_icons">Nhấn giữ logo Instagram</string>
+    <string name="menu_sub_photo_zoom">Nhấn giữ một ảnh</string>
+    <string name="menu_sub_extreme_mode">Khóa các công tắc này cho đến khi bạn cài lại Instagram</string>
+    <string name="menu_sub_saved_collections">Thêm nút khóa vào mỗi bộ sưu tập</string>
+    <string name="menu_hdr_links">Liên kết</string>
+    <string name="menu_hdr_meta">Meta AI và lời nhắc</string>
+    <string name="menu_hdr_uploads">Tải lên</string>
+</resources>

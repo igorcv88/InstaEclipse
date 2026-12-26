@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram đang khởi động lại</string>
+    <string name="igtool_restart_opened">Instagram không phản hồi nên đã được mở. Nếu nó đã mở sẵn, hãy vuốt bỏ nó trong Gần đây rồi mở lại.</string>
+    <string name="igtool_dexkit_sub">Instagram sẽ tìm lại các hook ở lần mở tiếp theo (khởi động chậm hơn)</string>
+    <string name="igtool_dexkit_not_running">Instagram không phản hồi. Hãy mở Instagram rồi thử lại: chỉ Instagram đang chạy mới xóa được bộ nhớ đệm của chính nó.</string>
+    <string name="igtool_crashes">Lưu báo cáo lỗi đang chờ</string>
+    <string name="igtool_crashes_sub">Lưu những báo cáo Instagram chưa chuyển giao được</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="other">Đã lưu %d báo cáo lỗi</item>
+    </plurals>
+    <string name="igtool_crashes_none">Không có báo cáo lỗi nào đang chờ</string>
+    <string name="igtool_crashes_not_running">Instagram không phản hồi. Nó sẽ tự lưu các báo cáo đang chờ ở lần mở tiếp theo.</string>
+    <string name="igtool_crashes_off">Báo cáo lỗi đang tắt (Tính năng → Ứng dụng và tài khoản → Báo cáo lỗi)</string>
+    <string name="igtool_no_instagram">Chưa cài ứng dụng Instagram nào được hỗ trợ</string>
+    <string name="links_android">Cài đặt Android</string>
+    <string name="links_android_sub">Không có Shizuku, hãy tự bật các địa chỉ trong \"Mở theo mặc định\". Android có thể chuyển Instagram đã vá về trình duyệt sau này.</string>
+</resources>

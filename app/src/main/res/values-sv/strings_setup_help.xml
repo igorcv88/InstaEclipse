@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Ställ in</string>
+    <string name="home_get_vector">Hämta Vector</string>
+    <string name="home_not_set_up">Inte inställt än</string>
+    <string name="home_not_set_up_sub">InstaEclipse finns inte i ditt Instagram än. Det tar några steg.</string>
+    <string name="home_not_active">Inte aktivt i Instagram än</string>
+    <string name="home_not_active_sub">Öppna InstaEclipse i Vector, kryssa i Instagram och starta sedan om Instagram.</string>
+    <string name="home_paused">Pausat efter krascher</string>
+    <string name="home_paused_sub">De flesta funktioner är avstängda så att Instagram kan öppnas. Slå på dem igen genom att hålla in fliken Sök i Instagram, öppna Åtgärda problem och trycka på Återställ och starta om.</string>
+    <string name="home_repatch_body_shared">Patcha det igen för att få allt i den här versionen. Du förblir inloggad. Tills dess har det en nyckel som vem som helst kan använda, så inställningar från den här appen når inte fram och nedladdningar är pausade.</string>
+    <string name="setup_root_steps">1. Installera Vector 2.2 eller senare.\n2. Slå på InstaEclipse i Vector.\n3. Kryssa i Instagram i listan.\n4. Starta om Instagram.</string>
+    <string name="get_which_file">Vilken fil du ska välja</string>
+    <string name="get_which_file_sub">Välj den för %1$s på APKMirror, typen som den här telefonen använder. De flesta telefoner behöver arm64-v8a.</string>
+    <string name="get_back_to_patcher">Patcha filen du laddar ned</string>
+    <string name="get_back_to_patcher_sub">Ladda ned den på APKMirror, gå sedan tillbaka och välj den i patchern. Installera den inte här.</string>
+    <string name="get_back_to_patcher_button">Tillbaka till patchern</string>
+    <string name="get_next_patch">Nästa: patcha Instagram</string>
+    <string name="get_next_patch_sub">Utan root fungerar InstaEclipse först efter det här steget.</string>
+    <string name="patch_done_menu">Öppna sedan menyn</string>
+    <string name="patch_done_menu_sub">Håll in fliken Sök (förstoringsglaset) i Instagram.</string>
+    <string name="setup_framework_alt">Min telefon är rootad</string>
+</resources>

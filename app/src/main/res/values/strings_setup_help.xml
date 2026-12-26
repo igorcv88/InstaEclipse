@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup help on Home, Set up, Get Instagram and the patcher's Done page (2026-12-24). -->
+<resources>
+    <string name="home_set_up">Set up</string>
+    <string name="home_get_vector">Get Vector</string>
+    <string name="home_not_set_up">Not set up yet</string>
+    <string name="home_not_set_up_sub">InstaEclipse isn\'t in your Instagram. It takes a few steps.</string>
+    <string name="home_not_active">Not active in Instagram yet</string>
+    <string name="home_not_active_sub">In Vector, open InstaEclipse, tick Instagram, then restart Instagram.</string>
+    <string name="home_paused">Paused after crashes</string>
+    <string name="home_paused_sub">Most features are off so Instagram can open. To turn them on again, hold the Search tab in Instagram, open Fix problems and tap Reset &amp; restart.</string>
+    <string name="home_repatch_body_shared">Patch it again to get everything in this version. You stay signed in. Until then it has a key anyone can use, so settings from this app don\'t reach it and downloads are paused.</string>
+    <string name="setup_root_steps">1. Install Vector 2.2 or newer.\n2. In Vector, switch InstaEclipse on.\n3. Tick Instagram in its list.\n4. Restart Instagram.</string>
+    <string name="get_which_file">Which file to pick</string>
+    <string name="get_which_file_sub">On APKMirror, pick the one for %1$s, the type this phone uses. Most phones need arm64-v8a.</string>
+    <string name="get_back_to_patcher">Patch the file you download</string>
+    <string name="get_back_to_patcher_sub">Download it on APKMirror, then go back and pick it in the patcher. Don\'t install it here.</string>
+    <string name="get_back_to_patcher_button">Back to patcher</string>
+    <string name="get_next_patch">Next: patch Instagram</string>
+    <string name="get_next_patch_sub">Without root, InstaEclipse only works after this step.</string>
+    <string name="patch_done_menu">Then open the menu</string>
+    <string name="patch_done_menu_sub">In Instagram, touch and hold the Search tab (magnifying glass).</string>
+</resources>

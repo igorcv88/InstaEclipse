@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Edge-to-edge map; floating glass chrome (search capsule, results, place card) is kept clear of
+     the system bars by LocationPickerActivity (loc_top_panel padding, loc_place_card margin). -->
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
-    android:fitsSystemWindows="true">
+    android:background="?attr/colorSurface">
 
     <FrameLayout
+        android:id="@+id/loc_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -22,12 +24,13 @@
             android:layout_height="48dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
-            android:src="@drawable/ic_pin"
-            android:translationY="-24dp"
+            android:src="@drawable/m3_pin"
+            android:translationY="-18dp"
             app:tint="?attr/colorPrimary" />
 
         <!-- Top: back + search bar, search results, recent places -->
         <LinearLayout
+            android:id="@+id/loc_top_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="top"
@@ -38,15 +41,18 @@
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/search_card"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="wrap_content"
+                android:minHeight="56dp"
                 app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                 app:cardCornerRadius="28dp"
-                app:cardElevation="6dp"
-                app:strokeWidth="0dp">
+                app:cardElevation="2dp"
+                app:strokeColor="?attr/colorOutlineVariant"
+                app:strokeWidth="1dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="56dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingStart="4dp"
@@ -56,15 +62,16 @@
                         android:id="@+id/btn_back"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:background="@drawable/ie_icon_ripple"
                         android:contentDescription="@string/back"
-                        android:src="@drawable/ic_arrow_back"
+                        android:src="@drawable/m3_back"
                         app:tint="?attr/colorOnSurface" />
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/search_input"
                         android:layout_width="0dp"
-                        android:layout_height="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="48dp"
                         android:layout_weight="1"
                         android:background="@null"
                         android:hint="@string/loc_picker_search_hint"
@@ -73,8 +80,10 @@
                         android:maxLines="1"
                         android:paddingStart="4dp"
                         android:paddingEnd="6dp"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColorHint="?attr/colorOnSurfaceVariant" />
+                        android:textAppearance="@style/TextAppearance.IE.M3.Row"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textColorHint="?attr/colorOnSurfaceVariant"
+                        android:textDirection="locale" />
 
                     <com.google.android.material.progressindicator.CircularProgressIndicator
                         android:id="@+id/search_progress"
@@ -88,11 +97,12 @@
 
                     <ImageButton
                         android:id="@+id/search_clear"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:background="?attr/selectableItemBackgroundBorderless"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_close"
+                        android:layout_width="@dimen/touch_target_min"
+                        android:layout_height="@dimen/touch_target_min"
+                        android:background="@drawable/ie_icon_ripple"
+                        android:contentDescription="@string/clear_search"
+                        android:padding="12dp"
+                        android:src="@drawable/m3_close"
                         android:visibility="gone"
                         app:tint="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
@@ -106,15 +116,23 @@
                 android:visibility="gone"
                 app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
                 app:cardCornerRadius="24dp"
-                app:cardElevation="6dp"
-                app:strokeWidth="0dp">
+                app:cardElevation="2dp"
+                app:strokeColor="?attr/colorOutlineVariant"
+                app:strokeWidth="1dp">
 
-                <LinearLayout
-                    android:id="@+id/results_list"
+                <ScrollView
+                    android:id="@+id/results_scroll"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingVertical="6dp" />
+                    android:overScrollMode="ifContentScrolls">
+
+                    <LinearLayout
+                        android:id="@+id/results_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingVertical="6dp" />
+                </ScrollView>
             </com.google.android.material.card.MaterialCardView>
 
             <HorizontalScrollView
@@ -136,20 +154,27 @@
 
         <!-- Bottom: place card with name, coordinates and the confirm button -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/loc_place_card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
-            android:layout_margin="12dp"
-            app:cardBackgroundColor="?attr/colorSurfaceContainer"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="12dp"
+            android:layout_marginBottom="12dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerHigh"
             app:cardCornerRadius="28dp"
-            app:cardElevation="8dp"
-            app:strokeWidth="0dp">
+            app:cardElevation="2dp"
+            app:strokeColor="?attr/colorOutlineVariant"
+            app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:paddingStart="20dp"
+                android:paddingTop="18dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="16dp">
 
                 <TextView
                     android:id="@+id/place_name"
@@ -158,7 +183,7 @@
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:text="@string/loc_picker_locating"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textAppearance="@style/TextAppearance.IE.M3.AppName"
                     android:textColor="?attr/colorOnSurface" />
 
                 <TextView
@@ -167,17 +192,21 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="monospace"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="?attr/colorOnSurfaceVariant" />
+                    android:textAppearance="@style/TextAppearance.IE.M3.Support"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textAlignment="viewStart"
+                    android:textDirection="ltr" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_use"
+                    style="?attr/materialButtonStyle"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:minHeight="56dp"
                     android:text="@string/loc_picker_use"
                     app:cornerRadius="28dp"
-                    app:icon="@drawable/ic_pin"
+                    app:icon="@drawable/m3_pin"
                     app:iconGravity="textStart" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

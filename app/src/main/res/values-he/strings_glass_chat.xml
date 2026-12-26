@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">הודעות זכוכית</string>
+    <string name="ig_glass_chat_bubbles_sub">בועות, תגובות ותגובות רגש הופכות לזכוכית. מפעיל גם את כותרת הצ׳אט ושורת ההודעה מזכוכית.</string>
+    <string name="ig_glass_chat_look">מראה הודעות הזכוכית</string>
+    <string name="ig_glass_chat_blur">עוצמת טשטוש</string>
+    <string name="ig_glass_chat_tint">גוון</string>
+    <string name="ig_glass_chat_tint_theme">לפי ערכת הנושא</string>
+    <string name="ig_glass_chat_tint_custom">צבע מותאם</string>
+    <string name="ig_glass_chat_readable">הטקסט נשאר קריא (WCAG AA) על כל רקע.</string>
+    <string name="ig_glass_chat_preview_in">את/ה מגיע/ה הערב?</string>
+    <string name="ig_glass_chat_preview_out">בדרך!</string>
+    <string name="ig_glass_chat_preview_reply">השיב/ה לך</string>
+    <string name="ig_glass_chat_preview_title">תצוגה מקדימה</string>
+</resources>

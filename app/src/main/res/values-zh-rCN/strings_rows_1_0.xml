@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">超过此大小时清除</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">长按复制用户名</string>
+    <string name="ig_feat_hide_story_follow">隐藏快拍中的“关注”</string>
+    <string name="ig_feat_filter_story_tray">筛选快拍栏</string>
+    <string name="ig_story_filter_types">在快拍栏中隐藏</string>
+    <string name="ig_story_filter_users">账户</string>
+    <string name="ig_story_filter_none">无</string>
+    <string name="ig_story_filter_ads">广告</string>
+    <string name="ig_story_filter_suggested">推荐</string>
+    <string name="ig_story_filter_live">直播</string>
+    <string name="ig_story_filter_everyone">所有人</string>
+    <string name="ig_story_filter_hide_verified">隐藏已认证账户</string>
+    <string name="ig_story_filter_hide_unverified">隐藏未认证账户</string>
+    <string name="ig_feat_story_ring_size">自定义快拍圆环大小</string>
+    <string name="ig_story_ring_size">圆环大小</string>
+    <string name="ig_feat_hide_reels_follow">隐藏 Reels 中的“关注”</string>
+    <string name="ig_feat_resume_reels">从上次停下的位置继续播放 Reels</string>
+    <string name="ig_feat_disappearing_swipe">上滑不会开启阅后即焚模式</string>
+    <string name="ig_feat_hide_hidden_requests">隐藏已隐藏的请求</string>
+</resources>

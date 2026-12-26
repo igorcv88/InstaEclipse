@@ -24,12 +24,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.users.UserUtils;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 
 /**
  * Opt-in, metadata-only probe to determine whether the viewer adapter receives per-user
@@ -39,7 +40,7 @@ import ps.reso.instaeclipse.xposedcompat.XposedBridge;
  * story URLs, tokens or response bodies are written to logs.
  */
 public final class StoryViewerDiagnosticsHook {
-    private static final String TAG = "(IE|ViewerDiag) ";
+    private static final String TAG = "(InstaEclipse | ViewerDiag) ";
     private static final long MIN_INTERVAL_MS = 2500;
     private static final int MAX_ROWS = 150;
     private static final int MAX_DETAILS = 35;
@@ -151,7 +152,7 @@ public final class StoryViewerDiagnosticsHook {
         int seenNull = 0, seenZero = 0, seenPositive = 0, seenOther = 0, seenUnresolved = 0;
         Field seenField = null;
         // DEX-verified mapping for the supplied host only. Do not guess an Integer field.
-        if (viewerRecord.getName().equals("X.0bdF")) {
+        if (viewerRecord.getName().equals(IgNames.c("X.0bdF"))) {
             try {
                 Field field = viewerRecord.getDeclaredField("A06");
                 if (field.getType() == Integer.class && !Modifier.isStatic(field.getModifiers())) {

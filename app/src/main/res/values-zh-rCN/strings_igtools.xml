@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram 正在重启</string>
+    <string name="igtool_restart_opened">Instagram 没有响应，因此已将其打开。如果它之前已经打开，请在最近任务中将其划掉，然后重新打开。</string>
+    <string name="igtool_dexkit_sub">Instagram 会在下次启动时重新查找钩子（启动较慢）</string>
+    <string name="igtool_dexkit_not_running">Instagram 没有响应。请打开 Instagram 后重试：只有正在运行的 Instagram 才能清除自己的缓存。</string>
+    <string name="igtool_crashes">保存待处理的崩溃报告</string>
+    <string name="igtool_crashes_sub">保存 Instagram 还未能交出的报告</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">已保存 %d 份崩溃报告</item>
+        <item quantity="other">已保存 %d 份崩溃报告</item>
+    </plurals>
+    <string name="igtool_crashes_none">没有待处理的崩溃报告</string>
+    <string name="igtool_crashes_not_running">Instagram 没有响应。它会在下次启动时自行保存待处理的报告。</string>
+    <string name="igtool_crashes_off">崩溃报告已关闭（功能 → 应用与账户 → 崩溃报告）</string>
+    <string name="igtool_no_instagram">未安装受支持的 Instagram 应用</string>
+    <string name="links_android">Android 设置</string>
+    <string name="links_android_sub">没有 Shizuku 时，请在“默认打开”中自行开启这些地址。Android 之后可能会将修补版 Instagram 切换回浏览器。</string>
+</resources>

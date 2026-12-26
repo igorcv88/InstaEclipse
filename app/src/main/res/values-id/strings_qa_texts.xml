@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">File ini tidak bisa dibaca. File pengaturan boleh berisi hingga 200.000 karakter.</string>
+    <string name="qa_dl_bad_request">media yang dipilih tidak bisa dibaca</string>
+    <string name="qa_dl_save_failed">file tidak bisa disimpan</string>
+    <string name="qa_export_failed">ekspor tidak bisa diselesaikan</string>
+    <string name="qa_translate_chooser">Terjemahkan</string>
+    <string name="qa_hue_a11y">Rona, %1$s</string>
+    <string name="qa_companion_unreachable">Aplikasi InstaEclipse tidak bisa dijangkau. Pasang atau buka InstaEclipse, lalu coba lagi.</string>
+    <string name="qa_companion_busy">InstaEclipse sedang sibuk. Coba lagi sebentar lagi.</string>
+    <string name="qa_companion_failed">InstaEclipse tidak bisa melakukannya. Coba lagi.</string>
+    <string name="qa_companion_denied">InstaEclipse tidak mengizinkan ini. Buka InstaEclipse dan pastikan Instagram ini sudah disetujui.</string>
+    <string name="qa_companion_open_screen">Kembali ke layar itu lalu coba lagi.</string>
+    <string name="qa_companion_bad_request">Permintaan ini tidak bisa dibaca. Coba lagi.</string>
+    <string name="qa_ig_no_answer">Instagram tidak menjawab. Buka Instagram lalu coba lagi.</string>
+    <string name="qa_config_none">Instagram belum punya konfigurasi developer. Impor satu dulu.</string>
+    <string name="qa_config_export_failed">Instagram tidak bisa membaca konfigurasi developer-nya.</string>
+    <string name="qa_ig_follow_words">Ikuti|Ikuti Balik</string>
+    <string name="qa_ig_message">Kirim Pesan|Pesan</string>
+    <string name="qa_ig_edit_profile">Edit profil</string>
+    <string name="qa_ig_share_profile">Bagikan profil</string>
+    <string name="qa_ig_options_words">Opsi|Opsi lainnya</string>
+    <string name="qa_ig_note_prompt">Suasana hati hari ini...</string>
+    <string name="qa_legacy_hide_save">Sembunyikan Simpan di mana saja</string>
+    <string name="qa_legacy_hide_save_sub">Sakelar lama. Menghapus tombol Simpan dari semua postingan, seperti kedua baris Simpan di atas.</string>
+    <string name="qa_legacy_hide_repost">Sembunyikan Posting Ulang di mana saja</string>
+    <string name="qa_legacy_hide_repost_sub">Sakelar lama. Menghapus tombol Posting Ulang dari semua postingan, seperti kedua baris Posting Ulang di atas.</string>
+    <string name="qa_legacy_highlights">Sembunyikan sorotan (sakelar lama)</string>
+    <string name="qa_legacy_highlights_sub">Sakelar lama. Bekerja seperti Sembunyikan baris sorotan di atas.</string>
+    <string name="qa_legacy_chat_calls">Sembunyikan tombol panggilan (sakelar lama)</string>
+    <string name="qa_legacy_chat_calls_sub">Sakelar lama. Bekerja seperti Sembunyikan tombol panggilan di Opsi lainnya.</string>
+</resources>

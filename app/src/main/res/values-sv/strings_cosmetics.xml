@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Kosmetik</string>
+    <string name="cos_hint">Hur Instagram ser ut och rör sig: figurer, gilla-markeringar, storyringar, typsnitt och emoji.</string>
+    <string name="cos_characters">Figurer</string>
+    <string name="cos_studio_hint">Välj en plats och sedan ett kort. Håll in ett kort för att se det röra sig, precis som i Instagram.</string>
+    <string name="cos_show_in">Visa i</string>
+    <string name="cos_like_in_instagram">Instagrams egna gilla-animationer väljs i menyn inne i Instagram, under Kosmetik.</string>
+</resources>

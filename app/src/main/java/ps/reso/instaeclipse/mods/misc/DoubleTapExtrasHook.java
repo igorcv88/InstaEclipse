@@ -1,4 +1,5 @@
 package ps.reso.instaeclipse.mods.misc;
+import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 import org.luckypray.dexkit.DexKitBridge;
 import org.luckypray.dexkit.query.FindMethod;
@@ -9,19 +10,19 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedBridge;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 
 /**
  * Extends "Disable double-tap to like" ({@link DisableDoubleTapLikeHook}: feed and reels) to
  * comments and DMs.
  * <ul>
  *   <li>Comments: the comment rows' {@code onDoubleTap} listeners log "fb_comment_double_tap";
- *   they are made to consume the gesture without liking.</li>
+ *   they are made to consume the gesture without liking. "Disable double tap to like comments"
+ *   (disable_double_tap_comments) turns this on by itself.</li>
  *   <li>DMs: every path that sends the double-tap reaction reads the configured double-tap emoji
  *   through one {@code String (UserSession, int)} getter (it falls back to "❤"). Its void callers
  *   are skipped when they run under an {@code onDoubleTap} frame, so reactions picked from the
@@ -36,24 +37,32 @@ public class DoubleTapExtrasHook {
 
     private static final String TAG = "(InstaEclipse | DoubleTapLike): ";
 
-    private static final XC_MethodHook CONSUME = new XC_MethodHook() {
+    /** Comments: the main switch, or "Disable double tap to like comments" on its own. */
+    private static final XC_MethodHook CONSUME_COMMENT = new XC_MethodHook() {
         @Override
         protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-            if (FeatureFlags.disableDoubleTapLike) param.setResult(true);
+            if (FeatureFlags.disableDoubleTapLike
+                    || ps.reso.instaeclipse.utils.feature.FeatureCatalog.on("disable_double_tap_comments")) param.setResult(true);
         }
     };
+
+    /** Chats: the main switch, or "Disable double tap reactions" on its own. */
+    private static boolean offInChats() {
+        return FeatureFlags.disableDoubleTapLike
+                || ps.reso.instaeclipse.utils.feature.FeatureCatalog.on("disable_double_tap_messages");
+    }
 
     private static final XC_MethodHook SKIP = new XC_MethodHook() {
         @Override
         protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-            if (FeatureFlags.disableDoubleTapLike) param.setResult(null);
+            if (offInChats()) param.setResult(null);
         }
     };
 
     private static final XC_MethodHook SKIP_UNDER_DOUBLE_TAP = new XC_MethodHook() {
         @Override
         protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-            if (!FeatureFlags.disableDoubleTapLike) return;
+            if (!offInChats()) return;
             for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
                 if ("onDoubleTap".equals(e.getMethodName()) || "onDoubleTapEvent".equals(e.getMethodName())) {
                     param.setResult(null);
@@ -72,7 +81,14 @@ public class DoubleTapExtrasHook {
             }
             return out;
         });
-        for (Method m : comments) XposedBridge.hookMethod(m, CONSUME);
+        for (Method m : comments) XposedBridge.hookMethod(m, CONSUME_COMMENT);
+        if (comments.isEmpty()) {
+            ps.reso.instaeclipse.utils.feature.FeatureStatusTracker.setMissing("DoubleTapComments");
+            ModuleLog.line(TAG + "❌ comment double tap not found");
+        } else {
+            ps.reso.instaeclipse.utils.feature.FeatureStatusTracker.setHooked("DoubleTapComments");
+            ModuleLog.line(TAG + "✅ comment double tap: " + comments.size());
+        }
 
         List<Method> direct = cached("Extras_DoubleTapDirect", cl, () -> {
             List<Method> out = new ArrayList<>();
@@ -99,6 +115,8 @@ public class DoubleTapExtrasHook {
         });
         for (Method m : composeDirect) XposedBridge.hookMethod(m, SKIP);
 
+        if (direct.isEmpty() && composeDirect.isEmpty()) ps.reso.instaeclipse.utils.feature.FeatureStatusTracker.setMissing("DoubleTapMessages");
+        else ps.reso.instaeclipse.utils.feature.FeatureStatusTracker.setHooked("DoubleTapMessages");
         ModuleLog.line(TAG + "✅ comments " + comments.size() + ", DM senders " + direct.size()
                 + ", DM double-tap " + composeDirect.size());
     }
@@ -117,9 +135,9 @@ public class DoubleTapExtrasHook {
         try {
             found = finder.find();
         } catch (Throwable t) {
-            ModuleLog.line(TAG + key + " lookup failed: " + t);
+            ModuleLog.error(TAG + key + " lookup failed: " + t);
         }
-        if (found.isEmpty()) DexKitCache.saveString(key, "missing");
+        if (found.isEmpty()) DexKitCache.saveMissing(key);
         else DexKitCache.saveMethods(key, found);
         return found;
     }

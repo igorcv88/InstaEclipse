@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Glass messages</string>
+    <string name="ig_glass_chat_bubbles_sub">Bubbles, replies and reactions turn to glass. Also turns on the glass chat header and message bar.</string>
+    <string name="ig_glass_chat_look">Glass messages look</string>
+    <string name="ig_glass_chat_blur">Blur strength</string>
+    <string name="ig_glass_chat_tint">Tint</string>
+    <string name="ig_glass_chat_tint_theme">Follow theme</string>
+    <string name="ig_glass_chat_tint_custom">Custom colour</string>
+    <string name="ig_glass_chat_readable">Text stays readable (WCAG AA) on any wallpaper.</string>
+    <string name="ig_glass_chat_preview_in">Are you coming tonight?</string>
+    <string name="ig_glass_chat_preview_out">On my way!</string>
+    <string name="ig_glass_chat_preview_reply">Replied to you</string>
+    <string name="ig_glass_chat_preview_title">Preview</string>
+</resources>

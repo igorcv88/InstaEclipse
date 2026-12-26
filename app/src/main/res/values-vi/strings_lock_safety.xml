@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Tắt %1$s?</string>
+    <string name="lock_safety_ask_message">Ứng dụng InstaEclipse đã yêu cầu tắt khóa này. Nhập mã khóa để cho phép.</string>
+    <string name="lock_safety_turn_off">Tắt</string>
+    <string name="lock_safety_turned_off">Đã tắt %1$s</string>
+    <string name="lock_safety_kept_on">%1$s vẫn bật</string>
+    <string name="lock_safety_set_first">Hãy đặt mã khóa trước. Khóa chỉ hoạt động sau khi đã đặt mã.</string>
+    <string name="lock_safety_not_active">Chưa hoạt động: hãy đặt mã khóa trong Instagram trước</string>
+    <string name="lock_safety_confirm_in_ig">Nhập mã khóa trong Instagram để tắt</string>
+    <string name="lock_safety_open_ig">Mở Instagram để tắt. Mã khóa sẽ được hỏi ở đó.</string>
+    <string name="lock_safety_restore_kept">Các khóa đang bật vẫn giữ nguyên. Để tắt một khóa, hãy dùng Instagram, nơi sẽ hỏi mã khóa.</string>
+    <string name="lock_safety_restore_not_active">Bản sao lưu không bao giờ chứa mã khóa. Các khóa được khôi phục chỉ hoạt động sau khi bạn đặt mã trong Instagram.</string>
+</resources>

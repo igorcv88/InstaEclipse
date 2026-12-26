@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d actives</string>
-    <string name="menu_inactive_all_good">Toutes les fonctionnalités activées fonctionnent sur cette version d\'Instagram.</string>
-    <string name="menu_inactive_hint">Celles-ci sont activées, mais n\'ont pas pu s\'appliquer à cette version d\'Instagram :</string>
+    <string name="feat_group_browsing">Navigation</string>
+    <string name="feat_group_messages">Messages</string>
+    <string name="menu_lock_hidden">Verrou et discussions masquées</string>
+    <string name="menu_hidden_chats">Discussions masquées</string>
+    <string name="menu_explore_search">Explorer et recherche</string>
+    <string name="ig_dialog_unsent_clear_all">Effacer tous les messages retirés</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Supprimer les messages retirés enregistrés de toutes les discussions ? C\'est irréversible.</string>
+    <string name="ig_menu_open_full_settings">Ouvrir tous les réglages</string>
+    <string name="menu_health_title">État des fonctionnalités</string>
 </resources>

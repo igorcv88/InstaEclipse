@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Eclissi di mezzanotte</item>
+        <item>OLED puro</item>
+        <item>Gelo artico</item>
+        <item>Oro rosa</item>
+        <item>Oceano profondo</item>
+        <item>Chioma della foresta</item>
+        <item>Ambra al tramonto</item>
+        <item>Sogno di lavanda</item>
+        <item>Fiori di ciliegio</item>
+        <item>Neon cyber</item>
+        <item>Caffè moka</item>
+        <item>Viola reale</item>
+        <item>Menta fresca</item>
+        <item>Ardesia Pro</item>
+        <item>Barriera corallina</item>
+        <item>Ghiaccio nordico</item>
+        <item>Ora d\'oro</item>
+        <item>Verde Matrix</item>
+        <item>Notte d\'ametista</item>
+        <item>Pesca delicata</item>
+        <item>Grigio acciaio</item>
+        <item>Verde acqua tropicale</item>
+        <item>Bordeaux</item>
+        <item>Azzurro cielo</item>
+        <item>Duna di sabbia</item>
+        <item>Tempesta viola</item>
+        <item>Città di smeraldo</item>
+        <item>Rosa cipria</item>
+        <item>Fibra di carbonio</item>
+        <item>Aurora boreale</item>
+    </string-array>
+</resources>

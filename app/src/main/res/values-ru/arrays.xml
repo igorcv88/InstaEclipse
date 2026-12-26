@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Полночное затмение</item>
+        <item>Чистый OLED</item>
+        <item>Арктический иней</item>
+        <item>Розовое золото</item>
+        <item>Глубина океана</item>
+        <item>Лесной полог</item>
+        <item>Янтарный закат</item>
+        <item>Лавандовый сон</item>
+        <item>Цветущая сакура</item>
+        <item>Кибернеон</item>
+        <item>Кофе мокко</item>
+        <item>Королевский пурпур</item>
+        <item>Свежая мята</item>
+        <item>Сланец Pro</item>
+        <item>Коралловый риф</item>
+        <item>Северный лёд</item>
+        <item>Золотой час</item>
+        <item>Зелёная матрица</item>
+        <item>Аметистовая ночь</item>
+        <item>Нежный персик</item>
+        <item>Стальной серый</item>
+        <item>Тропическая бирюза</item>
+        <item>Бургундское вино</item>
+        <item>Небесно-голубой</item>
+        <item>Песчаная дюна</item>
+        <item>Фиолетовый шторм</item>
+        <item>Изумрудный город</item>
+        <item>Румяный розовый</item>
+        <item>Карбон</item>
+        <item>Северное сияние</item>
+    </string-array>
+</resources>

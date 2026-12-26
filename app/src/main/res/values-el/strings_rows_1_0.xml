@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Value rows: the label on the left, the value on the right. -->
+    <string name="row_clear_above">Εκκαθάριση πάνω από</string>
+    <string name="row_size_mb">%1$d MB</string>
+    <!-- Restored settings: rows and their choices. -->
+    <string name="ig_feat_copy_profile_username">Αντιγραφή ονόματος χρήστη με παρατεταμένο πάτημα</string>
+    <string name="ig_feat_hide_story_follow">Απόκρυψη «Ακολούθησε» στις ιστορίες</string>
+    <string name="ig_feat_filter_story_tray">Φιλτράρισμα της γραμμής ιστοριών</string>
+    <string name="ig_story_filter_types">Απόκρυψη από τη γραμμή</string>
+    <string name="ig_story_filter_users">Λογαριασμοί</string>
+    <string name="ig_story_filter_none">Κανένα</string>
+    <string name="ig_story_filter_ads">Διαφημίσεις</string>
+    <string name="ig_story_filter_suggested">Προτεινόμενα</string>
+    <string name="ig_story_filter_live">Ζωντανά</string>
+    <string name="ig_story_filter_everyone">Όλοι</string>
+    <string name="ig_story_filter_hide_verified">Απόκρυψη επαληθευμένων</string>
+    <string name="ig_story_filter_hide_unverified">Απόκρυψη μη επαληθευμένων</string>
+    <string name="ig_feat_story_ring_size">Προσαρμοσμένο μέγεθος δακτυλίου ιστοριών</string>
+    <string name="ig_story_ring_size">Μέγεθος δακτυλίου</string>
+    <string name="ig_feat_hide_reels_follow">Απόκρυψη «Ακολούθησε» στα Reels</string>
+    <string name="ig_feat_resume_reels">Συνέχιση των Reels από εκεί που σταμάτησες</string>
+    <string name="ig_feat_disappearing_swipe">Το σύρσιμο προς τα πάνω δεν ενεργοποιεί τη λειτουργία εξαφάνισης</string>
+    <string name="ig_feat_hide_hidden_requests">Απόκρυψη κρυφών αιτημάτων</string>
+</resources>

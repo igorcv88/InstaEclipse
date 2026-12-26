@@ -1,0 +1,17 @@
+{
+  "id": "CharWeb",
+  "kind": "pack",
+  "title": "Web",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "dark"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

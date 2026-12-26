@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.view.View;
 import android.view.ViewTreeObserver;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.Collections;
@@ -21,15 +20,15 @@ import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /**
- * Per-chat read receipts (#227), toggled from inside the chat: with "Send read receipts to specific
+ * Per-chat read receipts (#227), chosen from inside the chat: with "Send read receipts to specific
  * chats" on, the thread header menu gets "Send read receipts in this chat" / "Stop read receipts in
  * this chat". Same triggers and thread-id lookup as HideChatsHook (thread activities' onResume plus
- * the thread-fragment tracker), for ModalActivity or fragment chats alike.
+ * the thread-fragment tracker), so it works whether the chat is a ModalActivity or a fragment.
  * GhostDMSeenHook and the network interceptor let "Seen" through for listed threads.
  */
 public class ReadReceiptChatHook {
 
-    private static int threadHeaderId, headerTitleId;
+    private static int threadHeaderId;
     private static final Set<View> pendingDecors = Collections.newSetFromMap(new WeakHashMap<>());
 
     public void install(ClassLoader classLoader) {
@@ -40,7 +39,7 @@ public class ReadReceiptChatHook {
                     if (FeatureFlags.readReceiptChats) a.runOnUiThread(() -> register(a));
                 });
             } catch (Throwable t) {
-                ModuleLog.line("(IE|ReadReceiptChat) ⚠️ hook " + act + ": " + t);
+                ModuleLog.error("(InstaEclipse | ReadReceiptChat) ⚠️ hook " + act + ": " + t);
             }
         }
         CurrentThreadTracker.install(classLoader);
@@ -48,16 +47,14 @@ public class ReadReceiptChatHook {
             if (FeatureFlags.readReceiptChats) register(a);
         });
         FeatureStatusTracker.setHooked("ReadReceiptChats");
-        ModuleLog.line("(IE|ReadReceiptChat) ✅ installed");
+        ModuleLog.line("(InstaEclipse | ReadReceiptChat) ✅ installed");
     }
 
     @SuppressLint("DiscouragedApi")
     private static void register(Activity a) {
         try {
-            if (threadHeaderId == 0) {
+            if (threadHeaderId == 0)
                 threadHeaderId = a.getResources().getIdentifier("direct_thread_header", "id", a.getPackageName());
-                headerTitleId = a.getResources().getIdentifier("header_title", "id", a.getPackageName());
-            }
             View decor = a.getWindow().getDecorView();
             if (tryInject(a)) return;
             if (!pendingDecors.add(decor)) return;
@@ -71,41 +68,31 @@ public class ReadReceiptChatHook {
                 }
             });
         } catch (Throwable t) {
-            ModuleLog.line("(IE|ReadReceiptChat) ⚠️ register: " + t);
+            ModuleLog.error("(InstaEclipse | ReadReceiptChat) ⚠️ register: " + t);
         }
     }
 
-    /** True once the entry is in this thread's menu (the header must be on screen). */
+    /** True once the entry is in this thread's menu (the header must be on screen), or isn't wanted any more. */
     private static boolean tryInject(Activity a) {
+        if (!FeatureFlags.readReceiptChats) return true;
         View header = threadHeaderId != 0 ? a.findViewById(threadHeaderId) : null;
         if (header == null) return false;
         if (ThreadHeaderMenu.has(a, "read")) return true;
-        String threadId = HideChatsHook.resolveThreadId(a);
-        if (threadId == null) {
-            // Chats hosted in the main activity: the open-chat resolver knows which one it is.
-            ps.reso.instaeclipse.utils.ghost.CurrentConversation.Snapshot s =
-                    ps.reso.instaeclipse.utils.ghost.CurrentConversation.resolve(a);
-            if (s != null) threadId = s.threadId;
-        }
-        if (threadId == null) return false;
-        return addEntry(a, threadId, header);
+        return addEntry(a);
     }
 
-    /** (Re)adds the entry so its label matches the chat's current state. */
-    private static boolean addEntry(Activity a, String threadId, View header) {
-        boolean on = ReadReceiptWhitelist.isListed(threadId);
-        String label = I18n.t(a, on ? R.string.ig_read_receipt_chat_off : R.string.ig_read_receipt_chat_on);
-        return ThreadHeaderMenu.add(a, "read", label, () -> {
-            boolean now = !ReadReceiptWhitelist.isListed(threadId);
-            ReadReceiptWhitelist.set(threadId, titleOf(header), now);
+    private static boolean addEntry(Activity a) {
+        return ThreadHeaderMenu.add(a, "read", () -> I18n.t(a, ReadReceiptWhitelist.isListed(HideChatsHook.resolveThreadId(a))
+                ? R.string.ig_read_receipt_chat_off : R.string.ig_read_receipt_chat_on), () -> {
+            String id = HideChatsHook.resolveThreadId(a);
+            if (id == null) {
+                ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, R.string.ig_hide_chat_no_thread), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            boolean now = !ReadReceiptWhitelist.isListed(id);
+            ReadReceiptWhitelist.set(id, ConversationMenuHook.chatTitle(a), now);
             ps.reso.instaeclipse.utils.toast.IeToast.makeText(a, I18n.t(a, now ? R.string.ig_toast_read_receipt_on : R.string.ig_toast_read_receipt_off),
                     Toast.LENGTH_SHORT).show();
-            addEntry(a, threadId, header);
         });
-    }
-
-    private static String titleOf(View header) {
-        View t = headerTitleId != 0 ? header.findViewById(headerTitleId) : null;
-        return t instanceof TextView tv && tv.getText() != null ? tv.getText().toString().trim() : "";
     }
 }

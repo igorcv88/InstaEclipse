@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Po instalacji</string>
+    <string name="patch_clean">Usuń pozostałości</string>
+    <string name="patch_clean_sub">Usuwa pliki robocze po zainstalowaniu Instagrama. Zostają, jeśli się nie uda, by spróbować ponownie.</string>
+    <string name="patch_delete_original">Usuń oryginalny plik Instagrama</string>
+    <string name="patch_delete_original_sub">Wybrany plik, po zainstalowaniu Instagrama</string>
+    <string name="patch_keep_copy">Zachowaj kopię spatchowanego pliku</string>
+    <string name="patch_clear_files">Usuń pliki patchera</string>
+    <string name="patch_clear_size">Zajęte: %1$s</string>
+    <string name="patch_clear_none">Nic do usunięcia</string>
+    <string name="patch_clear">Usuń</string>
+    <string name="patch_cleared">Zwolniono %1$s</string>
+    <string name="patch_original_kept">Nie udało się usunąć oryginalnego pliku. Możesz usunąć go sam.</string>
+    <string name="patch_started">Patchowanie rozpoczęte</string>
+    <string name="patch_pill_wait">Patchowanie…</string>
+    <string name="patch_pill_installing">Instalowanie %1$d%%</string>
+    <string name="patch_pill_installing_wait">Instalowanie…</string>
+</resources>

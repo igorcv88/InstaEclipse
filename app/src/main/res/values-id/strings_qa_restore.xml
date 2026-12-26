@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Cadangan tidak berisi file. Pilih lagi: %1$s</string>
+    <string name="restore_repick_font">Font kustom</string>
+    <string name="restore_repick_emoji">Emoji kustom</string>
+    <string name="restore_repick_wallpaper">Wallpaper chat sendiri</string>
+    <string name="restore_repick_picture">Gambarmu</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

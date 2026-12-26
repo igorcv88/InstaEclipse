@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">Ungesehene Stories, nicht in der Startleiste</string>
+    <string name="menu_sub_free_app_icons">Instagram-Logo lange drücken</string>
+    <string name="menu_sub_photo_zoom">Ein Foto lange drücken</string>
+    <string name="menu_sub_extreme_mode">Sperrt diese Schalter, bis du Instagram neu installierst</string>
+    <string name="menu_sub_saved_collections">Fügt jeder Sammlung einen Sperr-Button hinzu</string>
+    <string name="menu_hdr_links">Links</string>
+    <string name="menu_hdr_meta">Meta AI &amp; Hinweise</string>
+    <string name="menu_hdr_uploads">Uploads</string>
+</resources>

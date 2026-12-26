@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">העתקת הקובץ</string>
+    <string name="patch_check_check">בדיקת הקובץ</string>
+    <string name="patch_check_patch">תיקון Instagram</string>
+    <string name="patch_check_sign">חתימה במפתח שלך</string>
+    <string name="patch_check_pack">אריזת החלקים</string>
+    <string name="patch_check_save">שמירת עותק</string>
+    <string name="patch_check_waiting">ממתין</string>
+    <string name="patch_check_running">פועל</string>
+    <string name="patch_check_done">סיום</string>
+    <string name="patch_check_failed">נכשל</string>
+    <string name="patch_check_stopped">נעצר</string>
+    <string name="patch_part_of">חלק %1$d מתוך %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">אי אפשר לקרוא את מפתח החתימה בטלפון הזה, ולכן אי אפשר לחתום בו על שום דבר. שחזר את הגיבוי של המפתח, ואז תקן שוב.</string>
+    <string name="patch_key_broken_title">אי אפשר לקרוא את מפתח החתימה</string>
+    <string name="patcher_err_full">נגמר האחסון בטלפון במהלך התיקון. פנה קצת מקום ונסה שוב.</string>
+    <string name="patcher_err_memory">נגמר הזיכרון בטלפון במהלך התיקון. סגור אפליקציות אחרות ונסה שוב.</string>
+    <string name="patcher_err_file_gone">אי אפשר לקרוא יותר את קובץ ה-Instagram. ייתכן שהוא הועבר או נמחק. בחר אותו שוב.</string>
+    <string name="install_err_memory">לא היה מספיק זיכרון כדי למסור את האפליקציה ל-Android. סגור אפליקציות אחרות ונסה שוב.</string>
+    <string name="patch_time_limit">המגבלה היומית של Android לעבודה ברקע נגמרה, ולכן התיקון נעצר. תקן שוב כשתהיה מוכן.</string>
+    <string name="patch_ask_title">לתקן את הגרסה הזו?</string>
+    <string name="patch_ask_newer">Instagram %1$s חדשה יותר מהגרסאות ש-InstaEclipse נבדק עליהן. ייתכן שחלק מהתכונות לא יעבדו עד לעדכון.</string>
+    <string name="patch_ask_older">Instagram %1$s ישנה יותר מהגרסאות ש-InstaEclipse תומך בהן. תכונות רבות לא יעבדו.</string>
+    <string name="patch_ask_unknown">הקובץ לא מציין איזו גרסת Instagram הוא, ולכן InstaEclipse לא יכול לדעת אם היא נתמכת.</string>
+    <string name="patch_ask_below_installed">הקובץ הזה (%1$s) ישן יותר מה-Instagram שבטלפון שלך (%2$s). Android יתקין אותו רק אחרי שהחדש יותר יוסר, וזה ינתק אותך מהחשבון.</string>
+    <string name="patch_ask_go">לתקן בכל זאת</string>
+    <string name="patch_version_unknown_name">הגרסה הזו</string>
+    <string name="patch_note_channel">תיקון</string>
+    <string name="patch_note_channel_desc">ההתקדמות בזמן ש-InstaEclipse מתקן את Instagram, וכשהוא מוכן להתקנה</string>
+    <string name="patch_note_running">מתקן את Instagram</string>
+    <string name="patch_note_waiting">ממתין לתשובה שלך. פתח את InstaEclipse כדי להמשיך.</string>
+    <string name="patch_note_ready">Instagram המתוקן מוכן</string>
+    <string name="patch_note_ready_sub">גרסה %1$s מוכנה להתקנה. הקש כדי לפתוח.</string>
+    <string name="patch_note_open">פתח את InstaEclipse כדי להמשיך.</string>
+    <string name="patch_killed_title">התיקון לא הסתיים</string>
+    <string name="patch_killed_body">Android סגר את InstaEclipse בזמן התיקון, ולכן התיקון נעצר. זה יכול לקרות כשהטלפון צריך זיכרון או חוסך סוללה. שום דבר לא הותקן. תיקון חוזר מתחיל מההתחלה.</string>
+    <string name="patch_killed_again">לתקן שוב</string>
+    <string name="patch_killed_over">להתחיל מחדש</string>
+    <string name="patch_killed_pick">אי אפשר לפתוח יותר את הקובץ. בחר אותו שוב.</string>
+</resources>

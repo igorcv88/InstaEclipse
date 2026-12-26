@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Ativa os endereços para você com um toque</string>
+    <string name="links_shizuku_missing">Isso precisa do Shizuku. Instale o Shizuku, inicie-o, volte aqui e toque em Ativar. Ou ative os endereços você mesmo nas configurações do Android.</string>
+    <string name="setup_patch_sub">O InstaEclipse não está rodando em um framework Xposed aqui. Ele vem embutido no Instagram e você entra na conta mais uma vez.</string>
+</resources>

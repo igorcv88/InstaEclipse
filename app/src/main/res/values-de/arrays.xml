@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Mitternachts-Eclipse</item>
+        <item>Reines OLED</item>
+        <item>Arktischer Frost</item>
+        <item>Roségold</item>
+        <item>Tiefsee</item>
+        <item>Blätterdach</item>
+        <item>Abendbernstein</item>
+        <item>Lavendeltraum</item>
+        <item>Kirschblüte</item>
+        <item>Cyber-Neon</item>
+        <item>Mokka</item>
+        <item>Königslila</item>
+        <item>Frische Minze</item>
+        <item>Schiefer Pro</item>
+        <item>Korallenriff</item>
+        <item>Nordisches Eis</item>
+        <item>Goldene Stunde</item>
+        <item>Matrix-Grün</item>
+        <item>Amethystnacht</item>
+        <item>Zarter Pfirsich</item>
+        <item>Stahlgrau</item>
+        <item>Tropentürkis</item>
+        <item>Burgunder</item>
+        <item>Himmelblau</item>
+        <item>Sanddüne</item>
+        <item>Violetter Sturm</item>
+        <item>Smaragdstadt</item>
+        <item>Zartrosa</item>
+        <item>Carbon</item>
+        <item>Polarlicht</item>
+    </string-array>
+</resources>

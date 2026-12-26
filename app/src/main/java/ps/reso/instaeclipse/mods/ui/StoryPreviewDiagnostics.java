@@ -20,7 +20,7 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
  * Does not attach listeners, load media, fetch endpoints or send seen events.
  */
 public final class StoryPreviewDiagnostics {
-    private static final String TAG = "(IE|StoryPreviewDiag) ";
+    private static final String TAG = "(InstaEclipse | StoryPreviewDiag) ";
     private static final long INTERVAL_MS = 10000L;
     private static final Map<View, Long> LAST =
             Collections.synchronizedMap(new WeakHashMap<>());

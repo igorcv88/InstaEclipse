@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram 正在重新啟動</string>
+    <string name="igtool_restart_opened">Instagram 沒有回應，所以已直接開啟它。如果它原本就開著，請在「最近使用」中將它滑掉後再開啟一次。</string>
+    <string name="igtool_dexkit_sub">Instagram 下次啟動時會重新搜尋掛鉤（啟動會較慢）</string>
+    <string name="igtool_dexkit_not_running">Instagram 沒有回應。請開啟 Instagram 後再試一次：只有正在執行的 Instagram 才能清除自己的快取。</string>
+    <string name="igtool_crashes">儲存等待中的當機報告</string>
+    <string name="igtool_crashes_sub">儲存 Instagram 還沒能交出的報告</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">已儲存 %d 份當機報告</item>
+        <item quantity="other">已儲存 %d 份當機報告</item>
+    </plurals>
+    <string name="igtool_crashes_none">沒有等待中的當機報告</string>
+    <string name="igtool_crashes_not_running">Instagram 沒有回應。它會在下次啟動時自行儲存等待中的報告。</string>
+    <string name="igtool_crashes_off">當機報告已關閉（功能 → 應用程式與帳號 → 當機報告）</string>
+    <string name="igtool_no_instagram">沒有安裝支援的 Instagram 應用程式</string>
+    <string name="links_android">Android 設定</string>
+    <string name="links_android_sub">沒有 Shizuku 的話，請自行在「預設開啟」中開啟這些網址。Android 之後可能會把修補版 Instagram 改回用瀏覽器開啟。</string>
+</resources>

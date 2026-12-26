@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Välj ett foto, en GIF eller en kort video</string>
+    <string name="wp_picker_failed">Det gick inte att öppna galleriet</string>
+    <string name="wp_too_big_image">Bilden är för stor (över %1$d MB)</string>
+    <string name="wp_too_big_gif">GIF:en är för stor (över %1$d MB)</string>
+    <string name="wp_too_big_video">Videon är för stor (över %1$d MB)</string>
+    <string name="wp_too_long_video">Videon är för lång (över %1$d sekunder)</string>
+    <string name="wp_not_media">Filen är inte ett foto, en GIF eller en video</string>
+    <string name="wp_import_failed">Det gick inte att lägga till filen</string>
+</resources>

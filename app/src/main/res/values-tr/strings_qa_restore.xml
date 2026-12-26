@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Yedekte dosya bulunmaz. Bunları yeniden seç: %1$s</string>
+    <string name="restore_repick_font">Özel yazı tipi</string>
+    <string name="restore_repick_emoji">Özel emoji</string>
+    <string name="restore_repick_wallpaper">Kendi sohbet duvar kağıdın</string>
+    <string name="restore_repick_picture">Senin resmin</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

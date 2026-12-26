@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">Kopiuj bez hashtagów</string>
     <string name="ig_dialog_clean_feed_following_only">Tylko obserwowani w feedzie</string>
-    <string name="ig_dialog_menu_extras">Dodatki</string>
     <string name="ig_dialog_extras_no_swipe_camera">Wyłącz przesuwanie do aparatu</string>
     <string name="ig_dialog_extras_reels_auto_scroll">Opcja autoprzewijania Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">Zablokuj przewijanie Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">Bieżąca lokalizacja</string>
     <string name="ig_dialog_location_recent">Ostatnie miejsca</string>
     <string name="ig_dialog_location_applied">Lokalizacja ustawiona</string>
-    <string name="ig_dialog_extras_reels_blur_bars">Rozmyj paski wokół Reels</string>
-    <string name="ig_dialog_reels_clean_up">Uporządkuj Reels</string>
-    <string name="ig_dialog_extras_reels_hide_follow">Ukryj przycisk Obserwuj</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">Ukryj podpowiedzi Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">Ukryj przyciski szablonu i audio</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">Ukryj pasek komentarza</string>
-    <string name="ig_dialog_extras_safe_pacing">Zmniejsz ryzyko blokady (wolniejsze działania zbiorcze)</string>
+    <string name="ig_lock_title_app">Wpisz kod, aby otworzyć Instagrama</string>
+    <string name="ig_lock_title_dm">Wpisz kod, aby otworzyć wiadomości</string>
+    <string name="ig_lock_unlock">Odblokuj</string>
+    <string name="ig_lock_wrong_passcode">Błędny kod</string>
+    <string name="ig_like_undo_message">Polubiono</string>
+    <string name="ig_like_undo_action">Cofnij</string>
+    <string name="ig_follow_list_tools">Narzędzia listy</string>
+    <string name="ig_nav_move_up">Przesuń w górę</string>
+    <string name="ig_nav_move_down">Przesuń w dół</string>
+    <string name="theme_accent_blue">Niebieski Instagrama</string>
+    <string name="theme_accent_purple">Fioletowy</string>
+    <string name="theme_accent_pink">Różowy</string>
+    <string name="theme_accent_red">Czerwony</string>
+    <string name="theme_accent_orange">Pomarańczowy</string>
+    <string name="theme_accent_green">Zielony</string>
+    <string name="theme_accent_teal">Morski</string>
+    <string name="theme_accent_indigo">Indygo</string>
+    <string name="theme_accent_magenta">Magenta</string>
+    <string name="theme_accent_amber">Bursztynowy</string>
+    <string name="media_info_carousel">Karuzela</string>
+    <string name="media_info_original">Oryginał</string>
+    <string name="media_info_duration">Czas trwania</string>
+    <string name="media_info_codec">Kodek</string>
+    <string name="media_info_audio">Dźwięk</string>
+    <string name="media_info_qualities">Jakości</string>
+    <string name="media_info_file_size">Rozmiar pliku</string>
+    <string name="media_info_yes">Tak</string>
+    <string name="media_info_no">Nie</string>
 </resources>

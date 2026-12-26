@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Cosméticos</string>
+    <string name="cos_hint">Cómo se ve y se mueve Instagram: personajes, me gusta, anillos de historias, fuentes y emoji.</string>
+    <string name="cos_characters">Personajes</string>
+    <string name="cos_studio_hint">Elige un lugar y luego una tarjeta. Mantén pulsada una tarjeta para verla en movimiento, tal como se ve en Instagram.</string>
+    <string name="cos_show_in">Mostrar en</string>
+    <string name="cos_like_in_instagram">Las animaciones de me gusta propias de Instagram se eligen en el menú dentro de Instagram, en Cosméticos.</string>
+</resources>

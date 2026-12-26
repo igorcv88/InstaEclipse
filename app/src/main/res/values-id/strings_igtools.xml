@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram sedang dimulai ulang</string>
+    <string name="igtool_restart_opened">Instagram tidak menjawab, jadi Instagram dibuka. Kalau sudah terbuka, geser keluar dari Terbaru lalu buka lagi.</string>
+    <string name="igtool_dexkit_sub">Instagram mencari hook-nya lagi saat dimulai berikutnya (mulai lebih lambat)</string>
+    <string name="igtool_dexkit_not_running">Instagram tidak menjawab. Buka Instagram lalu coba lagi: hanya Instagram yang sedang berjalan yang bisa menghapus cache-nya sendiri.</string>
+    <string name="igtool_crashes">Simpan laporan crash yang menunggu</string>
+    <string name="igtool_crashes_sub">Menyimpan laporan yang belum bisa diserahkan Instagram</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d laporan crash disimpan</item>
+        <item quantity="other">%d laporan crash disimpan</item>
+    </plurals>
+    <string name="igtool_crashes_none">Tidak ada laporan crash yang menunggu</string>
+    <string name="igtool_crashes_not_running">Instagram tidak menjawab. Instagram akan menyimpan laporan yang menunggu sendiri saat dimulai berikutnya.</string>
+    <string name="igtool_crashes_off">Laporan crash dimatikan (Fitur → Aplikasi &amp; Akun → Laporan crash)</string>
+    <string name="igtool_no_instagram">Tidak ada aplikasi Instagram yang didukung terpasang</string>
+    <string name="links_android">Pengaturan Android</string>
+    <string name="links_android_sub">Tanpa Shizuku, nyalakan sendiri alamatnya di \"Buka secara default\". Android bisa saja mengalihkan Instagram yang di-patch kembali ke browser nanti.</string>
+</resources>

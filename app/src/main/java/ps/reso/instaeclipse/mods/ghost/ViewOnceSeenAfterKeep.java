@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.ghost.ReadReceiptWhitelist;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
 
 /**
  * Instagram process. Ghost view-once and "send Seen after keeping" at Instagram 454's visual seen
@@ -46,6 +46,11 @@ public final class ViewOnceSeenAfterKeep {
         return FeatureFlags.viewOnceSeenAfterKeep && FeatureFlags.isGhostViewOnce;
     }
 
+    /** Send visual seen when inline preview replaces the bubble: either after-keep is on, or ghost view-once is off. */
+    static boolean shouldSendOnCopyShown() {
+        return enabled() || !FeatureFlags.isGhostViewOnce;
+    }
+
     /** The live UserSession of an account, for building Instagram's own seen mutation. */
     public static void rememberSession(String account, Object session) { NativeVisualSeen.session(account, session); }
 
@@ -63,7 +68,7 @@ public final class ViewOnceSeenAfterKeep {
     public static void onCopyShown(String account, String thread, String item, boolean fromMe) {
         restore();
         String key = SeenAfterKeepPolicy.key(account, thread, item);
-        if (!POLICY.onCopyShown(key, fromMe, enabled())) return;
+        if (!POLICY.onCopyShown(key, fromMe, shouldSendOnCopyShown())) return;
         persist();
         // Every committed frame reports the copy again: one request at a time per item.
         if (POLICY.inFlight(key, System.currentTimeMillis())) return;
@@ -121,7 +126,7 @@ public final class ViewOnceSeenAfterKeep {
     }
 
     private static void replay(String key, Object[] call) {
-        if (!enabled()) return;
+        if (!shouldSendOnCopyShown()) return;
         if (POLICY.onReporter(key, true, false, System.currentTimeMillis()) != SeenAfterKeepPolicy.Decision.SEND) return;
         try {
             Method method = (Method) call[0];
@@ -174,6 +179,13 @@ public final class ViewOnceSeenAfterKeep {
     }
 
     private static void log(String message) {
+        if (android.util.Log.isLoggable("IEDirectTrace", android.util.Log.DEBUG)) {
+            String[] tokens = message.split(" ", 3);
+            String detail = tokens.length == 3 ? tokens[2] : "";
+            if (detail.startsWith("no_native_route")) detail = "result=no_native_route " + detail;
+            String item = tokens.length >= 2 && tokens[1].matches("[a-f0-9]{1,8}") ? " item=" + tokens[1] : "";
+            android.util.Log.d("IEDirectTrace", "stage=seen event=" + tokens[0] + item + " " + detail);
+        }
         ModuleLog.line("(InstaEclipse | SeenAfterKeep): " + message);
     }
 

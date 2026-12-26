@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Impossibile leggere questo file. Un file di impostazioni può avere al massimo 200.000 caratteri.</string>
+    <string name="qa_dl_bad_request">non è stato possibile leggere i contenuti selezionati</string>
+    <string name="qa_dl_save_failed">non è stato possibile salvare il file</string>
+    <string name="qa_export_failed">non è stato possibile completare l’esportazione</string>
+    <string name="qa_translate_chooser">Traduci</string>
+    <string name="qa_hue_a11y">Tonalità, %1$s</string>
+    <string name="qa_companion_unreachable">Impossibile raggiungere l’app InstaEclipse. Installa o apri InstaEclipse, poi riprova.</string>
+    <string name="qa_companion_busy">InstaEclipse è occupato. Riprova tra un attimo.</string>
+    <string name="qa_companion_failed">InstaEclipse non è riuscito a farlo. Riprova.</string>
+    <string name="qa_companion_denied">InstaEclipse non l’ha consentito. Apri InstaEclipse e controlla che questo Instagram sia approvato.</string>
+    <string name="qa_companion_open_screen">Torna a quella schermata e riprova.</string>
+    <string name="qa_companion_bad_request">Impossibile leggere questa richiesta. Riprova.</string>
+    <string name="qa_ig_no_answer">Instagram non ha risposto. Apri Instagram e riprova.</string>
+    <string name="qa_config_none">Instagram non ha ancora una configurazione sviluppatore. Importane una prima.</string>
+    <string name="qa_config_export_failed">Instagram non è riuscito a leggere la sua configurazione sviluppatore.</string>
+    <string name="qa_ig_follow_words">Segui|Segui anche tu|Ricambia</string>
+    <string name="qa_ig_message">Messaggio</string>
+    <string name="qa_ig_edit_profile">Modifica profilo</string>
+    <string name="qa_ig_share_profile">Condividi profilo</string>
+    <string name="qa_ig_options_words">Opzioni|Altre opzioni</string>
+    <string name="qa_ig_note_prompt">Il mood di oggi...</string>
+    <string name="qa_legacy_hide_save">Nascondi Salva ovunque</string>
+    <string name="qa_legacy_hide_save_sub">Vecchio interruttore. Toglie il pulsante Salva da tutti i post, come le due righe Salva qui sopra.</string>
+    <string name="qa_legacy_hide_repost">Nascondi Ripubblica ovunque</string>
+    <string name="qa_legacy_hide_repost_sub">Vecchio interruttore. Toglie il pulsante Ripubblica da tutti i post, come le due righe Ripubblica qui sopra.</string>
+    <string name="qa_legacy_highlights">Nascondi storie in evidenza (vecchio interruttore)</string>
+    <string name="qa_legacy_highlights_sub">Vecchio interruttore. Funziona come Nascondi la barra delle storie in evidenza qui sopra.</string>
+    <string name="qa_legacy_chat_calls">Nascondi pulsanti di chiamata (vecchio interruttore)</string>
+    <string name="qa_legacy_chat_calls_sub">Vecchio interruttore. Funziona come Nascondi pulsanti di chiamata in Altre opzioni.</string>
+</resources>

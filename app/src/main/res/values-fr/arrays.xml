@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>Éclipse de minuit</item>
+        <item>OLED pur</item>
+        <item>Givre arctique</item>
+        <item>Or rose</item>
+        <item>Océan profond</item>
+        <item>Canopée</item>
+        <item>Ambre du soir</item>
+        <item>Rêve de lavande</item>
+        <item>Fleur de cerisier</item>
+        <item>Néon cyber</item>
+        <item>Café moka</item>
+        <item>Violet royal</item>
+        <item>Menthe fraîche</item>
+        <item>Ardoise Pro</item>
+        <item>Récif de corail</item>
+        <item>Glace nordique</item>
+        <item>Heure dorée</item>
+        <item>Vert Matrix</item>
+        <item>Nuit d\'améthyste</item>
+        <item>Pêche douce</item>
+        <item>Gris acier</item>
+        <item>Turquoise tropical</item>
+        <item>Bordeaux</item>
+        <item>Bleu ciel</item>
+        <item>Dune de sable</item>
+        <item>Orage violet</item>
+        <item>Cité d\'émeraude</item>
+        <item>Rose poudré</item>
+        <item>Fibre de carbone</item>
+        <item>Aurore boréale</item>
+    </string-array>
+</resources>

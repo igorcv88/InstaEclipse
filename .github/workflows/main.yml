@@ -15,18 +15,18 @@ concurrency:
 
 jobs:
   android:
-    name: Java 17 / Android checks
+    name: Java 21 / Android checks
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Java 17
+      - name: Java 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       # setup-gradle restores the wrapper, dependencies, Gradle user-home state and
       # local task-output build cache. Do not also enable setup-java's Gradle cache:
@@ -41,10 +41,27 @@ jobs:
         run: |
           set -euo pipefail
           SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -d "$ANDROID_HOME/platforms/android-34" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
+          if [[ ! -d "$ANDROID_HOME/platforms/android-35" || ! -d "$ANDROID_HOME/build-tools/35.0.0" ]]; then
             yes | "$SDK" --licenses >/dev/null || true
-            "$SDK" 'platforms;android-34' 'build-tools;35.0.0'
+            "$SDK" 'platforms;android-35' 'build-tools;35.0.0'
           fi
+
+      # Generated files must match their sources.
+      - name: Hook seed and menu search index
+        run: |
+          python3 .github/scripts/check-dex-seed.py
+          python3 tools/menu/gen_menu_index.py --check
+
+      # Robolectric's android-all jars: cached and prefetched with retries, so a flaky download
+      # from Maven Central cannot fail every Robolectric test.
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-all-${{ hashFiles('.github/scripts/prefetch-robolectric.sh') }}
+
+      - name: Prefetch Robolectric SDK jars
+        run: bash .github/scripts/prefetch-robolectric.sh
 
       - name: Unit tests, Android lint and build (no unsigned APK publication)
         shell: bash
@@ -53,6 +70,10 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --build-cache --parallel --max-workers=3 \
             :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Show failing test details
+        if: failure()
+        run: python3 .github/scripts/print-test-failures.py
 
       - name: Show lint diagnostics if checks fail
         if: failure()

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Menu labels: second lines that used to sit in brackets in the title, and group headers -->
+    <string name="menu_sub_story_ring">القصص غير المشاهدة، وليس في شريط الصفحة الرئيسية</string>
+    <string name="menu_sub_free_app_icons">اضغط مطولًا على شعار Instagram</string>
+    <string name="menu_sub_photo_zoom">اضغط مطولًا على صورة</string>
+    <string name="menu_sub_extreme_mode">يقفل هذه المفاتيح حتى تعيد تثبيت Instagram</string>
+    <string name="menu_sub_saved_collections">يضيف زر قفل إلى كل مجموعة</string>
+    <string name="menu_hdr_links">الروابط</string>
+    <string name="menu_hdr_meta">Meta AI والتلميحات</string>
+    <string name="menu_hdr_uploads">الرفع</string>
+</resources>

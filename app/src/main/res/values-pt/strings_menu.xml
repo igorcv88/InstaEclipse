@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d ativas</string>
-    <string name="menu_inactive_all_good">Todas as funcionalidades ativadas funcionam nesta versão do Instagram.</string>
-    <string name="menu_inactive_hint">Estas estão ativadas, mas não foi possível aplicá-las nesta versão do Instagram:</string>
+    <string name="feat_group_browsing">Navegação</string>
+    <string name="feat_group_messages">Mensagens</string>
+    <string name="menu_lock_hidden">Bloqueio e conversas ocultas</string>
+    <string name="menu_hidden_chats">Conversas ocultas</string>
+    <string name="menu_explore_search">Explorar e pesquisa</string>
+    <string name="ig_dialog_unsent_clear_all">Limpar todas as mensagens anuladas</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Apagar as mensagens anuladas salvas de todas as conversas? Isso não pode ser desfeito.</string>
+    <string name="ig_menu_open_full_settings">Abrir todas as configurações</string>
+    <string name="menu_health_title">Saúde dos recursos</string>
 </resources>

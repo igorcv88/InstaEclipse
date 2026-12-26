@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d 项生效</string>
-    <string name="menu_inactive_all_good">所有已开启的功能都在此 Instagram 版本上生效。</string>
-    <string name="menu_inactive_hint">以下功能已开启，但无法在此 Instagram 版本上生效：</string>
+    <string name="feat_group_browsing">浏览</string>
+    <string name="feat_group_messages">消息</string>
+    <string name="menu_lock_hidden">锁定和隐藏的聊天</string>
+    <string name="menu_hidden_chats">隐藏的聊天</string>
+    <string name="menu_explore_search">发现和搜索</string>
+    <string name="ig_dialog_unsent_clear_all">清除所有撤回的消息</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">删除所有聊天中保存的撤回消息？此操作无法撤销。</string>
+    <string name="ig_menu_open_full_settings">打开完整设置</string>
+    <string name="menu_health_title">功能状态</string>
 </resources>

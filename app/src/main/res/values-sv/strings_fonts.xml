@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_font_browse">Bläddra bland gratis typsnitt</string>
+    <string name="ig_emoji_browse">Bläddra bland gratis emojier</string>
+    <string name="ig_font_browse_title">Gratis typsnitt</string>
+    <string name="ig_emoji_browse_title">Gratis emojier</string>
+    <string name="ig_font_browse_hint">Tryck på ett för att ladda ner det. Det används efter att Instagram startats om.</string>
+    <string name="ig_font_browse_loading">Laddar…</string>
+    <string name="ig_font_browse_offline">Kunde inte ladda listan. Kontrollera anslutningen och försök igen.</string>
+    <string name="ig_font_licences_row">Licenser och tack</string>
+    <string name="ig_font_licences_hint">Vem som gjort varje set och under vilken licens. Tryck på ett för att läsa hela licensen.</string>
+    <string name="ig_font_source" formatted="true">Källa: %1$s</string>
+    <string name="ig_font_licences_close">Stäng</string>
+    <string name="ig_font_downloading" formatted="true">Laddar ner %1$s</string>
+    <string name="ig_font_download_failed">Nedladdningen misslyckades. Försök igen.</string>
+    <string name="ig_font_download_bad">Filen klarade inte kontrollen och togs bort. Försök igen.</string>
+    <string name="ig_font_large_download">Stor nedladdning</string>
+    <string name="ig_font_download_space">Inte tillräckligt med ledigt utrymme för den här nedladdningen.</string>
+    <string name="ig_font_ready" formatted="true">%1$s är inställt. Starta om Instagram för att använda det.</string>
+    <string name="ig_emoji_needs_android10">Kräver Android 10 eller senare</string>
+    <string name="ig_font_style_clean">Rena</string>
+    <string name="ig_font_style_round">Runda</string>
+    <string name="ig_font_style_techy">Tekniska</string>
+    <string name="ig_font_style_readable">Lättlästa</string>
+    <string name="ig_font_style_serif">Serif</string>
+    <string name="ig_font_style_mono">Mono</string>
+    <string name="ig_font_style_handwriting">Handskrift</string>
+    <string name="ig_font_style_fun">Lekfulla</string>
+    <string name="ig_font_style_arabic">Arabiska</string>
+    <string name="ig_font_pick_title">Välj en typsnittsfil (.ttf eller .otf)</string>
+    <string name="ig_emoji_pick_title">Välj en emoji-typsnittsfil (.ttf)</string>
+</resources>

@@ -1,0 +1,17 @@
+{
+  "id": "CharSeaFriend",
+  "kind": "pack",
+  "title": "Sea friend",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "water"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

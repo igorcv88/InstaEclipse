@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">Instagram מופעלת מחדש</string>
+    <string name="igtool_restart_opened">Instagram לא הגיבה, אז היא נפתחה. אם היא כבר הייתה פתוחה, החליקו אותה החוצה באפליקציות האחרונות ופתחו אותה שוב.</string>
+    <string name="igtool_dexkit_sub">Instagram תחפש שוב את ה-hooks שלה בהפעלה הבאה (הפעלה איטית יותר)</string>
+    <string name="igtool_dexkit_not_running">Instagram לא הגיבה. פתחו את Instagram ונסו שוב: רק Instagram פועלת יכולה לנקות את המטמון שלה.</string>
+    <string name="igtool_crashes">שמירת דוחות קריסה ממתינים</string>
+    <string name="igtool_crashes_sub">שומר דוחות ש-Instagram עוד לא הצליחה להעביר</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">דוח קריסה %d נשמר</item>
+        <item quantity="two">%d דוחות קריסה נשמרו</item>
+        <item quantity="other">%d דוחות קריסה נשמרו</item>
+    </plurals>
+    <string name="igtool_crashes_none">לא היו דוחות קריסה ממתינים</string>
+    <string name="igtool_crashes_not_running">Instagram לא הגיבה. היא תשמור את הדוחות הממתינים בעצמה בהפעלה הבאה.</string>
+    <string name="igtool_crashes_off">דוחות הקריסה כבויים (תכונות → אפליקציה וחשבון → דוחות קריסה)</string>
+    <string name="igtool_no_instagram">לא מותקנת אפליקציית Instagram נתמכת</string>
+    <string name="links_android">ההגדרות של Android</string>
+    <string name="links_android_sub">בלי Shizuku, הפעילו את הכתובות בעצמכם תחת \"פתיחה כברירת מחדל\". ייתכן ש-Android תחזיר מאוחר יותר Instagram מתוקנת לדפדפן.</string>
+</resources>

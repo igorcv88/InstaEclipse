@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">نسخ بدون وسوم</string>
     <string name="ig_dialog_clean_feed_following_only">خلاصة المتابَعين فقط</string>
-    <string name="ig_dialog_menu_extras">إضافات</string>
     <string name="ig_dialog_extras_no_swipe_camera">تعطيل السحب إلى الكاميرا</string>
     <string name="ig_dialog_extras_reels_auto_scroll">خيار التمرير التلقائي في Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">قفل تمرير Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">الموقع الحالي</string>
     <string name="ig_dialog_location_recent">الأماكن الأخيرة</string>
     <string name="ig_dialog_location_applied">تم تطبيق الموقع</string>
-    <string name="ig_dialog_extras_reels_blur_bars">تمويه الأشرطة حول الريلز</string>
-    <string name="ig_dialog_reels_clean_up">تنظيف الريلز</string>
-    <string name="ig_dialog_extras_reels_hide_follow">إخفاء زر المتابعة</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">إخفاء اقتراحات Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">إخفاء أزرار القالب والصوت</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">إخفاء شريط التعليق</string>
-    <string name="ig_dialog_extras_safe_pacing">تقليل خطر الحظر (إجراءات جماعية أبطأ)</string>
+    <string name="ig_lock_title_app">أدخل رمز المرور لفتح Instagram</string>
+    <string name="ig_lock_title_dm">أدخل رمز المرور لفتح الرسائل</string>
+    <string name="ig_lock_unlock">فتح القفل</string>
+    <string name="ig_lock_wrong_passcode">رمز المرور غير صحيح</string>
+    <string name="ig_like_undo_message">تم الإعجاب</string>
+    <string name="ig_like_undo_action">تراجع</string>
+    <string name="ig_follow_list_tools">أدوات القائمة</string>
+    <string name="ig_nav_move_up">تحريك لأعلى</string>
+    <string name="ig_nav_move_down">تحريك لأسفل</string>
+    <string name="theme_accent_blue">أزرق Instagram</string>
+    <string name="theme_accent_purple">بنفسجي</string>
+    <string name="theme_accent_pink">وردي</string>
+    <string name="theme_accent_red">أحمر</string>
+    <string name="theme_accent_orange">برتقالي</string>
+    <string name="theme_accent_green">أخضر</string>
+    <string name="theme_accent_teal">أزرق مخضر</string>
+    <string name="theme_accent_indigo">نيلي</string>
+    <string name="theme_accent_magenta">أرجواني</string>
+    <string name="theme_accent_amber">كهرماني</string>
+    <string name="media_info_carousel">ألبوم</string>
+    <string name="media_info_original">الأصلي</string>
+    <string name="media_info_duration">المدة</string>
+    <string name="media_info_codec">الترميز</string>
+    <string name="media_info_audio">الصوت</string>
+    <string name="media_info_qualities">الجودات</string>
+    <string name="media_info_file_size">حجم الملف</string>
+    <string name="media_info_yes">نعم</string>
+    <string name="media_info_no">لا</string>
 </resources>

@@ -2,16 +2,13 @@
 <resources>
     <!-- Logs tab (0.8) -->
     <string name="logs_filter_all">全部</string>
-    <string name="logs_filter_hooked">成功 ✅</string>
-    <string name="logs_filter_errors">錯誤 ❌</string>
-    <string name="logs_filter_warnings">警告 ⚠️</string>
+    <string name="logs_filter_hooked">成功</string>
+    <string name="logs_filter_errors">錯誤</string>
+    <string name="logs_filter_warnings">警告</string>
     <string name="logs_filter_count">%1$s · %2$d</string>
     <string name="logs_refresh">重新整理</string>
     <string name="logs_copy">複製</string>
-    <string name="logs_share">分享</string>
     <string name="logs_clear">清除</string>
-    <string name="logs_share_title">分享 InstaEclipse 日誌</string>
-    <string name="logs_share_subject">InstaEclipse 日誌</string>
     <string name="logs_loading">正在載入日誌…</string>
     <string name="logs_count_format">顯示 %1$d 筆，共 %2$d 筆</string>
     <string name="logs_status_live">Instagram 執行中 · 即時</string>
@@ -26,4 +23,12 @@
     <string name="logs_entry_copied">已複製項目</string>
     <string name="logs_cleared">已清除日誌</string>
     <string name="logs_source_companion">[應用程式]</string>
+    <string name="logs_save">儲存到儲存空間</string>
+    <string name="logs_saving">正在儲存完整記錄…</string>
+    <string name="logs_saved">記錄已儲存</string>
+    <string name="logs_save_failed">無法儲存記錄</string>
+    <string name="logs_status_updated">已更新 · %1$s</string>
+    <string name="logs_status_updated_only">已更新</string>
+    <string name="logs_empty_release_title">未記錄到問題</string>
+    <string name="logs_empty_release_body">此版本只記錄錯誤。如果 Instagram 出現問題，會顯示在這裡。點按「重新整理」再次檢查。</string>
 </resources>

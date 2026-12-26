@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">裝扮</string>
+    <string name="cos_hint">Instagram 的外觀與動態：角色、按讚、限時動態光環、字型和表情符號。</string>
+    <string name="cos_characters">角色</string>
+    <string name="cos_studio_hint">先選位置，再選卡片。按住卡片即可看到它動起來，和 Instagram 裡一樣。</string>
+    <string name="cos_show_in">顯示於</string>
+    <string name="cos_like_in_instagram">Instagram 內建的按讚動畫請在 Instagram 內的選單「裝扮」中選擇。</string>
+</resources>

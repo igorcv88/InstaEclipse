@@ -1,0 +1,17 @@
+{
+  "id": "CharCharge",
+  "kind": "pack",
+  "title": "Charge",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "character",
+    "energy"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

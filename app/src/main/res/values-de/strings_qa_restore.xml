@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">Ein Backup enthält keine Dateien. Wähle diese neu aus: %1$s</string>
+    <string name="restore_repick_font">Eigene Schrift</string>
+    <string name="restore_repick_emoji">Eigene Emoji</string>
+    <string name="restore_repick_wallpaper">Eigenes Chat-Hintergrundbild</string>
+    <string name="restore_repick_picture">Dein Bild</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">بعد التثبيت</string>
+    <string name="patch_clean">مسح البقايا</string>
+    <string name="patch_clean_sub">يحذف ملفات العمل بعد تثبيت إنستغرام. تبقى إذا فشل التثبيت لتحاول مرة أخرى.</string>
+    <string name="patch_delete_original">حذف ملف إنستغرام الأصلي</string>
+    <string name="patch_delete_original_sub">الملف الذي اخترته، بعد تثبيت إنستغرام</string>
+    <string name="patch_keep_copy">الاحتفاظ بنسخة من الملف المرقّع</string>
+    <string name="patch_clear_files">مسح ملفات أداة الترقيع</string>
+    <string name="patch_clear_size">%1$s مستخدمة</string>
+    <string name="patch_clear_none">لا شيء لمسحه</string>
+    <string name="patch_clear">مسح</string>
+    <string name="patch_cleared">تم مسح %1$s</string>
+    <string name="patch_original_kept">تعذّر حذف الملف الأصلي. يمكنك حذفه بنفسك.</string>
+    <string name="patch_started">بدأ الترقيع</string>
+    <string name="patch_pill_wait">جارٍ الترقيع…</string>
+    <string name="patch_pill_installing">التثبيت %1$d%%</string>
+    <string name="patch_pill_installing_wait">جارٍ التثبيت…</string>
+</resources>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Αντιγραφή αρχείου</string>
+    <string name="patch_check_check">Έλεγχος αρχείου</string>
+    <string name="patch_check_patch">Patch στο Instagram</string>
+    <string name="patch_check_sign">Υπογραφή με το κλειδί σας</string>
+    <string name="patch_check_pack">Πακετάρισμα μερών</string>
+    <string name="patch_check_save">Αποθήκευση αντιγράφου</string>
+    <string name="patch_check_waiting">Σε αναμονή</string>
+    <string name="patch_check_running">Σε εξέλιξη</string>
+    <string name="patch_check_done">Τέλος</string>
+    <string name="patch_check_failed">Απέτυχε</string>
+    <string name="patch_check_stopped">Διακόπηκε</string>
+    <string name="patch_part_of">Μέρος %1$d από %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">Το κλειδί υπογραφής σε αυτό το τηλέφωνο δεν διαβάζεται, οπότε δεν μπορεί να υπογραφεί τίποτα με αυτό. Επαναφέρετε το αντίγραφο ασφαλείας του κλειδιού και κάντε ξανά patch.</string>
+    <string name="patch_key_broken_title">Το κλειδί υπογραφής δεν διαβάζεται</string>
+    <string name="patcher_err_full">Ο χώρος αποθήκευσης του τηλεφώνου γέμισε κατά το patch. Ελευθερώστε λίγο χώρο και δοκιμάστε ξανά.</string>
+    <string name="patcher_err_memory">Η μνήμη του τηλεφώνου τελείωσε κατά το patch. Κλείστε άλλες εφαρμογές και δοκιμάστε ξανά.</string>
+    <string name="patcher_err_file_gone">Το αρχείο του Instagram δεν διαβάζεται πια. Ίσως μετακινήθηκε ή διαγράφηκε. Επιλέξτε το ξανά.</string>
+    <string name="install_err_memory">Δεν υπήρχε αρκετή μνήμη για να δοθεί η εφαρμογή στο Android. Κλείστε άλλες εφαρμογές και δοκιμάστε ξανά.</string>
+    <string name="patch_time_limit">Το ημερήσιο όριο του Android για εργασίες στο παρασκήνιο εξαντλήθηκε, οπότε το patch σταμάτησε. Κάντε ξανά patch όταν είστε έτοιμοι.</string>
+    <string name="patch_ask_title">Patch σε αυτή την έκδοση;</string>
+    <string name="patch_ask_newer">Το Instagram %1$s είναι νεότερο από τις εκδόσεις στις οποίες δοκιμάστηκε το InstaEclipse. Κάποιες λειτουργίες ίσως δεν δουλεύουν μέχρι μια ενημέρωση.</string>
+    <string name="patch_ask_older">Το Instagram %1$s είναι παλαιότερο από τις εκδόσεις που υποστηρίζει το InstaEclipse. Πολλές λειτουργίες δεν θα δουλεύουν.</string>
+    <string name="patch_ask_unknown">Το αρχείο δεν λέει ποια έκδοση του Instagram είναι, οπότε το InstaEclipse δεν μπορεί να ξέρει αν υποστηρίζεται.</string>
+    <string name="patch_ask_below_installed">Αυτό το αρχείο (%1$s) είναι παλαιότερο από το Instagram στο τηλέφωνό σας (%2$s). Το Android το εγκαθιστά μόνο αφού αφαιρεθεί το νεότερο, και αυτό σας αποσυνδέει.</string>
+    <string name="patch_ask_go">Patch παρ\' όλα αυτά</string>
+    <string name="patch_version_unknown_name">αυτή η έκδοση</string>
+    <string name="patch_note_channel">Patch</string>
+    <string name="patch_note_channel_desc">Η πρόοδος όσο το InstaEclipse κάνει patch στο Instagram, και όταν είναι έτοιμο για εγκατάσταση</string>
+    <string name="patch_note_running">Patch στο Instagram</string>
+    <string name="patch_note_waiting">Αναμονή για την απάντησή σας. Ανοίξτε το InstaEclipse για να συνεχίσετε.</string>
+    <string name="patch_note_ready">Το Instagram με patch είναι έτοιμο</string>
+    <string name="patch_note_ready_sub">Η έκδοση %1$s είναι έτοιμη για εγκατάσταση. Πατήστε για άνοιγμα.</string>
+    <string name="patch_note_open">Ανοίξτε το InstaEclipse για να συνεχίσετε.</string>
+    <string name="patch_killed_title">Το patch δεν ολοκληρώθηκε</string>
+    <string name="patch_killed_body">Το Android έκλεισε το InstaEclipse κατά το patch, οπότε το patch σταμάτησε. Αυτό μπορεί να συμβεί όταν το τηλέφωνο χρειάζεται μνήμη ή εξοικονομεί μπαταρία. Δεν εγκαταστάθηκε τίποτα. Ένα νέο patch ξεκινά από την αρχή.</string>
+    <string name="patch_killed_again">Ξανά patch</string>
+    <string name="patch_killed_over">Από την αρχή</string>
+    <string name="patch_killed_pick">Το αρχείο δεν ανοίγει πια. Επιλέξτε το ξανά.</string>
+</resources>

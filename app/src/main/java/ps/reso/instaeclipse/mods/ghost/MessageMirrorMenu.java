@@ -119,7 +119,7 @@ final class MessageMirrorMenu {
             return;
         }
         SaveConversationOutcome outcome = SaveConversationOutcome.of(scroll, now, pages.reachedStart);
-        ModuleLog.line("(IE|Mirror) save_whole scroll=" + scroll + " native_pages=" + pages.pages
+        ModuleLog.line("(InstaEclipse | Mirror) save_whole scroll=" + scroll + " native_pages=" + pages.pages
                 + " server_start=" + pages.reachedStart + " result=" + outcome.result
                 + " stored=" + outcome.stored + " pending=" + outcome.pending + " rejected=" + outcome.rejected
                 + " overflow=" + outcome.overflow);

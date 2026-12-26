@@ -105,8 +105,8 @@ public final class RingColorPicker {
 
         LinearLayout seg = new LinearLayout(ctx);
         seg.setOrientation(LinearLayout.HORIZONTAL);
-        seg.setPadding(dp(3), dp(3), dp(3), dp(3));
-        seg.setBackground(round(p.field, 14));
+        seg.setPadding(dp(4), dp(4), dp(4), dp(4));
+        seg.setBackground(round(p.field, 24));
         int[] labels = {R.string.ig_story_ring_mode_default, R.string.ig_story_ring_solid, R.string.ig_story_ring_gradient};
         for (int i = 0; i < 3; i++) {
             final int m = i;
@@ -114,8 +114,12 @@ public final class RingColorPicker {
             t.setText(I18n.t(ctx, labels[i]));
             t.setGravity(Gravity.CENTER);
             t.setTextSize(13.5f);
-            t.setSingleLine(true);
-            t.setPadding(dp(6), dp(9), dp(6), dp(9));
+            t.setMaxLines(2);
+            // Greek, Russian and large fonts: shrink a little before cutting the word.
+            t.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setMinHeight(dp(44));
+            t.setPadding(dp(8), dp(10), dp(8), dp(10));
             t.setOnClickListener(v -> setMode(m));
             seg.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             segments[i] = t;
@@ -139,7 +143,7 @@ public final class RingColorPicker {
         stopsWrap.addView(stopsRow, matchWrap(0));
         stopsHint = new TextView(ctx);
         stopsHint.setText(I18n.t(ctx, R.string.ig_story_ring_stops_hint));
-        stopsHint.setTextColor(p.sub);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> stopsHint.setTextColor(p.sub));
         stopsHint.setTextSize(12);
         stopsWrap.addView(stopsHint, matchWrap(6));
         stopsBlock = stopsWrap;
@@ -157,14 +161,17 @@ public final class RingColorPicker {
         hex.setSingleLine(true);
         hex.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         hex.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
-        hex.setTextColor(p.text);
-        hex.setHintTextColor(p.sub);
+        ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            hex.setTextColor(p.text);
+            hex.setHintTextColor(p.sub);
+        });
         hex.setHint("#RRGGBB");
         hex.setTypeface(android.graphics.Typeface.MONOSPACE);
         hex.setGravity(Gravity.CENTER);
         hex.setBackground(round(p.field, 12));
         hex.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(dp(150), ViewGroup.LayoutParams.WRAP_CONTENT);
+        hex.setMinWidth(dp(150));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
         hlp.topMargin = dp(14);
         editor.addView(hex, hlp);
@@ -244,10 +251,11 @@ public final class RingColorPicker {
     }
 
     private void refresh() {
+        int onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(p.accent);
         for (int i = 0; i < 3; i++) {
             boolean on = i == mode;
-            segments[i].setBackground(on ? round(p.accent, 11) : null);
-            segments[i].setTextColor(on ? 0xFFFFFFFF : p.text);
+            segments[i].setBackground(on ? round(p.accent, 20) : null);
+            segments[i].setTextColor(on ? onAccent : p.text);
             segments[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
         presetsBlock.setVisibility(mode == DEFAULT ? View.GONE : View.VISIBLE);
@@ -324,29 +332,32 @@ public final class RingColorPicker {
                 stopsRow.addView(link, llp);
             }
         }
-        if (stops.size() < MAX_STOPS) stopsRow.addView(textChip("+", () -> {
+        if (stops.size() < MAX_STOPS) stopsRow.addView(textChip("+", "Add color stop", () -> {
             stops.add(selected + 1, shiftHue(stops.get(selected), 40));
             selected++;
             changed();
-        }), chipParams(34));
-        stopsRow.addView(textChip("⇄", () -> {
+        }), chipParams(48));
+        stopsRow.addView(textChip("⇄", "Reverse colors", () -> {
             java.util.Collections.reverse(stops);
             selected = stops.size() - 1 - selected;
             changed();
-        }), chipParams(34));
+        }), chipParams(48));
     }
 
-    private TextView textChip(String label, Runnable action) {
-        TextView t = new TextView(ctx);
-        t.setText(label);
-        t.setGravity(Gravity.CENTER);
-        t.setTextSize(17);
-        t.setTextColor(p.text);
-        GradientDrawable bg = oval(p.field);
-        bg.setStroke(dp(1), 0x33888888);
-        t.setBackground(bg);
-        t.setOnClickListener(v -> action.run());
-        return t;
+    private TextView textChip(String label, String contentDesc, Runnable action) {
+        return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            TextView t = new TextView(ctx);
+            t.setText(label);
+            t.setContentDescription(contentDesc);
+            t.setGravity(Gravity.CENTER);
+            t.setTextSize(17);
+            t.setTextColor(p.text);
+            GradientDrawable bg = oval(p.field);
+            bg.setStroke(dp(1), 0x33888888);
+            t.setBackground(bg);
+            t.setOnClickListener(v -> action.run());
+            return t;
+        });
     }
 
     private LinearLayout.LayoutParams chipParams(int size) {
@@ -444,9 +455,10 @@ public final class RingColorPicker {
                 fill.setShader(null);
                 fill.setColor(colors[0]);
             } else {
+                boolean rtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
                 fill.setShader(oval
                         ? new LinearGradient(box.right, box.top, box.left, box.bottom, colors, null, Shader.TileMode.CLAMP)
-                        : new LinearGradient(box.left, 0, box.right, 0, colors, null, Shader.TileMode.CLAMP));
+                        : new LinearGradient(rtl ? box.right : box.left, 0, rtl ? box.left : box.right, 0, colors, null, Shader.TileMode.CLAMP));
             }
             if (oval) canvas.drawOval(box, fill); else canvas.drawRoundRect(box, radius, radius, fill);
             if (stroke.getStrokeWidth() > 0) {
@@ -483,17 +495,21 @@ public final class RingColorPicker {
     }
 
     private GradientDrawable oval(int color) {
-        GradientDrawable g = new GradientDrawable();
-        g.setShape(GradientDrawable.OVAL);
-        g.setColor(color);
-        return g;
+        return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            GradientDrawable g = new GradientDrawable();
+            g.setShape(GradientDrawable.OVAL);
+            g.setColor(color);
+            return g;
+        });
     }
 
     private GradientDrawable round(int color, float radiusDp) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(radiusDp));
-        return g;
+        return ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
+            GradientDrawable g = new GradientDrawable();
+            g.setColor(color);
+            g.setCornerRadius(dp(radiusDp));
+            return g;
+        });
     }
 
     private LinearLayout.LayoutParams matchWrap(int topMarginDp) {

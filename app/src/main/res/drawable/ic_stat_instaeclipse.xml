@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status bar icon: the one-colour mark of ic_launcher_monochrome, same shapes, cropped to the
+     mark (27..81 of 108) with the usual 2dp of 24dp padding so it reads like other apps' icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64.8"
+    android:viewportHeight="64.8">
+    <group android:translateX="-21.6" android:translateY="-21.6">
+        <path android:fillColor="#FFFFFF" android:pathData="M66.40,35.40a6.21,6.21 0 1,1 12.41,0a6.21,6.21 0 1,1 -12.41,0z" />
+        <group>
+            <clip-path android:pathData="M0,0H108V108H0zM63.74,35.40a8.86,8.86 0 1,0 17.72,0a8.86,8.86 0 1,0 -17.72,0z" />
+            <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+                android:pathData="M27.00,54.00a27.00,27.00 0 1,1 54.00,0a27.00,27.00 0 1,1 -54.00,0zM36.59,50.76a20.66,20.66 0 1,1 41.31,0a20.66,20.66 0 1,1 -41.31,0z" />
+        </group>
+    </group>
+</vector>

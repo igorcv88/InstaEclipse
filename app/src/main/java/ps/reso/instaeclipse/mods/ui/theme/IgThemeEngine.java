@@ -14,15 +14,15 @@ import ps.reso.instaeclipse.utils.log.ModuleLog;
 /**
  * Maps Instagram's theme attrs and color resources to one of {@link IgThemePalette}'s 15 slots
  * by matching on the resource's own NAME (e.g. "igds_color_primary_background"), not its
- * numeric ID or declaring class — Instagram's design-system resource names are stable across
+ * numeric ID or declaring class - Instagram's design-system resource names are stable across
  * versions even though the obfuscated classes referencing them are not.
  */
 public final class IgThemeEngine {
 
-    private static volatile IgThemePalette activePalette;
     // Accent-only recolor (themeAccentOnly, no full theme): a synthetic palette whose accent-family
     // slots carry the chosen accent and whose other slots are unused. See isAccentOnlyMode().
     private static volatile IgThemePalette accentOnlyPalette;
+    private static volatile IgThemePalette activePalette;
     private static volatile SparseIntArray attrToSlot;
     private static volatile SparseIntArray colorResToSlot;
     private static volatile ClassLoader hostClassLoader;
@@ -53,7 +53,7 @@ public final class IgThemeEngine {
     /**
      * Custom theme enabled for the CURRENT day/night mode. With themeLightPresetId == -1 the theme
      * applies only in dark mode, so light mode shows stock Instagram (dark presets made light mode
-     * illegible — #251).
+     * illegible - #251).
      */
     public static boolean themeEnabled() {
         if (FeatureFlags.customThemeEnabled) {
@@ -77,19 +77,61 @@ public final class IgThemeEngine {
         return slotIndex == 4 || slotIndex == 5 || slotIndex == 12;
     }
 
+    // Cached night state for {@link #isNightNow()}: {@code themeEnabled()} is consulted on every
+    // colour resolution, and reading a Configuration copies it. The cache is keyed by the source
+    // context instance and dropped on any configuration change (see registerNightCallback), so a
+    // day/night flip - activity recreation or an in-place uiMode change - is still picked up.
+    private static volatile Context nightSource;
+    private static volatile boolean nightValue;
+    private static volatile boolean nightCached;
+    private static volatile android.app.Application nightCallbackApp;
+
     /** Dark mode as Instagram sees it: the foreground activity's configuration (IG's own in-app
      *  dark-mode setting overrides the system one per activity), else the app's, else the system's. */
     public static boolean isNightNow() {
         try {
-            android.content.Context c = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
-            if (c == null) c = ps.reso.instaeclipse.xposedcompat.AndroidAppHelper.currentApplication();
-            android.content.res.Configuration cfg = c != null
-                    ? c.getResources().getConfiguration()
-                    : Resources.getSystem().getConfiguration();
-            return (cfg.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                    == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            Context c = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+            if (c == null) c = ps.reso.instaeclipse.compat.AndroidAppHelper.currentApplication();
+            if (c != null && nightCached && nightSource == c) return nightValue;
+            boolean night = computeNight(c);
+            if (c != null) {
+                registerNightCallback(c);
+                nightSource = c;
+                nightValue = night;
+                nightCached = true;
+            }
+            return night;
         } catch (Throwable t) {
             return true;
+        }
+    }
+
+    private static boolean computeNight(Context c) {
+        android.content.res.Configuration cfg = c != null
+                ? c.getResources().getConfiguration()
+                : Resources.getSystem().getConfiguration();
+        return (cfg.uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Registers (once per Application) a callback that drops the cached night state whenever the
+     *  configuration changes under a live activity, which a new activity instance alone would miss. */
+    private static void registerNightCallback(Context c) {
+        Context appCtx = c.getApplicationContext();
+        if (!(appCtx instanceof android.app.Application app) || nightCallbackApp == app) return;
+        synchronized (IgThemeEngine.class) {
+            if (nightCallbackApp == app) return;
+            app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+                @Override public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+                    synchronized (IgThemeEngine.class) {
+                        nightCached = false;
+                        nightSource = null;
+                    }
+                }
+                @Override public void onLowMemory() {}
+                @Override public void onTrimMemory(int level) {}
+            });
+            nightCallbackApp = app;
         }
     }
 
@@ -134,13 +176,15 @@ public final class IgThemeEngine {
     }
 
     public static void invalidate() {
-        activePalette = null;
         accentOnlyPalette = null;
+        ThemeExtras.invalidate();
+        activePalette = null;
         paletteNight = -1;
+        nightCached = false;
+        nightSource = null;
         initialized = false;
         attrToSlot = null;
         colorResToSlot = null;
-        ThemeExtras.invalidate();
         IgColorRemapEngine.invalidate();
     }
 
@@ -150,7 +194,7 @@ public final class IgThemeEngine {
 
     public static IgThemePalette resolvePalette() {
         // The customizer reads ThemeSettingsHelper.resolveEffectivePalette() directly for editing, so
-        // the extras layers are applied HERE (the render path) only — never to the saved palette.
+        // the extras layers are applied HERE (the render path) only - never to the saved palette.
         return ThemeExtras.applyLayers(ThemeSettingsHelper.resolveEffectivePalette());
     }
 
@@ -295,7 +339,7 @@ public final class IgThemeEngine {
     private static void scanFields(SparseIntArray map, ClassLoader cl, String className, boolean attrs) {
         try {
             Class<?> cls = cl.loadClass(className);
-            for (Field field : ps.reso.instaeclipse.utils.core.SafeReflect.fields(cls)) {
+            for (Field field : cls.getDeclaredFields()) {
                 if ((field.getModifiers() & java.lang.reflect.Modifier.STATIC) != 0 && field.getType() == int.class) {
                     String name = field.getName();
                     int slot = attrs ? slotForAttrName(name) : slotForColorName(name);
@@ -307,8 +351,19 @@ public final class IgThemeEngine {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Status colors Instagram uses for meaning, not decoration: close friends green (Following button,
+     * story ring, list badge), the active-now dot and success marks. A palette has no slot for them, so
+     * they keep Instagram's own value instead of falling into the generic surface slot.
+     */
+    static boolean isStockStatusColorName(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("green") || n.contains("close_friend") || n.contains("closefriend")
+                || n.contains("besties") || n.contains("success") || n.contains("active_badge");
+    }
+
     static int slotForAttrName(String name) {
-        if (name == null) return -1;
+        if (name == null || isStockStatusColorName(name)) return -1;
         if (name.contains("primary_background") || name.contains("media_background") || name.contains("tab_bar_background")) return 0;
         if ((name.contains("clips_tab") && name.contains(IgThemePalette.SLOT_BACKGROUND)) || name.equals("status_bar_background")
                 || name.contains("cta_banner") || name.equals("igdsPrimaryBackground") || name.contains("actionBarBackground")
@@ -339,7 +394,7 @@ public final class IgThemeEngine {
     }
 
     static int slotForColorName(String name) {
-        if (name == null) return -1;
+        if (name == null || isStockStatusColorName(name)) return -1;
         if (name.contains("primary_text") || name.contains("text_on_color") || name.contains("text_on_white")) return 2;
         if (name.contains("secondary_text") || name.contains("text_subtitle")) return 3;
         if (name.contains(IgThemePalette.SLOT_GLYPH)) return 7;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">المظهر الجمالي</string>
+    <string name="cos_hint">كيف يبدو إنستغرام ويتحرك: الشخصيات والإعجابات وحلقات القصص والخطوط والإيموجي.</string>
+    <string name="cos_characters">الشخصيات</string>
+    <string name="cos_studio_hint">اختر مكانًا ثم بطاقة. اضغط مطولًا على بطاقة لتراها تتحرك كما تبدو في إنستغرام.</string>
+    <string name="cos_show_in">اعرض في</string>
+    <string name="cos_like_in_instagram">رسوم الإعجاب الخاصة بإنستغرام تُختار من قائمة إنستغرام، ضمن المظهر الجمالي.</string>
+</resources>

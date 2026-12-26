@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Cosmétiques</string>
+    <string name="cos_hint">L\'apparence et les mouvements d\'Instagram : personnages, j\'aime, anneaux de story, polices et emoji.</string>
+    <string name="cos_characters">Personnages</string>
+    <string name="cos_studio_hint">Choisis un endroit, puis une carte. Maintiens une carte pour la voir s\'animer, comme dans Instagram.</string>
+    <string name="cos_show_in">Afficher dans</string>
+    <string name="cos_like_in_instagram">Les animations de j\'aime d\'Instagram se choisissent dans le menu d\'Instagram, sous Cosmétiques.</string>
+</resources>

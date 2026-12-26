@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_shizuku_sub">Włącza adresy za ciebie jednym dotknięciem</string>
+    <string name="links_shizuku_missing">Do tego potrzebne jest Shizuku. Pobierz Shizuku, uruchom je, wróć i dotknij Włącz. Możesz też włączyć adresy samodzielnie w ustawieniach Androida.</string>
+    <string name="setup_patch_sub">InstaEclipse nie działa tu w frameworku Xposed. Jest wbudowany w Instagram i trzeba zalogować się jeszcze raz.</string>
+</resources>

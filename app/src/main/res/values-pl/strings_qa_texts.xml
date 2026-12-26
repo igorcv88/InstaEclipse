@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Nie można odczytać tego pliku. Plik ustawień może mieć najwyżej 200 000 znaków.</string>
+    <string name="qa_dl_bad_request">nie udało się odczytać wybranych multimediów</string>
+    <string name="qa_dl_save_failed">nie udało się zapisać pliku</string>
+    <string name="qa_export_failed">nie udało się dokończyć eksportu</string>
+    <string name="qa_translate_chooser">Przetłumacz</string>
+    <string name="qa_hue_a11y">Odcień, %1$s</string>
+    <string name="qa_companion_unreachable">Nie można połączyć się z aplikacją InstaEclipse. Zainstaluj lub otwórz InstaEclipse i spróbuj ponownie.</string>
+    <string name="qa_companion_busy">InstaEclipse jest zajęty. Spróbuj ponownie za chwilę.</string>
+    <string name="qa_companion_failed">InstaEclipse nie mógł tego zrobić. Spróbuj ponownie.</string>
+    <string name="qa_companion_denied">InstaEclipse na to nie pozwolił. Otwórz InstaEclipse i sprawdź, czy ten Instagram jest zatwierdzony.</string>
+    <string name="qa_companion_open_screen">Wróć do tamtego ekranu i spróbuj ponownie.</string>
+    <string name="qa_companion_bad_request">Nie udało się odczytać tego żądania. Spróbuj ponownie.</string>
+    <string name="qa_ig_no_answer">Instagram nie odpowiedział. Otwórz Instagram i spróbuj ponownie.</string>
+    <string name="qa_config_none">Instagram nie ma jeszcze konfiguracji dewelopera. Najpierw ją zaimportuj.</string>
+    <string name="qa_config_export_failed">Instagram nie mógł odczytać swojej konfiguracji dewelopera.</string>
+    <string name="qa_ig_follow_words">Obserwuj|Też obserwuj|Obserwuj wzajemnie</string>
+    <string name="qa_ig_message">Wiadomość|Wyślij wiadomość</string>
+    <string name="qa_ig_edit_profile">Edytuj profil</string>
+    <string name="qa_ig_share_profile">Udostępnij profil</string>
+    <string name="qa_ig_options_words">Opcje|Więcej opcji</string>
+    <string name="qa_ig_note_prompt">Dzisiejszy nastrój...</string>
+    <string name="qa_legacy_hide_save">Ukryj Zapisz wszędzie</string>
+    <string name="qa_legacy_hide_save_sub">Starszy przełącznik. Usuwa przycisk Zapisz ze wszystkich postów, jak oba wiersze Zapisz powyżej.</string>
+    <string name="qa_legacy_hide_repost">Ukryj Opublikuj ponownie wszędzie</string>
+    <string name="qa_legacy_hide_repost_sub">Starszy przełącznik. Usuwa przycisk Opublikuj ponownie ze wszystkich postów, jak oba wiersze powyżej.</string>
+    <string name="qa_legacy_highlights">Ukryj wyróżnione relacje (starszy przełącznik)</string>
+    <string name="qa_legacy_highlights_sub">Starszy przełącznik. Działa jak Ukryj pasek wyróżnionych powyżej.</string>
+    <string name="qa_legacy_chat_calls">Ukryj przyciski połączeń (starszy przełącznik)</string>
+    <string name="qa_legacy_chat_calls_sub">Starszy przełącznik. Działa jak Ukryj przyciski połączeń w Więcej opcji.</string>
+</resources>

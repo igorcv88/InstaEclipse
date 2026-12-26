@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Glass UI dimensions, translated from InstaEclipse_New_UI.html prototype.
+     Every value below is a prototype value (radii, KPI/feat-card heights, icon
+     sizes, segmented/search heights, chip padding, sheet radius). Code reads
+     them via R.dimen.* / getDimensionPixelSize; never duplicate them as literals. -->
+<resources>
+    <!-- Radii -->
+
+    <!-- Card heights -->
+    <!-- Prototype .kpis gap is 12px; the 8dp above is the KPI card's inner
+         horizontal padding (16dp = gap * 2), so the grid gap is its own token. -->
+    <!-- v4: Launch + Get APK row above the KPI panel - both pills share this
+         height (the secondary row's 56dp pills in fragment_home.xml). -->
+
+    <!-- Icons -->
+    <!-- Height the sticker is drawn at inside a grid tile (fitCenter keeps its aspect). -->
+
+    <!-- Controls -->
+
+    <!-- KPI panel inner spacing (prototype .kpi padding / gaps). v4: tightened
+         so label + number + delta + link fit the compact panel at the
+         default font scale; at larger font scales the panel grows (it is
+         WRAP_CONTENT) instead of clipping. -->
+    <!-- Prototype .kpi-label info glyph (16px) + its 5px gap to the label. -->
+
+    <!-- v4 nav dock (GlassNavPill): theme-action cell, badge, solid finish. -->
+    <!-- Features grid tile title: two 20sp lines (glass_feat_title_text_size)
+         reserved so wrapped titles keep the tile geometry. -->
+
+    <!-- v4 KPI panel, COMPACT (confirmed two-tiles picture, then "decrease
+         the size of the box"): tight padding and slightly smaller type so
+         the WRAP_CONTENT panel hugs its texts - label + number + (delta
+         chip) + link line and nothing more, no empty space below. The
+         shared glass_kpi_* tokens above keep the prototype values. -->
+
+    <!-- Sheet inner spacing (prototype .sheet padding / gaps) -->
+
+    <!-- Text sizes (prototype px at 1x density, expressed as sp) -->
+    <!-- v4: smallest size the version number may shrink to when auto-fitting. -->
+    <!-- Prototype .view-toggle: 48px buttons + 4px padding = 56px track;
+         capsule radius is half the track height (the 24px chip radius
+         leaves a flat on the top/bottom edges). -->
+    <!-- Prototype .row / .feat-list .row flex gaps: 13px / 16px. -->
+    <!-- Prototype .row-sub margin-top 1px; .feat-list .row-sub 3px. -->
+    <!-- Prototype .feat-card .card-desc margin-top: 6px. -->
+    <!-- Prototype .segmented button text: 16px. -->
+    <!-- Prototype .segmented margin-bottom: 14px (segment -> KPI gap). -->
+    <!-- Prototype .row: title 16px/550, sub 13.5px, padding 15px 16px. -->
+    <!-- Prototype .feat-list .row: title 19px/600, sub 15px, padding 21px 18px,
+         52px icon (glass_list_icon_size), divider left 86px right 18px. -->
+    <!-- Prototype .feat-card: title 20px/600, desc 15px, padding 24px 14px 22px,
+         grid gap 14px. Tile height tokens below are reduced ~30% from the
+         prototype (owner: tiles were too tall); fonts are unchanged. -->
+    <!-- Prototype .sheet .action (Done): 17px/600, ~58px tall. -->
+    <!-- Prototype .sheet side/bottom inset: 12px. -->
+    <!-- Prototype .row chevron 18px; .feat-list chevron 21px. -->
+    <!-- Prototype dividers: .row left 61px (16px when the row has no icon);
+         .feat-list left 86px, right 18px (18px when the row has no icon). -->
+    <!-- Prototype .view-toggle padding: 4px. -->
+    <!-- Prototype .group-label: 13px/600, letter-spacing .13em. -->
+    <!-- Prototype .group-label margins: 2px sides, 14px below; main-menu
+         labels 16px top on the first, 30px below; sub-menu labels 6px first,
+         32px below (plain .group-label rule). -->
+    <!-- Prototype .faq-q: question 16px/600; .faq-a p: answer 15px. -->
+
+    <!-- v6 Glass dashboard (friend design): flat palette-driven cards.
+         Radii / text sizes / gaps for fragment_home_glass_v6.xml.
+         Colours are NOT here - they resolve from the active palette
+         variant via GlassDashboardTheme. -->
+    <!-- Paired patch/updates cards in one row: one shared min-height floor
+         for both tiles (HomeFragment then equalizes both minimums to the
+         taller card's measured height, so the pair always matches). -->
+    <!-- v7: Glass header logo tile, same size as Material's home_header_tile. -->
+    <!-- 48dp: the avatar is a tap target (opens the account menu). -->
+    <!-- v8: "How to use" guide card restored to the Glass dashboard
+         (search-icon circle + hold-down instruction, as in old Glass). -->
+</resources>

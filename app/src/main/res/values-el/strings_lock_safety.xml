@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Απενεργοποίηση: %1$s;</string>
+    <string name="lock_safety_ask_message">Η εφαρμογή InstaEclipse ζήτησε να απενεργοποιηθεί αυτό το κλείδωμα. Εισάγετε τον κωδικό σας για να το επιτρέψετε.</string>
+    <string name="lock_safety_turn_off">Απενεργοποίηση</string>
+    <string name="lock_safety_turned_off">%1$s: ανενεργό</string>
+    <string name="lock_safety_kept_on">%1$s: παραμένει ενεργό</string>
+    <string name="lock_safety_set_first">Ορίστε πρώτα κωδικό. Το κλείδωμα λειτουργεί μόνο αφού οριστεί κωδικός.</string>
+    <string name="lock_safety_not_active">Ανενεργό: ορίστε πρώτα κωδικό στο Instagram</string>
+    <string name="lock_safety_confirm_in_ig">Εισάγετε τον κωδικό σας στο Instagram για να το απενεργοποιήσετε</string>
+    <string name="lock_safety_open_ig">Ανοίξτε το Instagram για να το απενεργοποιήσετε. Εκεί θα ζητηθεί ο κωδικός σας.</string>
+    <string name="lock_safety_restore_kept">Τα ενεργά κλειδώματα παραμένουν ενεργά. Για να απενεργοποιήσετε κάποιο, χρησιμοποιήστε το Instagram, που ζητά τον κωδικό σας.</string>
+    <string name="lock_safety_restore_not_active">Ένα αντίγραφο ασφαλείας δεν περιέχει ποτέ τον κωδικό. Τα κλειδώματα που επαναφέρθηκαν λειτουργούν μόνο αφού ορίσετε κωδικό στο Instagram.</string>
+</resources>

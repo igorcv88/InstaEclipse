@@ -1,0 +1,20 @@
+{
+  "id": "Meteors",
+  "kind": "wallpaper.live",
+  "title": "Meteor shower",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "space",
+    "night"
+  ],
+  "min_module": "1.0.0",
+  "params": {
+    "fps": 20,
+    "uniforms": {}
+  },
+  "files": {
+    "main": "main.agsl",
+    "preview": "preview.webp"
+  }
+}

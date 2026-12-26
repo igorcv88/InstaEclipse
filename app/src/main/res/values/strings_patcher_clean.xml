@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">After install</string>
+    <string name="patch_clean">Clear leftovers</string>
+    <string name="patch_clean_sub">Deletes the work files once Instagram is installed. Kept when it fails, so you can try again.</string>
+    <string name="patch_delete_original">Delete the original Instagram file</string>
+    <string name="patch_delete_original_sub">The file you picked, once Instagram is installed</string>
+    <string name="patch_keep_copy">Keep a copy of the patched file</string>
+    <string name="patch_clear_files">Clear patcher files</string>
+    <string name="patch_clear_size">%1$s in use</string>
+    <string name="patch_clear_none">Nothing to clear</string>
+    <string name="patch_clear">Clear</string>
+    <string name="patch_cleared">Cleared %1$s</string>
+    <string name="patch_original_kept">The original file could not be deleted. You can delete it yourself.</string>
+    <string name="patch_started">Patching started</string>
+    <string name="patch_pill_wait">Patching…</string>
+    <string name="patch_pill_installing">Installing %1$d%%</string>
+    <string name="patch_pill_installing_wait">Installing…</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Det går inte att läsa filen. En inställningsfil får ha högst 200 000 tecken.</string>
+    <string name="qa_dl_bad_request">det valda mediet kunde inte läsas</string>
+    <string name="qa_dl_save_failed">filen kunde inte sparas</string>
+    <string name="qa_export_failed">exporten kunde inte slutföras</string>
+    <string name="qa_translate_chooser">Översätt</string>
+    <string name="qa_hue_a11y">Nyans, %1$s</string>
+    <string name="qa_companion_unreachable">Det går inte att nå InstaEclipse-appen. Installera eller öppna InstaEclipse och försök igen.</string>
+    <string name="qa_companion_busy">InstaEclipse är upptaget. Försök igen om en stund.</string>
+    <string name="qa_companion_failed">InstaEclipse kunde inte göra det. Försök igen.</string>
+    <string name="qa_companion_denied">InstaEclipse tillät inte detta. Öppna InstaEclipse och kontrollera att detta Instagram är godkänt.</string>
+    <string name="qa_companion_open_screen">Gå tillbaka till den skärmen och försök igen.</string>
+    <string name="qa_companion_bad_request">Begäran kunde inte läsas. Försök igen.</string>
+    <string name="qa_ig_no_answer">Instagram svarade inte. Öppna Instagram och försök igen.</string>
+    <string name="qa_config_none">Instagram har ingen utvecklarkonfiguration än. Importera en först.</string>
+    <string name="qa_config_export_failed">Instagram kunde inte läsa sin utvecklarkonfiguration.</string>
+    <string name="qa_ig_follow_words">Följ|Följ tillbaka</string>
+    <string name="qa_ig_message">Meddelande|Skicka meddelande</string>
+    <string name="qa_ig_edit_profile">Redigera profil</string>
+    <string name="qa_ig_share_profile">Dela profil</string>
+    <string name="qa_ig_options_words">Alternativ|Fler alternativ</string>
+    <string name="qa_ig_note_prompt">Dagens känsla...</string>
+    <string name="qa_legacy_hide_save">Dölj Spara överallt</string>
+    <string name="qa_legacy_hide_save_sub">Äldre reglage. Tar bort Spara-knappen från alla inlägg, som båda Spara-raderna ovan.</string>
+    <string name="qa_legacy_hide_repost">Dölj Återpublicera överallt</string>
+    <string name="qa_legacy_hide_repost_sub">Äldre reglage. Tar bort Återpublicera-knappen från alla inlägg, som båda raderna ovan.</string>
+    <string name="qa_legacy_highlights">Dölj höjdpunkter (äldre reglage)</string>
+    <string name="qa_legacy_highlights_sub">Äldre reglage. Fungerar som Dölj raden med höjdpunkter ovan.</string>
+    <string name="qa_legacy_chat_calls">Dölj samtalsknappar (äldre reglage)</string>
+    <string name="qa_legacy_chat_calls_sub">Äldre reglage. Fungerar som Dölj samtalsknappar under Fler alternativ.</string>
+</resources>

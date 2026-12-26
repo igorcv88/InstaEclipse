@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="restore_repick_message">En säkerhetskopia har inga filer. Välj dessa igen: %1$s</string>
+    <string name="restore_repick_font">Anpassat teckensnitt</string>
+    <string name="restore_repick_emoji">Anpassad emoji</string>
+    <string name="restore_repick_wallpaper">Egen chattbakgrund</string>
+    <string name="restore_repick_picture">Din bild</string>
+    <string name="restore_repick_join">", "</string>
+</resources>

@@ -1,0 +1,17 @@
+{
+  "id": "VibeCairoRock",
+  "kind": "pack",
+  "title": "Cairo Rock",
+  "author": "Eclipse Mods",
+  "licence": "Eclipse Mods original",
+  "tags": [
+    "vibes",
+    "music"
+  ],
+  "min_module": "1.0.0",
+  "params": {},
+  "files": {
+    "main": "main.zip",
+    "preview": "preview.webp"
+  }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">Glas-Nachrichten</string>
+    <string name="ig_glass_chat_bubbles_sub">Blasen, Antworten und Reaktionen werden zu Glas. Schaltet auch die Glas-Kopfzeile und Nachrichtenleiste ein.</string>
+    <string name="ig_glass_chat_look">Aussehen der Glas-Nachrichten</string>
+    <string name="ig_glass_chat_blur">Unschärfe</string>
+    <string name="ig_glass_chat_tint">Tönung</string>
+    <string name="ig_glass_chat_tint_theme">Wie das Design</string>
+    <string name="ig_glass_chat_tint_custom">Eigene Farbe</string>
+    <string name="ig_glass_chat_readable">Text bleibt auf jedem Hintergrund lesbar (WCAG AA).</string>
+    <string name="ig_glass_chat_preview_in">Kommst du heute Abend?</string>
+    <string name="ig_glass_chat_preview_out">Bin unterwegs!</string>
+    <string name="ig_glass_chat_preview_reply">Hat dir geantwortet</string>
+    <string name="ig_glass_chat_preview_title">Vorschau</string>
+</resources>

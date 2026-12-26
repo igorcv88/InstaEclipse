@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">Quraşdırmadan sonra</string>
+    <string name="patch_clean">Qalıqları təmizlə</string>
+    <string name="patch_clean_sub">Instagram quraşdırıldıqdan sonra iş fayllarını silir. Uğursuz olsa saxlanılır ki, yenidən cəhd edəsən.</string>
+    <string name="patch_delete_original">Orijinal Instagram faylını sil</string>
+    <string name="patch_delete_original_sub">Seçdiyin fayl, Instagram quraşdırıldıqdan sonra</string>
+    <string name="patch_keep_copy">Yamalanmış faylın surətini saxla</string>
+    <string name="patch_clear_files">Patçer fayllarını təmizlə</string>
+    <string name="patch_clear_size">%1$s istifadədə</string>
+    <string name="patch_clear_none">Təmizləniləcək heç nə yoxdur</string>
+    <string name="patch_clear">Təmizlə</string>
+    <string name="patch_cleared">%1$s təmizləndi</string>
+    <string name="patch_original_kept">Orijinal fayl silinmədi. Onu özün silə bilərsən.</string>
+    <string name="patch_started">Yamalama başladı</string>
+    <string name="patch_pill_wait">Yamalanır…</string>
+    <string name="patch_pill_installing">Quraşdırılır %1$d%%</string>
+    <string name="patch_pill_installing_wait">Quraşdırılır…</string>
+</resources>

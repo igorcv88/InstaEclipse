@@ -2,4 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="ig_dialog_misc_viewer_diagnostics" tools:ignore="MissingTranslation">Story Viewer Diagnostics (experimental)</string>
     <string name="ig_dialog_misc_preview_diagnostics" tools:ignore="MissingTranslation">Story Preview Diagnostics (experimental)</string>
+    <string name="ig_viewer_sort_control_original">Sort: Instagram</string>
+    <string name="ig_viewer_sort_control_az">Sort: A–Z</string>
+    <string name="ig_viewer_sort_control_za">Sort: Z–A</string>
+    <string name="ig_viewer_sort_menu_original">Instagram order</string>
+    <string name="ig_viewer_sort_menu_az">Name (A–Z)</string>
+    <string name="ig_viewer_sort_menu_za">Name (Z–A)</string>
 </resources>

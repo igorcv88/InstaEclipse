@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">要关闭%1$s吗？</string>
+    <string name="lock_safety_ask_message">InstaEclipse 应用请求关闭此锁。输入密码以允许。</string>
+    <string name="lock_safety_turn_off">关闭</string>
+    <string name="lock_safety_turned_off">%1$s已关闭</string>
+    <string name="lock_safety_kept_on">%1$s保持开启</string>
+    <string name="lock_safety_set_first">请先设置密码。设置密码后锁才会生效。</string>
+    <string name="lock_safety_not_active">未生效：请先在 Instagram 中设置密码</string>
+    <string name="lock_safety_confirm_in_ig">在 Instagram 中输入密码以关闭</string>
+    <string name="lock_safety_open_ig">打开 Instagram 以关闭。它会在那里要求输入密码。</string>
+    <string name="lock_safety_restore_kept">已开启的锁保持开启。要关闭某个锁，请在 Instagram 中操作，它会要求输入密码。</string>
+    <string name="lock_safety_restore_not_active">备份从不包含密码。恢复的锁只有在 Instagram 中设置密码后才会生效。</string>
+</resources>

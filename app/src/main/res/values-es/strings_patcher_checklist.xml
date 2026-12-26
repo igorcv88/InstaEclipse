@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_check_copy">Copiar el archivo</string>
+    <string name="patch_check_check">Comprobar el archivo</string>
+    <string name="patch_check_patch">Parchear Instagram</string>
+    <string name="patch_check_sign">Firmar con tu clave</string>
+    <string name="patch_check_pack">Empaquetar las partes</string>
+    <string name="patch_check_save">Guardar una copia</string>
+    <string name="patch_check_waiting">En espera</string>
+    <string name="patch_check_running">En curso</string>
+    <string name="patch_check_done">Listo</string>
+    <string name="patch_check_failed">Falló</string>
+    <string name="patch_check_stopped">Detenido</string>
+    <string name="patch_part_of">Parte %1$d de %2$d: %3$s</string>
+    <string name="patch_step_detail">%1$s: %2$s</string>
+    <string name="patch_percent">%1$d%%</string>
+    <string name="patch_err_key">No se puede leer la clave de firma de este teléfono, así que no se puede firmar nada con ella. Restaura la copia de seguridad de tu clave y vuelve a parchear.</string>
+    <string name="patch_key_broken_title">No se puede leer la clave de firma</string>
+    <string name="patcher_err_full">El teléfono se quedó sin almacenamiento al parchear. Libera algo de espacio y vuelve a intentarlo.</string>
+    <string name="patcher_err_memory">El teléfono se quedó sin memoria al parchear. Cierra otras apps y vuelve a intentarlo.</string>
+    <string name="patcher_err_file_gone">Ya no se puede leer el archivo de Instagram. Puede que se haya movido o borrado. Vuelve a elegirlo.</string>
+    <string name="install_err_memory">No había memoria suficiente para pasar la app a Android. Cierra otras apps y vuelve a intentarlo.</string>
+    <string name="patch_time_limit">Se agotó el límite diario de Android para trabajo en segundo plano, así que el parcheo se detuvo. Vuelve a parchear cuando quieras.</string>
+    <string name="patch_ask_title">¿Parchear esta versión?</string>
+    <string name="patch_ask_newer">Instagram %1$s es más nuevo que las versiones en las que se probó InstaEclipse. Puede que algunas funciones no vayan hasta una actualización.</string>
+    <string name="patch_ask_older">Instagram %1$s es más antiguo que las versiones que admite InstaEclipse. Muchas funciones no irán.</string>
+    <string name="patch_ask_unknown">El archivo no indica qué versión de Instagram es, así que InstaEclipse no puede saber si es compatible.</string>
+    <string name="patch_ask_below_installed">Este archivo (%1$s) es más antiguo que el Instagram de tu teléfono (%2$s). Android solo lo instala después de quitar el más nuevo, y eso cierra tu sesión.</string>
+    <string name="patch_ask_go">Parchear igualmente</string>
+    <string name="patch_version_unknown_name">esta versión</string>
+    <string name="patch_note_channel">Parcheo</string>
+    <string name="patch_note_channel_desc">El progreso mientras InstaEclipse parchea Instagram, y cuando está listo para instalar</string>
+    <string name="patch_note_running">Parcheando Instagram</string>
+    <string name="patch_note_waiting">Esperando tu respuesta. Abre InstaEclipse para seguir.</string>
+    <string name="patch_note_ready">Instagram parcheado está listo</string>
+    <string name="patch_note_ready_sub">La versión %1$s está lista para instalar. Toca para abrir.</string>
+    <string name="patch_note_open">Abre InstaEclipse para seguir.</string>
+    <string name="patch_killed_title">El parcheo no terminó</string>
+    <string name="patch_killed_body">Android cerró InstaEclipse mientras parcheaba, así que el parcheo se detuvo. Puede pasar cuando el teléfono necesita memoria o ahorra batería. No se instaló nada. Al parchear de nuevo se empieza desde el principio.</string>
+    <string name="patch_killed_again">Parchear de nuevo</string>
+    <string name="patch_killed_over">Empezar de nuevo</string>
+    <string name="patch_killed_pick">Ya no se puede abrir el archivo. Vuelve a elegirlo.</string>
+</resources>

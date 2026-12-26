@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">Εμφάνιση</string>
+    <string name="cos_hint">Πώς φαίνεται και κινείται το Instagram: χαρακτήρες, likes, δαχτυλίδια ιστοριών, γραμματοσειρές και emoji.</string>
+    <string name="cos_characters">Χαρακτήρες</string>
+    <string name="cos_studio_hint">Διάλεξε ένα σημείο και μετά μια κάρτα. Κράτα πατημένη μια κάρτα για να τη δεις να κινείται, όπως στο Instagram.</string>
+    <string name="cos_show_in">Εμφάνιση σε</string>
+    <string name="cos_like_in_instagram">Τα δικά του κινούμενα likes του Instagram επιλέγονται στο μενού μέσα στο Instagram, στην Εμφάνιση.</string>
+</resources>

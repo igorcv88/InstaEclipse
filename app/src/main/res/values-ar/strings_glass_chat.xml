@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_chat_bubbles">رسائل زجاجية</string>
+    <string name="ig_glass_chat_bubbles_sub">تصبح الفقاعات والردود والتفاعلات زجاجية. يفعّل أيضًا رأس المحادثة وشريط الرسائل الزجاجيين.</string>
+    <string name="ig_glass_chat_look">مظهر الرسائل الزجاجية</string>
+    <string name="ig_glass_chat_blur">قوة التمويه</string>
+    <string name="ig_glass_chat_tint">اللون</string>
+    <string name="ig_glass_chat_tint_theme">اتباع السمة</string>
+    <string name="ig_glass_chat_tint_custom">لون مخصص</string>
+    <string name="ig_glass_chat_readable">يبقى النص مقروءًا (WCAG AA) فوق أي خلفية.</string>
+    <string name="ig_glass_chat_preview_in">هل ستأتي الليلة؟</string>
+    <string name="ig_glass_chat_preview_out">أنا في الطريق!</string>
+    <string name="ig_glass_chat_preview_reply">ردّ عليك</string>
+    <string name="ig_glass_chat_preview_title">معاينة</string>
+</resources>

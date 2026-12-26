@@ -14,9 +14,9 @@ import java.util.UUID;
 
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
-import ps.reso.instaeclipse.xposedcompat.AndroidAppHelper;
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.AndroidAppHelper;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 
 /**
  * Opt-in, observation-only diagnostic for notifications posted by Instagram.
@@ -31,6 +31,11 @@ public final class NotificationReplayTraceHook {
     private static final long WINDOW_MS = 48L * 60L * 60L * 1000L;
     private static final String RUN = UUID.randomUUID().toString().substring(0, 8);
 
+    /** Only with {@code adb shell setprop debug.instaeclipse.notif_trace 1}. */
+    public void installIfAsked() {
+        if ("1".equals(ps.reso.instaeclipse.Xposed.Module.debugProp("debug.instaeclipse.notif_trace"))) install();
+    }
+
     public void install() {
         XposedHelpers.findAndHookMethod(NotificationManager.class, "notify",
                 int.class, Notification.class, new ObserveNotify(false));
@@ -43,10 +48,10 @@ public final class NotificationReplayTraceHook {
         XposedHelpers.findAndHookMethod(NotificationManager.class, "cancelAll", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                ModuleLog.line("(IE|NotifTrace) cancel_all run=" + RUN);
+                ModuleLog.line("(InstaEclipse | NotifTrace) cancel_all run=" + RUN);
             }
         });
-        ModuleLog.line("(IE|NotifTrace) installed run=" + RUN
+        ModuleLog.line("(InstaEclipse | NotifTrace) installed run=" + RUN
                 + " (observation only; notification payloads are never logged)");
     }
 
@@ -68,7 +73,7 @@ public final class NotificationReplayTraceHook {
                         && notification.extras.containsKey(NotificationControlHook.POST_GENERATION)) return;
                 record((NotificationManager) param.thisObject, tag, id, notification);
             } catch (Throwable t) {
-                ModuleLog.line("(IE|NotifTrace) observe failure: " + t.getClass().getSimpleName());
+                ModuleLog.line("(InstaEclipse | NotifTrace) observe failure: " + t.getClass().getSimpleName());
             }
         }
     }
@@ -87,7 +92,7 @@ public final class NotificationReplayTraceHook {
                 SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
                 String salt = salt(prefs);
                 String identity = digest(salt, "identity", tag, String.valueOf(id));
-                ModuleLog.line("(IE|NotifTrace) cancel run=" + RUN + " id=" + identity);
+                ModuleLog.line("(InstaEclipse | NotifTrace) cancel run=" + RUN + " id=" + identity);
             } catch (Throwable ignored) {
             }
         }
@@ -134,7 +139,7 @@ public final class NotificationReplayTraceHook {
                 .putString("id:" + identity, fingerprint)
                 .apply();
 
-        ModuleLog.line("(IE|NotifTrace) notify run=" + RUN
+        ModuleLog.line("(InstaEclipse | NotifTrace) notify run=" + RUN
                 + " pid=" + android.os.Process.myPid()
                 + " id=" + identity + " fp=" + fingerprint
                 + " activeSameId=" + activeSameId

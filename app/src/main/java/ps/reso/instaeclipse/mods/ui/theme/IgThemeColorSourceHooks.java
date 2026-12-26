@@ -17,15 +17,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import ps.reso.instaeclipse.xposedcompat.XC_MethodHook;
-import ps.reso.instaeclipse.xposedcompat.XposedHelpers;
+import ps.reso.instaeclipse.compat.XC_MethodHook;
+import ps.reso.instaeclipse.compat.XposedHelpers;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
 /**
  * Colors that never pass through Resources/Context/TypedArray.getColor: text colors and tints
  * (ColorStateList), plain color backgrounds (ColorDrawable / GradientDrawable) and icon tints
- * (color filters). Hooked where those colors are created, not where they are drawn — drawing
+ * (color filters). Hooked where those colors are created, not where they are drawn - drawing
  * (Paint.setColor) runs every frame and is too hot for a hook on Android 13's JIT.
  */
 final class IgThemeColorSourceHooks {
@@ -46,6 +46,7 @@ final class IgThemeColorSourceHooks {
         n += hookCslResult(Resources.class, "getColorStateList", int.class, Resources.Theme.class);
         n += hookCslResult(Resources.class, "getColorStateList", int.class);
         n += hookColorArg(ColorStateList.class, "valueOf", int.class);
+        n += hookCslCtor();
         n += hookColorArg(ColorDrawable.class, "setColor", int.class);
         n += hookColorArgCtor(ColorDrawable.class, int.class);
         n += hookCachedColorDrawables();
@@ -83,13 +84,46 @@ final class IgThemeColorSourceHooks {
                     changed |= mapped[i] != colors[i];
                 }
                 if (changed) {
-                    out = new ColorStateList(states, mapped);
+                    BUILDING.set(Boolean.TRUE);
+                    try {
+                        out = new ColorStateList(states, mapped);
+                    } finally {
+                        BUILDING.set(Boolean.FALSE);
+                    }
                     THEMED.add(out);
                 }
             }
         } catch (Throwable ignored) {}
         CSL_CACHE.put(in, out);
         return out;
+    }
+
+    // Set while theme() builds its own copy, so the constructor hook below leaves it alone.
+    private static final ThreadLocal<Boolean> BUILDING = new ThreadLocal<>();
+
+    /**
+     * Lists built straight from a color array. AndroidX ResourcesCompat inflates color selectors
+     * itself and ends in this constructor, never in Resources.getColorStateList (e.g. IG 459's
+     * IgdsButton background: igds_prism_primary_button_background_indigo, the profile's Create
+     * button). The colors are copied, not changed in place, as the caller may reuse its array.
+     */
+    private static int hookCslCtor() {
+        return hook(() -> XposedHelpers.findAndHookConstructor(ColorStateList.class, int[][].class, int[].class,
+                new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        JitGuard.tick(p.method);
+                        if (Boolean.TRUE.equals(BUILDING.get()) || !active() || !(p.args[1] instanceof int[])) return;
+                        int[] colors = (int[]) p.args[1];
+                        int[] mapped = null;
+                        for (int i = 0; i < colors.length; i++) {
+                            int r = IgColorRemapEngine.remap(colors[i]);
+                            if (r == colors[i]) continue;
+                            if (mapped == null) mapped = colors.clone();
+                            mapped[i] = r;
+                        }
+                        if (mapped != null) p.args[1] = mapped;
+                    }
+                }), ColorStateList.class, "<init>");
     }
 
     private static int hookCslResult(Class<?> cls, String name, Object... params) {
@@ -141,7 +175,7 @@ final class IgThemeColorSourceHooks {
      */
     private static int hookCachedColorDrawables() {
         try {
-            ps.reso.instaeclipse.xposedcompat.XposedBridge.hookAllConstructors(ColorDrawable.class, new XC_MethodHook() {
+            ps.reso.instaeclipse.compat.XposedBridge.hookAllConstructors(ColorDrawable.class, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     JitGuard.tick(p.method);
                     if (p.args.length != 2 || !active()) return;
@@ -156,13 +190,13 @@ final class IgThemeColorSourceHooks {
             });
             return 1;
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | Theme): ⚠️ ColorDrawable(state): " + t);
+            ModuleLog.error("(InstaEclipse | Theme): ⚠️ ColorDrawable(state): " + t);
             return 0;
         }
     }
 
     // Compose screens (e.g. the DM inbox) draw straight onto an android.graphics.Paint and never
-    // touch resources, so their colors are themed at Paint.setColor — but only while a Compose view
+    // touch resources, so their colors are themed at Paint.setColor - but only while a Compose view
     // is recording its drawing (UI thread), leaving ordinary views and the module's own UI alone.
     private static int composeDrawDepth;
 
@@ -181,7 +215,7 @@ final class IgThemeColorSourceHooks {
                     });
             XposedHelpers.findAndHookMethod(android.graphics.Paint.class, "setColor", int.class, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    if (composeDrawDepth == 0) return;
+                    if (composeDrawDepth == 0 || NotesThemeGuard.inNotes()) return;
                     JitGuard.tick(p.method);
                     if (!active()) return;
                     int c = (Integer) p.args[0];
@@ -192,7 +226,7 @@ final class IgThemeColorSourceHooks {
             if (Build.VERSION.SDK_INT >= 29) {
                 XposedHelpers.findAndHookMethod(android.graphics.Paint.class, "setColor", long.class, new XC_MethodHook() {
                     @Override protected void beforeHookedMethod(MethodHookParam p) {
-                        if (composeDrawDepth == 0) return;
+                        if (composeDrawDepth == 0 || NotesThemeGuard.inNotes()) return;
                         JitGuard.tick(p.method);
                         long c = (Long) p.args[0];
                         if (!active() || !android.graphics.Color.isSrgb(c)) return;
@@ -204,7 +238,7 @@ final class IgThemeColorSourceHooks {
             }
             return 1;
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | Theme): ⚠️ compose drawing: " + t);
+            ModuleLog.error("(InstaEclipse | Theme): ⚠️ compose drawing: " + t);
             return 0;
         }
     }
@@ -242,7 +276,7 @@ final class IgThemeColorSourceHooks {
             });
             return 1;
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | Theme): ⚠️ ColorDrawable.draw: " + t);
+            ModuleLog.error("(InstaEclipse | Theme): ⚠️ ColorDrawable.draw: " + t);
             return 0;
         }
     }
@@ -259,7 +293,7 @@ final class IgThemeColorSourceHooks {
             r.run();
             return 1;
         } catch (Throwable t) {
-            ModuleLog.line("(InstaEclipse | Theme): ⚠️ " + cls.getSimpleName() + "." + name + ": " + t);
+            ModuleLog.error("(InstaEclipse | Theme): ⚠️ " + cls.getSimpleName() + "." + name + ": " + t);
             return 0;
         }
     }

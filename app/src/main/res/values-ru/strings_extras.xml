@@ -2,7 +2,6 @@
 <resources>
     <string name="ig_caption_copy_no_hashtags">Копировать без хештегов</string>
     <string name="ig_dialog_clean_feed_following_only">Лента только подписок</string>
-    <string name="ig_dialog_menu_extras">Дополнительно</string>
     <string name="ig_dialog_extras_no_swipe_camera">Отключить свайп к камере</string>
     <string name="ig_dialog_extras_reels_auto_scroll">Опция автопрокрутки Reels</string>
     <string name="ig_dialog_extras_reels_lock_scroll">Заблокировать прокрутку Reels</string>
@@ -24,11 +23,32 @@
     <string name="ig_dialog_location_current_title">Текущее местоположение</string>
     <string name="ig_dialog_location_recent">Недавние места</string>
     <string name="ig_dialog_location_applied">Местоположение применено</string>
-    <string name="ig_dialog_extras_reels_blur_bars">Размыть полосы вокруг Reels</string>
-    <string name="ig_dialog_reels_clean_up">Очистить Reels</string>
-    <string name="ig_dialog_extras_reels_hide_follow">Скрыть кнопку «Подписаться»</string>
-    <string name="ig_dialog_extras_reels_hide_meta_ai">Скрыть подсказки Meta AI</string>
-    <string name="ig_dialog_extras_reels_hide_pills">Скрыть кнопки шаблона и аудио</string>
-    <string name="ig_dialog_extras_reels_hide_comment_bar">Скрыть строку комментария</string>
-    <string name="ig_dialog_extras_safe_pacing">Снизить риск блокировки (массовые действия медленнее)</string>
+    <string name="ig_lock_title_app">Введите код, чтобы открыть Instagram</string>
+    <string name="ig_lock_title_dm">Введите код, чтобы открыть сообщения</string>
+    <string name="ig_lock_unlock">Разблокировать</string>
+    <string name="ig_lock_wrong_passcode">Неверный код</string>
+    <string name="ig_like_undo_message">Лайк поставлен</string>
+    <string name="ig_like_undo_action">Отменить</string>
+    <string name="ig_follow_list_tools">Инструменты списка</string>
+    <string name="ig_nav_move_up">Переместить вверх</string>
+    <string name="ig_nav_move_down">Переместить вниз</string>
+    <string name="theme_accent_blue">Синий Instagram</string>
+    <string name="theme_accent_purple">Фиолетовый</string>
+    <string name="theme_accent_pink">Розовый</string>
+    <string name="theme_accent_red">Красный</string>
+    <string name="theme_accent_orange">Оранжевый</string>
+    <string name="theme_accent_green">Зелёный</string>
+    <string name="theme_accent_teal">Бирюзовый</string>
+    <string name="theme_accent_indigo">Индиго</string>
+    <string name="theme_accent_magenta">Пурпурный</string>
+    <string name="theme_accent_amber">Янтарный</string>
+    <string name="media_info_carousel">Карусель</string>
+    <string name="media_info_original">Оригинал</string>
+    <string name="media_info_duration">Длительность</string>
+    <string name="media_info_codec">Кодек</string>
+    <string name="media_info_audio">Звук</string>
+    <string name="media_info_qualities">Качество</string>
+    <string name="media_info_file_size">Размер файла</string>
+    <string name="media_info_yes">Да</string>
+    <string name="media_info_no">Нет</string>
 </resources>

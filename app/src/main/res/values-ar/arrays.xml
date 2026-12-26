@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="theme_preset_names">
+        <item>كسوف منتصف الليل</item>
+        <item>OLED نقي</item>
+        <item>صقيع القطب</item>
+        <item>ذهبي وردي</item>
+        <item>أعماق المحيط</item>
+        <item>ظلال الغابة</item>
+        <item>كهرمان الغروب</item>
+        <item>حلم الخزامى</item>
+        <item>زهر الكرز</item>
+        <item>نيون سايبر</item>
+        <item>قهوة موكا</item>
+        <item>بنفسجي ملكي</item>
+        <item>نعناع منعش</item>
+        <item>أردوازي برو</item>
+        <item>شعاب مرجانية</item>
+        <item>جليد الشمال</item>
+        <item>الساعة الذهبية</item>
+        <item>أخضر ماتريكس</item>
+        <item>ليلة الجمشت</item>
+        <item>خوخي ناعم</item>
+        <item>رمادي فولاذي</item>
+        <item>فيروزي استوائي</item>
+        <item>نبيذي</item>
+        <item>أزرق سماوي</item>
+        <item>كثبان رملية</item>
+        <item>عاصفة بنفسجية</item>
+        <item>مدينة الزمرد</item>
+        <item>وردي خجول</item>
+        <item>ألياف الكربون</item>
+        <item>الشفق القطبي</item>
+    </string-array>
+</resources>

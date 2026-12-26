@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wp_pick_title">Выберите фото, GIF или короткое видео</string>
+    <string name="wp_picker_failed">Не удалось открыть галерею</string>
+    <string name="wp_too_big_image">Изображение слишком большое (больше %1$d МБ)</string>
+    <string name="wp_too_big_gif">GIF слишком большой (больше %1$d МБ)</string>
+    <string name="wp_too_big_video">Видео слишком большое (больше %1$d МБ)</string>
+    <string name="wp_too_long_video">Видео слишком длинное (больше %1$d секунд)</string>
+    <string name="wp_not_media">Этот файл не фото, не GIF и не видео</string>
+    <string name="wp_import_failed">Не удалось добавить файл</string>
+</resources>

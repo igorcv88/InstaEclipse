@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="igtool_restart_done">O Instagram está reiniciando</string>
+    <string name="igtool_restart_opened">O Instagram não respondeu, então foi aberto. Se já estava aberto, deslize-o para fora em Recentes e abra de novo.</string>
+    <string name="igtool_dexkit_sub">O Instagram busca os hooks de novo na próxima abertura (abertura mais lenta)</string>
+    <string name="igtool_dexkit_not_running">O Instagram não respondeu. Abra o Instagram e tente de novo: só um Instagram aberto pode limpar o próprio cache.</string>
+    <string name="igtool_crashes">Salvar relatórios de falhas pendentes</string>
+    <string name="igtool_crashes_sub">Salva relatórios que o Instagram ainda não conseguiu entregar</string>
+    <plurals name="igtool_crashes_saved">
+        <item quantity="one">%d relatório de falha salvo</item>
+        <item quantity="many">%d relatórios de falhas salvos</item>
+        <item quantity="other">%d relatórios de falhas salvos</item>
+    </plurals>
+    <string name="igtool_crashes_none">Nenhum relatório de falha pendente</string>
+    <string name="igtool_crashes_not_running">O Instagram não respondeu. Ele salva os relatórios pendentes sozinho na próxima vez que abrir.</string>
+    <string name="igtool_crashes_off">Os relatórios de falhas estão desativados (Recursos → App e conta → Relatórios de falhas)</string>
+    <string name="igtool_no_instagram">Nenhum app do Instagram compatível está instalado</string>
+    <string name="links_android">Configurações do Android</string>
+    <string name="links_android_sub">Sem o Shizuku, ative os endereços você mesmo em \"Abrir por padrão\". O Android pode voltar um Instagram modificado para o navegador mais tarde.</string>
+</resources>

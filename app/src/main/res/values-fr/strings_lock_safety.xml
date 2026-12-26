@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Désactiver %1$s ?</string>
+    <string name="lock_safety_ask_message">L\'app InstaEclipse demande de désactiver ce verrou. Saisissez votre code pour l\'autoriser.</string>
+    <string name="lock_safety_turn_off">Désactiver</string>
+    <string name="lock_safety_turned_off">%1$s est désactivé</string>
+    <string name="lock_safety_kept_on">%1$s reste activé</string>
+    <string name="lock_safety_set_first">Définissez d\'abord un code. Le verrou ne fonctionne qu\'avec un code.</string>
+    <string name="lock_safety_not_active">Inactif : définissez d\'abord un code dans Instagram</string>
+    <string name="lock_safety_confirm_in_ig">Saisissez votre code dans Instagram pour le désactiver</string>
+    <string name="lock_safety_open_ig">Ouvrez Instagram pour le désactiver. Votre code vous y sera demandé.</string>
+    <string name="lock_safety_restore_kept">Les verrous activés restent activés. Pour en désactiver un, passez par Instagram, qui demande votre code.</string>
+    <string name="lock_safety_restore_not_active">Une sauvegarde ne contient jamais le code. Les verrous restaurés ne fonctionnent qu\'après avoir défini un code dans Instagram.</string>
+</resources>

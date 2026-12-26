@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_set_up">Ρύθμιση</string>
+    <string name="home_get_vector">Λήψη Vector</string>
+    <string name="home_not_set_up">Δεν έχει ρυθμιστεί ακόμη</string>
+    <string name="home_not_set_up_sub">Το InstaEclipse δεν είναι ακόμη στο Instagram σας. Χρειάζονται λίγα βήματα.</string>
+    <string name="home_not_active">Δεν είναι ακόμη ενεργό στο Instagram</string>
+    <string name="home_not_active_sub">Στο Vector, ανοίξτε το InstaEclipse, επιλέξτε το Instagram και μετά επανεκκινήστε το Instagram.</string>
+    <string name="home_paused">Σε παύση μετά από καταρρεύσεις</string>
+    <string name="home_paused_sub">Οι περισσότερες λειτουργίες είναι κλειστές για να ανοίγει το Instagram. Για να τις ενεργοποιήσετε ξανά, πατήστε παρατεταμένα την καρτέλα Αναζήτηση στο Instagram, ανοίξτε την Επίλυση προβλημάτων και πατήστε Επαναφορά και επανεκκίνηση.</string>
+    <string name="home_repatch_body_shared">Κάντε ξανά patch για να πάρετε όλα όσα έχει αυτή η έκδοση. Παραμένετε συνδεδεμένοι. Μέχρι τότε έχει ένα κλειδί που μπορεί να χρησιμοποιήσει οποιοσδήποτε, οπότε οι ρυθμίσεις από αυτή την εφαρμογή δεν φτάνουν σε αυτό και οι λήψεις είναι σε παύση.</string>
+    <string name="setup_root_steps">1. Εγκαταστήστε το Vector 2.2 ή νεότερο.\n2. Στο Vector, ενεργοποιήστε το InstaEclipse.\n3. Επιλέξτε το Instagram στη λίστα του.\n4. Επανεκκινήστε το Instagram.</string>
+    <string name="get_which_file">Ποιο αρχείο να διαλέξετε</string>
+    <string name="get_which_file_sub">Στο APKMirror, διαλέξτε αυτό για %1$s, τον τύπο που χρησιμοποιεί αυτό το τηλέφωνο. Τα περισσότερα τηλέφωνα θέλουν arm64-v8a.</string>
+    <string name="get_back_to_patcher">Κάντε patch στο αρχείο που κατεβάζετε</string>
+    <string name="get_back_to_patcher_sub">Κατεβάστε το από το APKMirror, μετά γυρίστε πίσω και επιλέξτε το στον patcher. Μην το εγκαταστήσετε εδώ.</string>
+    <string name="get_back_to_patcher_button">Πίσω στον patcher</string>
+    <string name="get_next_patch">Επόμενο: patch στο Instagram</string>
+    <string name="get_next_patch_sub">Χωρίς root, το InstaEclipse λειτουργεί μόνο μετά από αυτό το βήμα.</string>
+    <string name="patch_done_menu">Μετά ανοίξτε το μενού</string>
+    <string name="patch_done_menu_sub">Στο Instagram, πατήστε παρατεταμένα την καρτέλα Αναζήτηση (μεγεθυντικός φακός).</string>
+    <string name="setup_framework_alt">Το τηλέφωνό μου έχει root</string>
+</resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="qa_json_too_large">Diese Datei kann nicht gelesen werden. Eine Einstellungsdatei darf höchstens 200.000 Zeichen haben.</string>
+    <string name="qa_dl_bad_request">die ausgewählten Medien konnten nicht gelesen werden</string>
+    <string name="qa_dl_save_failed">die Datei konnte nicht gespeichert werden</string>
+    <string name="qa_export_failed">der Export konnte nicht abgeschlossen werden</string>
+    <string name="qa_translate_chooser">Übersetzen</string>
+    <string name="qa_hue_a11y">Farbton, %1$s</string>
+    <string name="qa_companion_unreachable">Die InstaEclipse-App ist nicht erreichbar. Installiere oder öffne InstaEclipse und versuche es dann erneut.</string>
+    <string name="qa_companion_busy">InstaEclipse ist gerade beschäftigt. Versuche es gleich noch einmal.</string>
+    <string name="qa_companion_failed">InstaEclipse konnte das nicht ausführen. Versuche es erneut.</string>
+    <string name="qa_companion_denied">InstaEclipse hat das nicht erlaubt. Öffne InstaEclipse und prüfe, ob dieses Instagram freigegeben ist.</string>
+    <string name="qa_companion_open_screen">Geh zurück zu diesem Bildschirm und versuche es erneut.</string>
+    <string name="qa_companion_bad_request">Diese Anfrage konnte nicht gelesen werden. Versuche es erneut.</string>
+    <string name="qa_ig_no_answer">Instagram hat nicht geantwortet. Öffne Instagram und versuche es erneut.</string>
+    <string name="qa_config_none">Instagram hat noch keine Entwicklerkonfiguration. Importiere zuerst eine.</string>
+    <string name="qa_config_export_failed">Instagram konnte seine Entwicklerkonfiguration nicht lesen.</string>
+    <string name="qa_ig_follow_words">Folgen|Ebenfalls folgen|Zurückfolgen</string>
+    <string name="qa_ig_message">Nachricht</string>
+    <string name="qa_ig_edit_profile">Profil bearbeiten</string>
+    <string name="qa_ig_share_profile">Profil teilen</string>
+    <string name="qa_ig_options_words">Optionen|Weitere Optionen</string>
+    <string name="qa_ig_note_prompt">Heutige Stimmung...</string>
+    <string name="qa_legacy_hide_save">Speichern überall ausblenden</string>
+    <string name="qa_legacy_hide_save_sub">Älterer Schalter. Entfernt den Speichern-Button bei allen Beiträgen, wie beide Speichern-Zeilen oben.</string>
+    <string name="qa_legacy_hide_repost">Reposten überall ausblenden</string>
+    <string name="qa_legacy_hide_repost_sub">Älterer Schalter. Entfernt den Reposten-Button bei allen Beiträgen, wie beide Reposten-Zeilen oben.</string>
+    <string name="qa_legacy_highlights">Highlights ausblenden (älterer Schalter)</string>
+    <string name="qa_legacy_highlights_sub">Älterer Schalter. Wirkt wie Highlights-Leiste ausblenden oben.</string>
+    <string name="qa_legacy_chat_calls">Anruf-Buttons ausblenden (älterer Schalter)</string>
+    <string name="qa_legacy_chat_calls_sub">Älterer Schalter. Wirkt wie Anruf-Buttons ausblenden unter Weitere Optionen.</string>
+</resources>

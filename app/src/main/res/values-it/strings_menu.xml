@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="menu_chip_instagram">Instagram %1$s</string>
-    <string name="menu_chip_active">%1$d/%2$d attive</string>
-    <string name="menu_inactive_all_good">Tutte le funzioni attivate funzionano su questa versione di Instagram.</string>
-    <string name="menu_inactive_hint">Queste sono attivate, ma non sono riuscite ad agganciarsi a questa versione di Instagram:</string>
+    <string name="feat_group_browsing">Navigazione</string>
+    <string name="feat_group_messages">Messaggi</string>
+    <string name="menu_lock_hidden">Blocco e chat nascoste</string>
+    <string name="menu_hidden_chats">Chat nascoste</string>
+    <string name="menu_explore_search">Esplora e ricerca</string>
+    <string name="ig_dialog_unsent_clear_all">Cancella tutti i messaggi annullati</string>
+    <string name="ig_dialog_unsent_clear_all_confirm">Eliminare i messaggi annullati salvati di tutte le chat? Non si può annullare.</string>
+    <string name="ig_menu_open_full_settings">Apri tutte le impostazioni</string>
+    <string name="menu_health_title">Stato delle funzioni</string>
 </resources>

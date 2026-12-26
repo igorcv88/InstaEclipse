@@ -46,17 +46,17 @@ public class PatchInstallReceiver extends BroadcastReceiver {
                     try {
                         context.startActivity(confirm);
                     } catch (Throwable t) {
-                        ModuleLog.line("(IE|Patch) could not open the installer: " + t);
+                        ModuleLog.line("(InstaEclipse | Patch) could not open the installer: " + t);
                     }
                 }
                 break;
             case PackageInstaller.STATUS_SUCCESS:
-                ModuleLog.line("(IE|Patch) install succeeded");
+                ModuleLog.line("(InstaEclipse | Patch) install succeeded");
                 IeToast.makeText(context, context.getString(R.string.patch_install_success), Toast.LENGTH_LONG).show();
                 dispatch(true, null);
                 break;
             default:
-                ModuleLog.line("(IE|Patch) install failed: " + status + " " + message);
+                ModuleLog.line("(InstaEclipse | Patch) install failed: " + status + " " + message);
                 IeToast.makeText(context,
                         context.getString(R.string.patch_install_failed, message == null ? "" : message),
                         Toast.LENGTH_LONG).show();

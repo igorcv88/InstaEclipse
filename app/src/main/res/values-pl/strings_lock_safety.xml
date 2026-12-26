@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Wyłączyć: %1$s?</string>
+    <string name="lock_safety_ask_message">Aplikacja InstaEclipse poprosiła o wyłączenie tej blokady. Wpisz kod, aby na to pozwolić.</string>
+    <string name="lock_safety_turn_off">Wyłącz</string>
+    <string name="lock_safety_turned_off">%1$s: wyłączone</string>
+    <string name="lock_safety_kept_on">%1$s: nadal włączone</string>
+    <string name="lock_safety_set_first">Najpierw ustaw kod. Blokada działa dopiero po jego ustawieniu.</string>
+    <string name="lock_safety_not_active">Nieaktywne: najpierw ustaw kod w Instagramie</string>
+    <string name="lock_safety_confirm_in_ig">Wpisz kod w Instagramie, aby to wyłączyć</string>
+    <string name="lock_safety_open_ig">Otwórz Instagram, aby to wyłączyć. Tam pojawi się prośba o kod.</string>
+    <string name="lock_safety_restore_kept">Włączone blokady pozostają włączone. Aby wyłączyć którąś, użyj Instagrama, który poprosi o kod.</string>
+    <string name="lock_safety_restore_not_active">Kopia zapasowa nigdy nie zawiera kodu. Przywrócone blokady działają dopiero po ustawieniu kodu w Instagramie.</string>
+</resources>

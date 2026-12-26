@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="patch_after">אחרי ההתקנה</string>
+    <string name="patch_clean">ניקוי שאריות</string>
+    <string name="patch_clean_sub">מוחק את קובצי העבודה אחרי שאינסטגרם מותקן. נשמרים אם זה נכשל, כדי לנסות שוב.</string>
+    <string name="patch_delete_original">מחיקת קובץ אינסטגרם המקורי</string>
+    <string name="patch_delete_original_sub">הקובץ שבחרת, אחרי שאינסטגרם מותקן</string>
+    <string name="patch_keep_copy">שמירת עותק של הקובץ המתוקן</string>
+    <string name="patch_clear_files">ניקוי קובצי הכלי</string>
+    <string name="patch_clear_size">%1$s בשימוש</string>
+    <string name="patch_clear_none">אין מה לנקות</string>
+    <string name="patch_clear">ניקוי</string>
+    <string name="patch_cleared">פונו %1$s</string>
+    <string name="patch_original_kept">לא ניתן למחוק את הקובץ המקורי. אפשר למחוק אותו בעצמך.</string>
+    <string name="patch_started">התיקון התחיל</string>
+    <string name="patch_pill_wait">מתקן…</string>
+    <string name="patch_pill_installing">מתקין %1$d%%</string>
+    <string name="patch_pill_installing_wait">מתקין…</string>
+</resources>

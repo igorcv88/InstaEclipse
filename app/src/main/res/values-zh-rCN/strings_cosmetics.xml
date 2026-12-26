@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cos_title">装扮</string>
+    <string name="cos_hint">Instagram 的外观与动效：角色、点赞、快拍光环、字体和表情。</string>
+    <string name="cos_characters">角色</string>
+    <string name="cos_studio_hint">先选位置，再选卡片。按住卡片即可看到它动起来，和 Instagram 里一样。</string>
+    <string name="cos_show_in">显示于</string>
+    <string name="cos_like_in_instagram">Instagram 自带的点赞动画请在 Instagram 内的菜单中「装扮」里选择。</string>
+</resources>

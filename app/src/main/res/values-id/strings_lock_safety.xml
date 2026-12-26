@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_safety_ask_title">Matikan %1$s?</string>
+    <string name="lock_safety_ask_message">Aplikasi InstaEclipse meminta kunci ini dimatikan. Masukkan kode sandi untuk mengizinkannya.</string>
+    <string name="lock_safety_turn_off">Matikan</string>
+    <string name="lock_safety_turned_off">%1$s mati</string>
+    <string name="lock_safety_kept_on">%1$s tetap aktif</string>
+    <string name="lock_safety_set_first">Atur kode sandi dulu. Kunci hanya berfungsi setelah kode diatur.</string>
+    <string name="lock_safety_not_active">Tidak aktif: atur kode sandi di Instagram dulu</string>
+    <string name="lock_safety_confirm_in_ig">Masukkan kode sandi di Instagram untuk mematikannya</string>
+    <string name="lock_safety_open_ig">Buka Instagram untuk mematikannya. Kode sandi akan diminta di sana.</string>
+    <string name="lock_safety_restore_kept">Kunci yang aktif tetap aktif. Untuk mematikannya, gunakan Instagram, yang meminta kode sandi.</string>
+    <string name="lock_safety_restore_not_active">Cadangan tidak pernah membawa kode sandi. Kunci yang dipulihkan baru berfungsi setelah Anda mengatur kode di Instagram.</string>
+</resources>

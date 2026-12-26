@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ig_glass_nav_size">Tamaño de la barra</string>
+    <string name="ig_glass_nav_height">Altura</string>
+    <string name="ig_glass_nav_width">Ancho</string>
+    <string name="ig_glass_nav_lens">Pestaña seleccionada</string>
+    <string name="ig_glass_nav_reset">Restablecer</string>
+</resources>

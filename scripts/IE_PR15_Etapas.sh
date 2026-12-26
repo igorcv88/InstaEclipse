@@ -83,11 +83,13 @@ dump_screen_state() {
     su -c "rm -f $xml" </dev/null 2>/dev/null
 }
 
+HAS_CLI_STAGES=0
+[ "$#" -gt 0 ] && HAS_CLI_STAGES=1
 SELECTED_STAGES=" $* "
 stage_wanted() {
     local num="$1"
     local prompt="$2"
-    if [ "$#" -ge 2 ] && [ "${SELECTED_STAGES# }" != "" ]; then
+    if [ "$HAS_CLI_STAGES" = "1" ]; then
         case "$SELECTED_STAGES" in
             *" $num "*|*" all "*) return 0 ;;
             *) return 1 ;;
@@ -197,7 +199,7 @@ run_direct_stage() {
 
 : >"$txt"
 {
-    echo "collector=pr15-etapas-r3"
+    echo "collector=pr15-etapas-r4"
     echo "timestamp=$(date '+%Y-%m-%d %H:%M:%S')"
     su -c 'dumpsys package com.instagram.android 2>/dev/null' </dev/null | awk '/versionCode=|versionName=/{sub(/^ +/,""); sub(/ minSdk.*/,""); print; if (++n>=2) exit}'
     su -c 'dumpsys package ps.reso.instaeclipse 2>/dev/null' </dev/null | awk '/versionCode=|versionName=/{sub(/^ +/,""); sub(/ minSdk.*/,""); print; if (++n>=2) exit}'
@@ -207,7 +209,7 @@ run_direct_stage() {
     su -c "grep -hE '(glass|download|full_screen|theme|oled|permanent|unsent)' /data/user/0/ps.reso.instaeclipse/shared_prefs/*.xml 2>/dev/null | grep -v 'browser_download_url' | head -n 80" </dev/null || echo "(prefs indisponível)"
 } >>"$txt"
 
-printf '\n=== Coletor InstaEclipse PR15 por Etapas Independentes (r3) ===\n'
+printf '\n=== Coletor InstaEclipse PR15 por Etapas Independentes (r4) ===\n'
 printf 'Dica: você também pode passar os números direto, ex: bash ~/IE_PR15_Etapas.sh 7\n'
 
 if stage_wanted 1 "1) Feed / Posts (botão de download + barra superior + indicador inferior)"; then

@@ -29,10 +29,14 @@ public class SheetViewportTest {
     }
 
     @Test public void profileBandsUseTheSameWindowOrigin() {
-        assertEquals(-313f, GlassTopBarHook.edgeOffset(128, 441), 0f);
-        assertEquals(-145f, GlassTopBarHook.edgeOffset(296, 441), 0f);
-        assertEquals(-168f, GlassTopBarHook.edgeOffset(128, 296), 0f);
-        assertEquals(0f, GlassTopBarHook.edgeOffset(441, 441), 0f);
+        int margin = 96;
+        assertEquals(313f, GlassTopBarHook.sampleY(128 - margin, 441, 0) - margin, 0f);
+        assertEquals(145f, GlassTopBarHook.sampleY(296 - margin, 441, 0) - margin, 0f);
+        // An avatar 64 px below the inbox title stays below it.
+        assertEquals(232f, GlassTopBarHook.sampleY(128 - margin, 296, 0) + 64 - margin, 0f);
+        // An attached row scrolled up by 207 px overlaps the tabs by 62 px.
+        assertEquals(-62f, GlassTopBarHook.sampleY(296 - margin, 441 - 207, 0) - margin, 0f);
+        assertEquals(0f, GlassTopBarHook.sampleY(441, 441, 0), 0f);
     }
 
     @Test public void onlyRightAlignedProfilePopupMatches() {

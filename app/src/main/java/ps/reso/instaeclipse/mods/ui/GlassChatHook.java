@@ -697,6 +697,21 @@ public final class GlassChatHook {
         private static final RectF rect = new RectF();
         private static final Paint pillBase = new Paint(Paint.ANTI_ALIAS_FLAG);
         private static int depth;
+        private static View inbox;
+        private static Canvas inboxCanvas;
+
+        private static void inboxFill(XC_MethodHook.MethodHookParam param) {
+            if (inbox == null || param.thisObject != inboxCanvas || !(param.args[4] instanceof Paint p)
+                    || p.getStyle() != Paint.Style.FILL || p.getShader() != null || p.getColorFilter() != null
+                    || p.getColor() != 0xff0c1014 || (float) param.args[0] > 1f || (float) param.args[1] > 1f
+                    || (float) param.args[2] < inbox.getWidth() - 1f
+                    || (float) param.args[3] < inbox.getHeight() - 1f) return;
+            Paint black = new Paint(p);
+            black.setColor(Color.BLACK);
+            param.args[4] = black;
+            GlassProbe.record("inboxOLED", inbox, null);
+        }
+
         private static boolean drawing;
         private static boolean curDark;
         private static int curColor;
@@ -715,15 +730,33 @@ public final class GlassChatHook {
                 XposedBridge.hookMethod(acv.getDeclaredMethod("dispatchDraw", Canvas.class), new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (!on() || !(param.thisObject instanceof View v) || Thread.currentThread() != MAIN) return;
-                        if (!isHeaderCompose(v)) return;
                         JitGuard.tick(param.method);
+                        if (!(param.thisObject instanceof View v) || Thread.currentThread() != MAIN) return;
+                        if (inbox != null) {
+                            param.setObjectExtra("ie_outer_inbox", inbox);
+                            param.setObjectExtra("ie_outer_canvas", inboxCanvas);
+                            inbox = null;
+                            inboxCanvas = null;
+                        }
+                        if (FeatureFlags.themeOledSurfaces && GlassTopBarHook.inboxListContains(v)
+                                && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()) {
+                            inbox = v;
+                            inboxCanvas = (Canvas) param.args[0];
+                            param.setObjectExtra("ie_inbox", Boolean.TRUE);
+                            return;
+                        }
+                        if (!on() || !isHeaderCompose(v)) return;
                         if (depth++ == 0) begin(v);
                         param.setObjectExtra("ie_hdr", Boolean.TRUE);
                     }
 
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
+                        JitGuard.tick(param.method);
+                        if (param.getObjectExtra("ie_inbox") != null || param.getObjectExtra("ie_outer_inbox") != null) {
+                            inbox = (View) param.getObjectExtra("ie_outer_inbox");
+                            inboxCanvas = (Canvas) param.getObjectExtra("ie_outer_canvas");
+                        }
                         if (param.getObjectExtra("ie_hdr") == null) return;
                         if (depth > 0 && --depth == 0) end();
                     }
@@ -746,8 +779,10 @@ public final class GlassChatHook {
                 XposedBridge.hookMethod(rt, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
                         JitGuard.tick(param.method);
+                        if (Thread.currentThread() != MAIN || drawing) return;
+                        if (inbox != null) inboxFill(param);
+                        if (depth == 0) return;
                         if (swap((Canvas) param.thisObject, param.args)) param.setResult(null);
                     }
                 });

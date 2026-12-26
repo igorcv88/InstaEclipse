@@ -17,7 +17,7 @@ PRIV="$(su -c 'mktemp -d /data/local/tmp/ie-diag.XXXXXX' </dev/null | tr -d '\r'
 case "$PRIV" in /data/local/tmp/ie-diag.??????) ;; *) echo 'Falha ao criar pasta temporaria.'; exit 1 ;; esac
 
 OLD_TRACE="$(su -c 'getprop log.tag.IEDirectTrace' </dev/null | tr -d '\r')"
-OLD_TRACE="${OLD_TRACE//[^a-zA-Z]/}"
+case "$OLD_TRACE" in *[!a-zA-Z0-9_.-]*) su -c "rm -rf $PRIV"; echo 'Valor de trace inesperado'; exit 1 ;; esac
 DONE=
 HELPER="$(mktemp)"
 finish() {
@@ -34,7 +34,8 @@ trap finish EXIT
 trap 'exit 130' INT TERM HUP
 : > "$OUT" || exit 1
 cat > "$HELPER" <<'PYTHON'
-import collections, os, re, subprocess, sys, time
+import collections, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 base = Path(sys.argv[1])
@@ -82,7 +83,9 @@ def events(lines, direct):
     aliases = {}
     for line in lines:
         if 'IEGeometry' in line and ' IEgeo ' in line:
-            yield line.split(' IEgeo ',1)[1].strip()
+            data = line.split(' IEgeo ',1)[1].strip()
+            if re.fullmatch(r'[0-9]+ (?:story|storyCard|storySheet|profile|inbox|inboxOLED|menu|reel) [\w.,= /$-]+',data):
+                yield data
         elif direct and 'IEDirectTrace' in line:
             parts = []
             for k,v in re.findall(r'\b(thread|part|stage|result|source|reason|retry|observed|from_me|allowed|event|status|hide_dm|hide_visual|item)=([\w.-]{1,64})\b',line):
@@ -107,7 +110,7 @@ def collect(label, target, direct):
                 win = run('dumpsys','window','windows')
                 focus = any(pkg in line and re.search('mCurrentFocus|mFocusedApp|mTopFocusedWindow',line) for line in win.splitlines())
                 if not focus:
-                    focus = any(pkg in line and 'ResumedActivity' in line for line in run('dumpsys','activity','activities').splitlines())
+                    focus = any(pkg in line and 'resumedactivity' in line.lower() for line in run('dumpsys','activity','activities').splitlines())
                 if focus:
                     rows = tree(run('dumpsys','activity',pkg))
                     if rows:
@@ -140,12 +143,28 @@ def collect(label, target, direct):
     print('events=',len(logs))
     for entry in logs:
         print(entry)
-    print('module_delta_bytes=',mod.stat().st_size-start if mod.exists() and start is not None else 'unknown')
+    try:
+        size = mod.stat().st_size
+        begin = start if start is not None and size >= start else 0
+        print('module_delta_bytes=',size-begin,'rotated_or_new=',begin == 0)
+        counts = collections.Counter()
+        with mod.open('rb') as f:
+            f.seek(begin)
+            for line in f:
+                tag = re.search(rb'InstaEclipse [|] (Glass\w+|FullScreenStories|SeenAfterKeep|Theme)',line)
+                if tag:
+                    error = re.search(rb'\b[A-Za-z]+(?:Exception|Error)\b',line)
+                    counts[(tag[1].decode(),error[0].decode() if error else 'event')] += 1
+        print('module_events=',dict(counts))
+    except OSError as e:
+        print('module_error=',type(e).__name__)
     gfx = run('dumpsys','gfxinfo',pkg)
     for line in gfx.splitlines():
         if re.match(r'\s*(Total frames rendered|Janky frames|9[059]th percentile)',line):
             print('cumulative',line.strip())
     status = 'alvo encontrado' if best else 'INCOMPLETA: alvo ausente'
+    if not direct and not logs:
+        status += ' | SEM TELEMETRIA DE GEOMETRIA'
     if direct and not any('stage=seen' in l for l in logs):
         status += ' | SEM EVENTO DE VISUALIZACAO'
     msg = f'{status} | amostras VH={count} | eventos={len(logs)} | falhas={dict(errors)}'
@@ -160,6 +179,16 @@ if __name__ == '__main__':
         for key in ('size','density'):
             print(run('wm',key).strip())
         print('trace=',run('getprop','log.tag.IEDirectTrace').strip())
+        try:
+            prefs = ET.parse(mod.parents[1]/'shared_prefs'/'instaeclipse_prefs.xml')
+            for node in prefs.getroot():
+                key = node.get('name','')
+                if (node.tag == 'boolean' and node.get('value') in ('true','false')
+                        and re.fullmatch(r'[a-zA-Z_]{2,55}',key)
+                        and re.search('glass|theme|oled|story|ghost|view_once|direct',key,re.I)):
+                    print(key,node.get('value'))
+        except (OSError, ET.ParseError) as e:
+            print('prefs_error=',type(e).__name__)
     else:
         collect(sys.argv[2],sys.argv[3],sys.argv[4]=='direct')
 PYTHON

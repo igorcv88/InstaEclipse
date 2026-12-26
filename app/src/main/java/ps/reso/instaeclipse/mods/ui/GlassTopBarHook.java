@@ -60,6 +60,18 @@ public final class GlassTopBarHook {
     /** Any of the three glass top bars (Home, Explore, Profile). */
     static boolean on() { return homeOn() || exploreOn() || profileOn(); }
 
+    static boolean inboxListContains(View view) {
+        if (!homeOn() || view.getWidth() < view.getRootView().getWidth() * .8f
+                || view.getHeight() < view.getRootView().getHeight() * .35f) return false;
+        for (PageBar bar : PageBar.all.values()) {
+            if (bar.kind != PageBar.INBOX || bar.restored) continue;
+            View list = bar.watchRef.get(), top = bar.topRef.get();
+            if (list != null && top != null && top.isShown() && view.isShown()
+                    && (view == list || inside(view, list))) return true;
+        }
+        return false;
+    }
+
     static boolean homeOn() { return FeatureFlags.glassTopBar && Build.VERSION.SDK_INT >= 31; }
 
     static boolean exploreOn() { return FeatureFlags.glassExploreBar && Build.VERSION.SDK_INT >= 31; }
@@ -84,6 +96,8 @@ public final class GlassTopBarHook {
                 PageBar.resolveIds(a.getResources(), pkg);
                 idsResolved = true;
             }
+            if (homeOn() && FeatureFlags.themeOledSurfaces)
+                GlassChatHook.ComposeHeaderFills.install(a.getClassLoader());
             View panel = panelId != 0 ? a.findViewById(panelId) : null;
             // Profiles opened over everything else (ModalActivity) have no main panel.
             View root = a.findViewById(android.R.id.content);

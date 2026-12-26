@@ -68,6 +68,26 @@ public final class ComposeChatRows {
     private static Method visibleRows;
     private static Class<?> function1;
     private static boolean searched;
+    private static int anchorLookupId;
+    private static final int[] SCREEN_ORIGIN = new int[2];
+
+    // Main-thread reusable Function1 proxy + reflection caches to avoid per-frame allocations.
+    private static Class<?> cachedFilterClass;
+    private static Object cachedFilter;
+    private static Predicate<Object> activePredicate;
+    private static List<Object> activeAsked;
+    private static final java.util.Map<Class<?>, PlaceFields> PLACE_FIELDS = new java.util.HashMap<>();
+    private static final java.util.Map<Class<?>, Field[]> MESSAGE_STRING_FIELDS = new java.util.HashMap<>();
+
+    private static final class PlaceFields {
+        final Field rectField;
+        final Field[] stringFields;
+
+        PlaceFields(Field rectField, Field[] stringFields) {
+            this.rectField = rectField;
+            this.stringFields = stringFields;
+        }
+    }
 
     private ComposeChatRows() {}
 
@@ -124,7 +144,11 @@ public final class ComposeChatRows {
 
     @SuppressLint("DiscouragedApi")
     private static Object lookupOf(View host) {
-        int id = host.getResources().getIdentifier("direct_thread_row_anchor_lookup", "id", host.getContext().getPackageName());
+        int id = anchorLookupId;
+        if (id == 0) {
+            id = host.getResources().getIdentifier("direct_thread_row_anchor_lookup", "id", host.getContext().getPackageName());
+            anchorLookupId = id;
+        }
         Object tag = id != 0 ? host.getTag(id) : null;
         return visibleRows.getDeclaringClass().isInstance(tag) ? tag : null;
     }
@@ -134,39 +158,60 @@ public final class ComposeChatRows {
         try {
             Object lookup = lookupOf(host);
             if (lookup == null) return Collections.emptyList();
-            int[] origin = new int[2];
-            host.getLocationOnScreen(origin);
-            return rows(lookup, visibleRows, function1, wanted, origin[1]);
+            host.getLocationOnScreen(SCREEN_ORIGIN);
+            return rows(lookup, visibleRows, function1, wanted, SCREEN_ORIGIN[1]);
         } catch (Throwable ignored) { return Collections.emptyList(); }
+    }
+
+    private static Object filterProxy(Class<?> function1Class) {
+        if (cachedFilter != null && cachedFilterClass == function1Class) return cachedFilter;
+        Object proxy = Proxy.newProxyInstance(function1Class.getClassLoader(), new Class<?>[]{function1Class},
+                (p, method, args) -> {
+                    switch (method.getName()) {
+                        case "invoke":
+                            Predicate<Object> pred = activePredicate;
+                            boolean yes = pred != null && pred.test(args[0]);
+                            if (yes && activeAsked != null) activeAsked.add(args[0]);
+                            return yes;
+                        case "equals": return p == args[0];
+                        case "hashCode": return System.identityHashCode(p);
+                        default: return "IEVisibleRows";
+                    }
+                });
+        cachedFilterClass = function1Class;
+        cachedFilter = proxy;
+        return proxy;
     }
 
     static List<Row> rows(Object lookup, Method visibleRows, Class<?> function1, Predicate<Object> wanted, float originY)
             throws ReflectiveOperationException {
-        List<Object> asked = new ArrayList<>();
-        Object filter = Proxy.newProxyInstance(function1.getClassLoader(), new Class<?>[]{function1}, (proxy, method, args) -> {
-            switch (method.getName()) {
-                case "invoke":
-                    boolean yes = wanted.test(args[0]);
-                    if (yes) asked.add(args[0]);
-                    return yes;
-                case "equals": return proxy == args[0];
-                case "hashCode": return System.identityHashCode(proxy);
-                default: return "IEVisibleRows";
-            }
-        });
-        List<Row> rows = new ArrayList<>();
+        List<Object> asked = new ArrayList<>(4);
+        Predicate<Object> prevPred = activePredicate;
+        List<Object> prevAsked = activeAsked;
+        activePredicate = wanted;
+        activeAsked = asked;
+        List<?> places;
+        try {
+            places = (List<?>) visibleRows.invoke(lookup, filterProxy(function1));
+        } finally {
+            activePredicate = prevPred;
+            activeAsked = prevAsked;
+        }
+        if (places == null || places.isEmpty()) return Collections.emptyList();
+        List<Row> rows = new ArrayList<>(places.size());
         int next = 0;
-        for (Object place : (List<?>) visibleRows.invoke(lookup, filter)) {
-            RectF bounds = null;
-            List<String> ids = new ArrayList<>();
-            for (Field f : SafeReflect.fields(place.getClass())) {
-                if (Modifier.isStatic(f.getModifiers())) continue;
-                f.setAccessible(true);
-                Object v = f.get(place);
-                if (v instanceof RectF r) bounds = r;
-                else if (v instanceof String s && !s.isEmpty()) ids.add(s);
-            }
+        for (int pIdx = 0; pIdx < places.size(); pIdx++) {
+            Object place = places.get(pIdx);
+            if (place == null) continue;
+            PlaceFields pf = placeFields(place.getClass());
+            if (pf.rectField == null) continue;
+            RectF bounds = (RectF) pf.rectField.get(place);
             if (bounds == null) continue;
+            List<String> ids = new ArrayList<>(pf.stringFields.length);
+            for (Field f : pf.stringFields) {
+                Object v = f.get(place);
+                if (v instanceof String s && !s.isEmpty()) ids.add(s);
+            }
             // Same order as asked; a message whose row is cut off completely has no place.
             for (int i = next; i < asked.size(); i++) {
                 if (!hasId(asked.get(i), ids)) continue;
@@ -176,6 +221,26 @@ public final class ComposeChatRows {
             }
         }
         return rows;
+    }
+
+    private static PlaceFields placeFields(Class<?> placeClass) {
+        PlaceFields cached = PLACE_FIELDS.get(placeClass);
+        if (cached != null) return cached;
+        Field rect = null;
+        List<Field> strings = new ArrayList<>(4);
+        for (Field f : SafeReflect.fields(placeClass)) {
+            if (Modifier.isStatic(f.getModifiers())) continue;
+            if (f.getType() == RectF.class && rect == null) {
+                f.setAccessible(true);
+                rect = f;
+            } else if (f.getType() == String.class) {
+                f.setAccessible(true);
+                strings.add(f);
+            }
+        }
+        PlaceFields pf = new PlaceFields(rect, strings.toArray(new Field[0]));
+        PLACE_FIELDS.put(placeClass, pf);
+        return pf;
     }
 
     /** True when both lists hold the same messages at the same places. */
@@ -190,14 +255,28 @@ public final class ComposeChatRows {
 
     /** True when {@code message} carries one of {@code ids} (its id or the client's id for it). */
     private static boolean hasId(Object message, List<String> ids) throws IllegalAccessException {
-        for (Class<?> c = message.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+        if (message == null || ids.isEmpty()) return false;
+        Field[] fields = messageStringFields(message.getClass());
+        for (Field f : fields) {
+            Object v = f.get(message);
+            if (v != null && ids.contains(v)) return true;
+        }
+        return false;
+    }
+
+    private static Field[] messageStringFields(Class<?> messageClass) {
+        Field[] cached = MESSAGE_STRING_FIELDS.get(messageClass);
+        if (cached != null) return cached;
+        List<Field> strings = new ArrayList<>(16);
+        for (Class<?> c = messageClass; c != null && c != Object.class; c = c.getSuperclass()) {
             for (Field f : SafeReflect.fields(c)) {
                 if (Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
                 f.setAccessible(true);
-                Object v = f.get(message);
-                if (v != null && ids.contains(v)) return true;
+                strings.add(f);
             }
         }
-        return false;
+        Field[] arr = strings.toArray(new Field[0]);
+        MESSAGE_STRING_FIELDS.put(messageClass, arr);
+        return arr;
     }
 }

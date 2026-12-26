@@ -390,7 +390,7 @@ final class ComposeLazyRowExpander {
             if (vf == null) return;
             Object raw = vf.get(measureResult);
             if (!(raw instanceof List<?> items) || items.isEmpty()) return;
-            Map<String, Integer> next = new HashMap<>(4);
+            Map<String, Integer> next = null;
             for (int i = 0; i < items.size(); i++) {
                 Object it = items.get(i);
                 if (it == null || !kf.getDeclaringClass().isInstance(it)) continue;
@@ -408,13 +408,16 @@ final class ComposeLazyRowExpander {
                     } else if (tokStart >= 0) {
                         if (j - tokStart >= 10) {
                             String id = s.substring(tokStart, j);
-                            if (TARGETS.containsKey(id)) next.put(id, sz);
+                            if (TARGETS.containsKey(id)) {
+                                if (next == null) next = new HashMap<>(4);
+                                next.put(id, sz);
+                            }
                         }
                         tokStart = -1;
                     }
                 }
             }
-            liveSizes = next;
+            liveSizes = next != null ? next : Collections.emptyMap();
         } catch (Throwable ignored) {}
     }
 
@@ -686,8 +689,10 @@ final class ComposeLazyRowExpander {
                         @Override protected void afterHookedMethod(MethodHookParam param) {
                             JitGuard.tick(param.method);
                             if (FeatureFlags.directMediaLibrary && param.thisObject != null) {
-                                activeLazyState = new WeakReference<>(param.thisObject);
-                                updateLiveSizes(param.args[0]);
+                                if (activeLazyState.get() != param.thisObject) {
+                                    activeLazyState = new WeakReference<>(param.thisObject);
+                                }
+                                if (!TARGETS.isEmpty()) updateLiveSizes(param.args[0]);
                             }
                         }
                     });

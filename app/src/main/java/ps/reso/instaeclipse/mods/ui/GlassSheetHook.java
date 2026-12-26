@@ -1155,6 +1155,8 @@ public final class GlassSheetHook {
 
     /** Glass background of one bottom sheet, wired live to {@link GlassConfig.Surface#SHEETS}. */
     static final class SheetGlass extends Drawable {
+        WeakReference<View> popupPage;
+        private boolean enabled() { return popupPage == null ? GlassSheetHook.on() : GlassMenuHook.on(); }
         final int color;
         private final WeakReference<View> host;
         private final float radius, density;
@@ -1264,7 +1266,7 @@ public final class GlassSheetHook {
         public void draw(Canvas c) {
             View v = host.get();
             Rect b = getBounds();
-            if (!on() || v == null || b.isEmpty() || drawing || !c.isHardwareAccelerated()) {
+            if (!enabled() || v == null || b.isEmpty() || drawing || !c.isHardwareAccelerated()) {
                 if (!softwareLogged && on() && v != null && !b.isEmpty() && !drawing) {
                     softwareLogged = true;
                     ModuleLog.line(TAG + "sheet drawn without glass: canvas not hardware accelerated");
@@ -1282,7 +1284,7 @@ public final class GlassSheetHook {
             boolean solidStyle = p.style == GlassConfig.Style.SOLID;
 
             rect.set(b);
-            rect.bottom += radius;
+            if (popupPage == null) rect.bottom += radius;
 
             v.getLocationInWindow(loc);
             drawnX = loc[0];
@@ -1342,7 +1344,7 @@ public final class GlassSheetHook {
             int w = b.width(), h = b.height();
             int m = lens ? Math.round(GlassLook.MARGIN_DP * density) : 0;
             int key = (p.effectFingerprint() * 31) ^ (lens ? 1 : 0);
-            int under = Math.round(radius);
+            int under = popupPage == null ? Math.round(radius) : 0;
             boolean moved = false;
             if (lens) {
                 try {
@@ -1380,7 +1382,18 @@ public final class GlassSheetHook {
             RecordingCanvas rc = blur.beginRecording(bw, bh);
             try {
                 rc.drawColor(opaque);
-                GlassLook.drawBehindPath(rc, v, ox, oy, bw, bh, other, backdrop);
+                if (popupPage == null) {
+                    GlassLook.drawBehindPath(rc, v, ox, oy, bw, bh, other, backdrop);
+                } else {
+                    // Different windows have independent origins. Use screen space for both.
+                    View page = popupPage.get();
+                    if (page == null || !page.isAttachedToWindow() || page.getRootView() == v.getRootView()) return false;
+                    v.getLocationOnScreen(loc);
+                    page.getLocationOnScreen(other);
+                    rc.translate(other[0] - loc[0] - b.left + m - page.getScrollX(),
+                            other[1] - loc[1] - b.top + m - page.getScrollY());
+                    GlassLook.drawSkippingVideo(rc, page);
+                }
             } finally {
                 blur.endRecording();
             }

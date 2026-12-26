@@ -39,6 +39,13 @@ public class SheetViewportTest {
         assertEquals(0f, GlassTopBarHook.sampleY(441, 441, 0), 0f);
     }
 
+    @Test public void analysisIsCompactAndLeftAnchored() {
+        org.junit.Assert.assertTrue(GlassMenuHook.analysisMenu(1440,0,900,526,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,0,900,1704,272,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,0,900,526,600,296,3));
+        org.junit.Assert.assertFalse(GlassMenuHook.analysisMenu(1440,810,630,1704,296,296,3));
+    }
+
     @Test public void onlyRightAlignedProfilePopupMatches() {
         org.junit.Assert.assertTrue(GlassMenuHook.rightMenu(1440,810,630,1704,296,296,3));
         org.junit.Assert.assertFalse(GlassMenuHook.rightMenu(1440,0,900,526,272,296,3));

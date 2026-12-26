@@ -569,6 +569,42 @@ public final class GlassTopBarHook {
         final float density;
         boolean clipped, restored, lostLogged;
         TopGlass stripGlass;
+        TopGlass tail;
+        WeakReference<View> tailParent = new WeakReference<>(null);
+
+        private void removeTail() {
+            View parent = tailParent.get();
+            if (parent != null && tail != null) parent.getOverlay().remove(tail);
+            tailParent.clear();
+            tail = null;
+        }
+
+        // The Compose list and profile pager start below their bars. A background
+        // on the title can be clipped there. Draw the fade inside the viewport,
+        // on the parent so sampling the child cannot capture the fade itself.
+        private void fadeViewport(View source, int dp) {
+            if (source == null || !source.isShown() || !(source.getParent() instanceof View parent)
+                    || source.getWidth() <= 0 || Math.abs(source.getX() - parent.getScrollX()) > density
+                    || GlassConfig.resolve(GlassConfig.Surface.TOP_BAR).style == GlassConfig.Style.SOLID) {
+                if (tail != null) removeTail();
+                return;
+            }
+            if (tail == null || tailParent.get() != parent || tail.edgeSource.get() != source) {
+                removeTail();
+                tailParent = new WeakReference<>(parent);
+                tail = new TopGlass(parent, source, null, color, null, density, GlassConfig.Surface.TOP_BAR);
+                tail.gate = this::kindOn;
+                tail.edgeSource = new WeakReference<>(source);
+                tail.profileGradient = true;
+                tail.hideWhenNested = true;
+                tail.lensEdge = false;
+                tail.fadeFraction = 1f;
+                parent.getOverlay().add(tail);
+                GlassProbe.record(kind == INBOX ? "inbox" : "tabs", parent, source);
+            }
+            int y = Math.round(source.getY()) - parent.getScrollY();
+            tail.setBounds(0, y, source.getWidth(), y + Math.round(dp * density));
+        }
         WeakReference<View> stripHost = new WeakReference<>(null);
         private final Rect stripRect = new Rect();
         int sigWatchY = Integer.MIN_VALUE, sigFirstTop, sigCount, sigTopY;
@@ -958,6 +994,10 @@ public final class GlassTopBarHook {
                 h.invalidate();
             }
             if (effect && stripGlass != null) stripGlass.invalidateEffect();
+            if (tail != null) {
+                if (effect) tail.invalidateEffect();
+                tail.invalidateSelf();
+            }
             View page = stripHost.get();
             if (page != null && page.isAttachedToWindow()) page.invalidate();
         }
@@ -1056,9 +1096,14 @@ public final class GlassTopBarHook {
                         pane.backdropOwnRect = false;
                         // Keep the tab background on the tab itself. Only the title's
                         // contribution changes as the row approaches its native stop.
-                        pane.under = Math.round(14f * density);
-                        open(pane.opened, tabs, coordinator);
-                        title.edgeWeight = approach(appBar.getY() + tabs.getTop(), top.getHeight());
+                        pane.under = 0;
+                        pane.fadeFraction = 0f;
+                        fadeViewport(gridRef.get(), 24);
+                        tabs.getLocationInWindow(at);
+                        int tabY = at[1];
+                        top.getLocationInWindow(at);
+                        title.edgeWeight = approach(tabY - at[1] - top.getHeight(), top.getHeight());
+                        title.headerSource = watchRef;
                         GlassProbe.record("tabs", tabs, gridRef.get());
                     }
                     clearNestedFills(tabs, tabs.getWidth(), 0);
@@ -1079,6 +1124,7 @@ public final class GlassTopBarHook {
             View branch = g.pageBranch == null ? null : g.pageBranch.get();
             reach(g, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 10);
             GlassProbe.record("profile", host, appBar);
+            if (g.headerSource != null) g.under = 0;
             g.fadeFraction = TopGlass.SOFT_END * (g.edgeSource != null && g.edgeSource.get() != null ? 1f - g.edgeWeight : 1f);
             g.backdropOwnRect = false;
         }
@@ -1120,6 +1166,11 @@ public final class GlassTopBarHook {
                         View branch = glass.pageBranch == null ? null : glass.pageBranch.get();
                         reach(glass, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 14);
                         glass.fadeFraction = TopGlass.SOFT_END;
+                        if (glass.edgeSource != null) {
+                            glass.under = 0;
+                            glass.fadeFraction = 0f;
+                            fadeViewport(list, 30);
+                        }
 
                         GlassProbe.record("inbox", host, list);
                     }
@@ -1221,6 +1272,7 @@ public final class GlassTopBarHook {
         private void restore() {
             if (restored) return;
             restored = true;
+            removeTail();
             View top = topRef.get();
             restorePill();
             try {
@@ -1326,7 +1378,7 @@ public final class GlassTopBarHook {
          */
         boolean noPage;
         boolean photoOnly;
-        WeakReference<View> edgeSource;
+        WeakReference<View> edgeSource, headerSource;
         float edgeWeight = 1f;
         /** Where the soft end of a bar starts, from its foot; the icons stay above it. */
         static final float SOFT_END = 0.38f;
@@ -1617,6 +1669,20 @@ public final class GlassTopBarHook {
         // so only the part under the soft tail is available on an inset inbox.
         private boolean sampleEdge(Canvas rc, View hostView, float ox, float oy, int margin, int height) {
             View source = edgeSource == null ? null : edgeSource.get();
+            if (headerSource != null && edgeWeight < 1f) {
+                View header = headerSource.get();
+                if (header != null && header.isShown() && !inside(hostView, header)) {
+                    header.getLocationInWindow(other);
+                    int layer = rc.save();
+                    try {
+                        rc.saveLayerAlpha(0, 0, hostView.getWidth() + 2 * margin, height + 2 * margin,
+                                Math.round(255 * (1f - edgeWeight)));
+                        rc.translate(other[0] - ox - header.getScrollX(), other[1] - oy - header.getScrollY());
+                        GlassLook.drawSkippingVideo(rc, header);
+                    } finally { rc.restoreToCount(layer); }
+                    if (edgeWeight <= 0f || source == null) return true;
+                }
+            }
             if (source == null || !source.isShown() || source.getWidth() <= 0 || source.getHeight() <= 0
                     || source.getRootView() != hostView.getRootView() || inside(hostView, source)) return false;
             source.getLocationInWindow(other);

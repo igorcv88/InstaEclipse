@@ -102,6 +102,12 @@ public final class GlassMenuHook {
                 && height >= 96 * dp;
     }
 
+    static boolean analysisMenu(int screen, int x, int width, int height, int y, int anchor, float dp) {
+        return screen > 0 && Math.abs(x) <= 12 * dp && width >= screen * .48f
+                && width <= screen * .72f && Math.abs(y - anchor) <= 24 * dp
+                && height >= 96 * dp && height <= 256 * dp;
+    }
+
     private static final java.util.Set<View> popupRoots = java.util.Collections.newSetFromMap(new WeakHashMap<>());
 
     @android.annotation.SuppressLint("DiscouragedApi")
@@ -111,7 +117,7 @@ public final class GlassMenuHook {
                 || lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
                 && lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
                 || lp.token == null || !lp.token.equals(decor.getWindowToken())
-                || IgColorRemapEngine.isModuleUiView(root) || notAMenu(root, 0)) return;
+                || IgColorRemapEngine.isModuleUiView(root)) return;
         int id = decor.getResources().getIdentifier("profile_action_bar", "id", decor.getContext().getPackageName());
         View bar = id == 0 ? null : decor.findViewById(id);
         if (bar == null || !bar.isShown() || !bar.getGlobalVisibleRect(new Rect())) return;
@@ -122,7 +128,9 @@ public final class GlassMenuHook {
         int left = xy[0];
         root.getLocationOnScreen(xy);
         float density = root.getResources().getDisplayMetrics().density;
-        if (!rightMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density)) return;
+        boolean analysis = analysisMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density);
+        if (!analysis && (!rightMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density)
+                || notAMenu(root, 0))) return;
         Drawable original = root.getBackground();
         int color = fillColor(original);
         if (Color.alpha(color) < 200) color = 0xff20252b;
@@ -141,10 +149,15 @@ public final class GlassMenuHook {
                 }
             }
         });
+        View content = decor.findViewById(android.R.id.content);
+        if (content != null) glass.profileSource(root, content);
         root.setBackground(glass);
         clearPopupFills(root, root.getWidth(), fills, 0);
         GlassProbe.record("menu", root, bar);
-        attachBlur(root, glass);
+        if (glass.profile == null) attachBlur(root, glass);
+        root.postDelayed(() -> {
+            if (root.isAttachedToWindow() && root.getBackground() == glass) root.invalidate();
+        }, 280);
     }
 
     private static void clearPopupFills(View v, int width, Map<View,Drawable> fills, int depth) {
@@ -280,6 +293,19 @@ public final class GlassMenuHook {
         if (!on() || card.getBackground() == null) return;
         MenuGlass glass = new MenuGlass(color, radius, card.getBackground(), density);
         card.setBackground(glass);
+        card.post(() -> {
+            if (!card.isAttachedToWindow() || card.getBackground() != glass || !on()) return;
+            for (View decor : new java.util.ArrayList<>(watchedDecor)) {
+                if (decor == null || !decor.isShown() || decor.getWindowToken() == null
+                        || !decor.getWindowToken().equals(card.getApplicationWindowToken())) continue;
+                View content = decor.findViewById(android.R.id.content);
+                if (content == null || content.getRootView() == card.getRootView()) continue;
+                glass.profileSource(card, content);
+                card.invalidate();
+                GlassProbe.record("menu", card, content);
+                break;
+            }
+        });
         remember(popup, glass);
         if (popup.isShowing()) card.post(() -> {
             if (popup.isShowing() && card.getBackground() == glass && on()) {
@@ -511,6 +537,13 @@ public final class GlassMenuHook {
         Drawable blur;
         private boolean blurEnabled;
         private GlassTopBarHook.TopGlass local;
+        private GlassSheetHook.SheetGlass profile;
+
+        void profileSource(View host, View content) {
+            profile = new GlassSheetHook.SheetGlass(host, color, radius, original, density);
+            profile.popupPage = new java.lang.ref.WeakReference<>(content);
+            profile.setBounds(getBounds());
+        }
         private final android.graphics.Path mask = new android.graphics.Path();
         private Method setRadius, setCorner;
         private int lastBlurPx = -1;
@@ -548,6 +581,7 @@ public final class GlassMenuHook {
         protected void onBoundsChange(Rect b) {
             if (original != null) original.setBounds(b);
             if (local != null) local.setBounds(b);
+            if (profile != null) profile.setBounds(b);
             if (blur != null) blur.setBounds(b);
         }
 
@@ -571,6 +605,10 @@ public final class GlassMenuHook {
                 return;
             }
             try {
+                if (profile != null) {
+                    profile.draw(c);
+                    return;
+                }
                 int base = color;
                 if (IgThemeEngine.isActive()) {
                     try { base = IgColorRemapEngine.remap(base); } catch (Throwable ignored) {}

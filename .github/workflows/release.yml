@@ -117,6 +117,15 @@ jobs:
             "$SDK" 'platforms;android-35' 'build-tools;35.0.0'
           fi
 
+      - name: Cache Robolectric SDK jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-all-${{ hashFiles('.github/scripts/prefetch-robolectric.sh') }}
+
+      - name: Prefetch Robolectric SDK jars
+        run: bash .github/scripts/prefetch-robolectric.sh
+
       - name: Test, lint and compile release APK
         shell: bash
         run: |

@@ -456,7 +456,10 @@ public class StoryDownloadHook {
                 for (Object a : p.args) {
                     if (a != null && a.getClass().getName().equals("com.instagram.model.reels.ReelItem")) { reelItem = a; break; }
                 }
-                if (reelItem != null) captureFromReelItem(reelItem);
+                if (reelItem != null) {
+                    final Object item = reelItem;
+                    FeedVideoDownloadHook.executor.submit(() -> captureFromReelItem(item));
+                }
             }
         };
         try {
@@ -497,9 +500,7 @@ public class StoryDownloadHook {
                 } catch (Throwable ignored) {}
             }
             if (!FeatureFlags.cacheStories && !ps.reso.instaeclipse.utils.media.StoryCache.isPinned(author)) return;
-            final String fid = id, fauthor = author; final long fexp = expiring;
-            FeedVideoDownloadHook.executor.submit(() ->
-                    ps.reso.instaeclipse.utils.media.StoryCache.capture(fid, fauthor, url, video, fexp));
+            ps.reso.instaeclipse.utils.media.StoryCache.capture(id, author, url, video, expiring);
         } catch (Throwable t) { ModuleLog.error("(InstaEclipse | StoryCache) captureFromReelItem: " + t); }
     }
 

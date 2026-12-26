@@ -1,6 +1,8 @@
 name: Release signed InstaEclipse APK
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
@@ -29,7 +31,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = "igorcv88/InstaEclipse"
-          test "$RUN_EVENT" = "workflow_dispatch"
+          if [[ "$RUN_EVENT" != "push" && "$RUN_EVENT" != "workflow_dispatch" ]]; then
+            echo "::error::Unsupported workflow event: $RUN_EVENT" >&2
+            exit 1
+          fi
           test "$GITHUB_REF" = "refs/heads/main"
           if [[ -n "$REQUESTED" && ! "$REQUESTED" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::source_sha must be a full 40-character commit SHA" >&2

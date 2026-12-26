@@ -65,10 +65,49 @@ public final class GlassMenuHook {
 
     static boolean on() { return FeatureFlags.glassMenus && Build.VERSION.SDK_INT >= 31; }
 
+    private static final java.util.Set<View> watchedDecor = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+    private static int contextMenuItemId = -1;
+
     /** Called on every resume of the main activity (UIHookManager.setupHooks) and on live toggle. */
     public static void watchActivity(Activity a) {
         if (a == null || !on()) return;
         install();
+        View decor = a.getWindow() != null ? a.getWindow().getDecorView() : null;
+        if (decor != null && watchedDecor.add(decor)) {
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                if (!on() || !decor.isShown()) return;
+                try { styleInWindowContextMenu(decor); } catch (Throwable ignored) {}
+            });
+        }
+    }
+
+    private static void styleInWindowContextMenu(View decor) {
+        if (contextMenuItemId == -1) {
+            contextMenuItemId = decor.getResources().getIdentifier("context_menu_item", "id", decor.getContext().getPackageName());
+        }
+        if (contextMenuItemId == 0) return;
+        View item = decor.findViewById(contextMenuItemId);
+        if (item == null || !item.isShown() || item.getWidth() <= 0) return;
+        int decorW = decor.getWidth(), decorH = decor.getHeight();
+        if (decorW <= 0 || decorH <= 0) return;
+        // Walk up to the floating card container holding context_menu_item rows inside MainTabActivity.
+        View card = null;
+        for (View v = item.getParent() instanceof View p ? p : null; v != null && v != decor;
+             v = v.getParent() instanceof View p ? p : null) {
+            if (v.getWidth() >= decorW * 0.90f || v.getHeight() >= decorH * 0.85f) break;
+            if (v.getBackground() instanceof MenuGlass) return;
+            if (v.getBackground() != null) card = v;
+        }
+        if (card == null || card.getBackground() instanceof MenuGlass) return;
+        float density = card.getResources().getDisplayMetrics().density;
+        Drawable orig = card.getBackground();
+        int color = fillColor(orig);
+        if (color == 0) color = sampleColor(orig, Math.max(64, card.getWidth()), Math.max(64, card.getHeight()));
+        if (Color.alpha(color) == 0) color = 0xFF262626;
+        MenuGlass g = new MenuGlass(color, radiusOf(orig, card, density), orig, density);
+        card.setBackground(g);
+        if (card.getOutlineProvider() == ViewOutlineProvider.BACKGROUND) card.setClipToOutline(true);
+        clearInner(card, color, card.getWidth(), 0);
     }
 
     private static void install() {

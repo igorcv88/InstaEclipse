@@ -370,6 +370,7 @@ final class DirectInlinePreview {
             row.setLayoutParams(params);
         }
         row.getOverlay().add(photo);
+        row.invalidate();
         binding.photo = photo;
         binding.applied = true;
         android.graphics.Rect bounds = photo.getBounds();

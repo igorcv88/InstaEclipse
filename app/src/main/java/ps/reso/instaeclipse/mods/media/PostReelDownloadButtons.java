@@ -142,6 +142,18 @@ public final class PostReelDownloadButtons {
         float d = host.getResources().getDisplayMetrics().density;
         int w = host.getWidth(), h = host.getHeight();
         if (w < 240 * d || h < 36 * d || h > 128 * d) return null;
+        int saveId = ResIds.id(host.getContext(), "row_feed_button_save");
+        if (saveId != 0) {
+            View save = host.findViewById(saveId);
+            if (save != null && save.getVisibility() == View.VISIBLE && save.getWidth() > 0 && save.getHeight() > 0) {
+                int[] hp = new int[2], sp = new int[2];
+                host.getLocationInWindow(hp);
+                save.getLocationInWindow(sp);
+                int cx = sp[0] - hp[0] + save.getWidth() / 2;
+                int cy = sp[1] - hp[1] + save.getHeight() / 2;
+                if (cx > w / 2 && cx < w && cy > 0 && cy < h) return new int[]{cx, cy};
+            }
+        }
         final int step = 4;
         int sw = Math.max(1, w / step), sh = Math.max(1, h / step);
         int[] pixels = drawBarScaled(host, host.findViewWithTag(POST_TAG), sw, sh, step);

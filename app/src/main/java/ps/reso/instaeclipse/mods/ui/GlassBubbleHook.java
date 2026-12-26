@@ -391,14 +391,17 @@ public final class GlassBubbleHook {
             return view.getMethod("invalidateDescendants");
         } catch (NoSuchMethodException renamed) {
             String name = ps.reso.instaeclipse.utils.core.IgNames.m("acv.A0D()");
+            Method fallback = null;
             for (Method m : view.getDeclaredMethods()) {
                 Class<?>[] in = m.getParameterTypes();
-                if (!m.getName().equals(name) || !java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
                         || m.getReturnType() != void.class || in.length != 2 || in[1] != view
                         || !in[0].getName().endsWith(".LayoutNode")) continue;
                 m.setAccessible(true);
-                return m;
+                if (m.getName().equals(name)) return m;
+                if (fallback == null) fallback = m;
             }
+            if (fallback != null) return fallback;
             throw renamed;
         }
     }

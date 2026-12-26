@@ -134,6 +134,15 @@ public final class FullScreenStoryHook {
         }
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
+        View footer = find(page, "reel_item_toolbar_footer_container");
+        if (footer != null && footer.isLaidOut() && footer.getHeight() > 0) {
+            int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
+            float dy = toolbarOffset(boxTop + box.getHeight(), layoutTop(footer, page) + footer.getHeight(), inset);
+            if (dy < 0f && footer.getTranslationY() != dy) {
+                scaled.putIfAbsent(footer, new float[]{1f, 0f, 0f});
+                footer.setTranslationY(dy);
+            }
+        }
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
     }
 

@@ -147,7 +147,8 @@ public final class GlassStoryBarHook {
                 if (!originals.isEmpty()) restoreAll();
                 return;
             }
-            View root = root();
+            lastSearch = 0;
+            View root = root(0);
             if (root == null || !root.isShown()) return;
             scan(root);
             redrawMoved();

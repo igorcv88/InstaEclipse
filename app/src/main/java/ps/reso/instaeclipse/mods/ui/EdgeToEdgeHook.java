@@ -1229,8 +1229,6 @@ public final class EdgeToEdgeHook {
         }
 
         private static int storyColor(View page) {
-            View root = page.findViewById(ModalStory.viewId(page, "reel_viewer_root"));
-            if (root != null && root.getBackground() instanceof ColorDrawable d && Color.alpha(d.getColor()) == 255) return d.getColor();
             return Color.BLACK;
         }
     }

@@ -423,12 +423,84 @@ public class IgThemeHook {
             backings.clear();
         }
 
+        // Opt-in, bounded diagnostics. Never log text, content descriptions or media.
+        private static final String TRACE = "IEStoryOLED";
+        private long traceStart;
+        private int traceFrame;
+        private boolean traceActive;
+        private String lastDraw;
+
+        private void traceView(StringBuilder out, View v) {
+            out.append(' ').append(v.getClass().getSimpleName()).append('#')
+                    .append(Integer.toHexString(v.getId())).append('@')
+                    .append(Integer.toHexString(System.identityHashCode(v)))
+                    .append('[').append(v.getTop()).append(',').append(v.getBottom())
+                    .append(" a=").append(v.getAlpha()).append(" sy=").append(v.getScaleY())
+                    .append(" y=").append(v.getY()).append(" vis=").append(v.getVisibility());
+            android.graphics.drawable.Drawable bg = v.getBackground();
+            if (bg != null) {
+                out.append(' ').append(bg.getClass().getSimpleName()).append('/').append(bg.getAlpha());
+                if (bg instanceof android.graphics.drawable.ColorDrawable c)
+                    out.append('=').append(Integer.toHexString(c.getColor()));
+                else if (bg instanceof android.graphics.drawable.GradientDrawable g && g.getColor() != null)
+                    out.append('=').append(Integer.toHexString(g.getColor().getDefaultColor()));
+            }
+            if (v.getBackgroundTintList() != null) out.append(" tinted");
+            if (v.getForeground() != null) out.append(" fg=").append(v.getForeground().getClass().getSimpleName());
+            out.append(']');
+        }
+
+        private void trace(String phase) {
+            try {
+                if (!traceActive) return;
+                StringBuilder out = new StringBuilder();
+                for (View v : storySurfaces) {
+                    traceView(out, v);
+                    if (v instanceof android.view.ViewGroup group && v != root) {
+                        for (int i = 0; i < group.getChildCount() && out.length() < 3000; i++) {
+                            View child = group.getChildAt(i);
+                            if (child.getVisibility() == View.VISIBLE && child.getWidth() >= root.getWidth() * .8f
+                                    && !storySurfaces.contains(child) && child.getBackground() != null) {
+                                out.append(" +");
+                                traceView(out, child);
+                            }
+                        }
+                    }
+                    if (out.length() > 3200) break;
+                }
+                String state = out.toString();
+                if (state.equals(lastDraw) && !"draw".equals(phase)) return;
+                lastDraw = state;
+                android.util.Log.d(TRACE, "v1 " + Integer.toHexString(System.identityHashCode(root))
+                        + " f=" + traceFrame + " dt=" + (android.os.SystemClock.uptimeMillis() - traceStart)
+                        + " " + phase + state);
+            } catch (RuntimeException ignored) { /* diagnostics must not affect rendering */ }
+        }
+
+        private void beginTrace() {
+            traceActive = false;
+            if (!android.util.Log.isLoggable(TRACE, android.util.Log.DEBUG)) return;
+            if (storySurfaces.isEmpty() || !storySurfaces.get(0).isShown()) {
+                traceStart = 0;
+                return;
+            }
+            long now = android.os.SystemClock.uptimeMillis();
+            if (traceStart == 0) {
+                traceStart = now;
+                traceFrame = 0;
+                lastDraw = null;
+            }
+            traceActive = now - traceStart < 1200 && ++traceFrame <= 150;
+            trace("before");
+        }
+
         boolean beforeDraw() {
             try {
                 if (refreshStory) {
                     refreshStory = false;
                     collectStory();
                 }
+                beginTrace();
                 if (storySurfaces.isEmpty() || !storySurfaces.get(0).isShown() || !IgThemeEngine.isNightNow()) {
                     if (!saved.isEmpty() || !backings.isEmpty()) restoreColors();
                     return true;
@@ -457,6 +529,7 @@ public class IgThemeHook {
                         }
                     } else blacken(v, dp);
                 }
+                trace("after");
             } catch (RuntimeException ignored) { /* page detached during a transition */ }
             return true;
         }
@@ -533,6 +606,7 @@ public class IgThemeHook {
         OledPass story = new OledPass(decor);
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> story.refreshStory = true);
         decor.getViewTreeObserver().addOnPreDrawListener(story::beforeDraw);
+        decor.getViewTreeObserver().addOnDrawListener(() -> story.trace("draw"));
     }
 
     public static void onResume(Activity activity) {

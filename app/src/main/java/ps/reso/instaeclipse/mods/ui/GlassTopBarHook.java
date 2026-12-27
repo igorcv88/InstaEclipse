@@ -62,10 +62,10 @@ public final class GlassTopBarHook {
     static boolean on() { return homeOn() || exploreOn() || profileOn(); }
 
     static boolean inboxListContains(View view) {
-        if (!homeOn() || view.getWidth() < view.getRootView().getWidth() * .8f
+        if ((!homeOn() && !exploreOn()) || view.getWidth() < view.getRootView().getWidth() * .8f
                 || view.getHeight() < view.getRootView().getHeight() * .35f) return false;
         for (PageBar bar : PageBar.all.values()) {
-            if (bar.kind != PageBar.INBOX || bar.restored) continue;
+            if ((bar.kind != PageBar.INBOX && bar.kind != PageBar.SEARCH) || bar.restored) continue;
             View list = bar.watchRef.get(), top = bar.topRef.get();
             if (list != null && top != null && top.isShown() && view.isShown()
                     && (view == list || inside(view, list))) return true;
@@ -665,7 +665,7 @@ public final class GlassTopBarHook {
         }
 
         private int glassBase() {
-            return kind != PROFILE && IgThemeHook.oledPageEnabled()
+            return (kind == SEARCH || kind == EXPLORE) && IgThemeHook.oledPageEnabled()
                     && IgThemeHook.darkCanvasBackground(color) ? Color.BLACK : color;
         }
 
@@ -725,15 +725,25 @@ public final class GlassTopBarHook {
             if (all.containsKey(top) || skipped.contains(top)) return;
             if (top.getHeight() == 0 || !top.isAttachedToWindow()) return;
             PageBar p = create(top, kind);
-            if (p != null) all.put(top, p);
+            if (p == null) return;
+            all.put(top, p);
+            // First display lists may have been recorded before the page bar was discovered.
+            View list = p.watchRef.get();
+            if ((kind == INBOX || kind == SEARCH) && list != null && IgThemeHook.oledPageEnabled()) {
+                list.postInvalidateOnAnimation();
+                if (list instanceof ViewGroup group) {
+                    for (int i = 0; i < group.getChildCount(); i++)
+                        group.getChildAt(i).postInvalidateOnAnimation();
+                }
+            }
         }
 
         // A compact action-bar wrapper can be a sibling of the page instead of its parent.
         private static ViewGroup pageScope(ViewGroup frame, int kind) {
-            if (kind != PROFILE && kind != INBOX) return frame;
+            if (kind != PROFILE && kind != INBOX && kind != SEARCH) return frame;
             ViewGroup scope = frame;
             for (int i = 0; i < 5 && scope.getId() != android.R.id.content; i++) {
-                int id = kind == PROFILE ? appBarId : inboxListId;
+                int id = kind == PROFILE ? appBarId : kind == SEARCH ? gridId : inboxListId;
                 if (id != 0 && scope.findViewById(id) != null) break;
                 if (!(scope.getParent() instanceof ViewGroup up)
                         || scope.getHeight() > scope.getRootView().getHeight() * .55f) break;
@@ -818,7 +828,11 @@ public final class GlassTopBarHook {
                 }
             } else if (kind == SEARCH) {
                 // Recent searches / results list under the bar (may not be there yet, that's fine).
-                View list = gridId != 0 ? frame.findViewById(gridId) : null;
+                View list = gridId != 0 ? scope.findViewById(gridId) : null;
+                if (list == null || !list.isShown() || list.getHeight() == 0) {
+                    View compose = visibleCompose(scope, top.getWidth(), top.getRootView().getHeight() / 3, 0);
+                    if (compose != null) list = compose;
+                }
                 watch = list;
                 clip = list;
             } else if (kind == INBOX) {
@@ -861,7 +875,7 @@ public final class GlassTopBarHook {
             if (kind == INBOX && watch != null && !p.glasses.isEmpty()
                     && watch.getClass().getName().equals("androidx.compose.ui.platform.AndroidComposeView"))
                 p.glasses.get(0).edgeSource = new WeakReference<>(watch);
-            if (scope != frame && !p.glasses.isEmpty()) {
+            if (kind != SEARCH && scope != frame && !p.glasses.isEmpty()) {
                 View branch = top;
                 while (branch.getParent() instanceof View q && q != scope) branch = q;
                 p.glasses.get(0).pageBranch = new WeakReference<>(branch);

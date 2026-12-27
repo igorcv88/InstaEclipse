@@ -321,8 +321,8 @@ public final class GlassStoryBarHook {
         unclipped.clear();
     }
 
-    /** Story bar inherits the navigation bar's liquid glass refraction settings with lighter blur. */
-    private static final float STORY_BLUR_SCALE = 0.45f;
+    /** Story bar inherits the navigation bar's liquid glass settings with soft blur and subtle lens. */
+    private static final float STORY_BLUR_SCALE = 0.75f;
     private static final long VIDEO_BLUR_MS = 15L;
     private static final long PHOTO_REFRESH_MS = 120L;
 
@@ -387,7 +387,13 @@ public final class GlassStoryBarHook {
             if (lens) {
                 try {
                     if (lensShader == null) lensShader = GlassLook.newLens();
-                    moved = GlassLook.setUniforms(lensShader, m, w, h, radius, density, p, wash, true);
+                    float r = Math.min(radius, Math.min(w, h) / 2f);
+                    GlassLens.Look look = GlassLens.look(p, w, h, r, density, wash, false);
+                    look.band *= 0.85f;
+                    look.shift *= 0.70f;
+                    look.dispersion *= 0.30f;
+                    look.core *= 0.65f;
+                    moved = GlassLens.set(lensShader, m, m, w, h, new float[]{r, r, r, r}, look);
                 } catch (Throwable err) {
                     GlassLook.broken = true;
                     ModuleLog.error(TAG + "⚠️ story lens: " + err);

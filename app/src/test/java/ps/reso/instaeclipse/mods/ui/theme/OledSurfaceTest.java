@@ -16,4 +16,15 @@ public class OledSurfaceTest {
         assertFalse(IgThemeHook.darkSurface(0xffdddddd));
         assertFalse(IgThemeHook.darkSurface(0xff000000));
     }
+
+    @Test public void storyFadeKeepsAlphaAndSkipsNonNeutralColors() {
+        for (int alpha = 1; alpha <= 255; alpha++) {
+            int mask = alpha << 24;
+            org.junit.Assert.assertEquals(mask, IgThemeHook.storyFill(mask | 0x0c1014));
+            org.junit.Assert.assertEquals(mask, IgThemeHook.storyFill(mask));
+        }
+        for (int color : new int[]{0x000c1014, 0x6600355b, 0x66dddddd}) {
+            org.junit.Assert.assertEquals(color, IgThemeHook.storyFill(color));
+        }
+    }
 }

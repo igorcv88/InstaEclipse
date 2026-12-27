@@ -78,14 +78,17 @@ enum EphemeralBadge {
             digit.setTextSize(size * 0.42f);
             canvas.drawText("1", cx, cy - (digit.ascent() + digit.descent()) / 2f, digit);
         } else {
-            // Open circle ending in an arrow head, turning back.
-            canvas.drawArc(ring, -60f, 300f, false, line);
-            float tip = in * 0.55f;
-            float x = cx + in * (float) Math.cos(Math.toRadians(-60)), y = cy + in * (float) Math.sin(Math.toRadians(-60));
+            // Three quarters of a circle, then a slightly flatter curve into the corner of the head, so
+            // that both barbs trail behind the tip. In units of a ring with radius 9 around (0, 0).
+            float u = in / 9f;
             arrow.reset();
-            arrow.moveTo(x - tip * 0.2f, y - tip);
-            arrow.lineTo(x, y);
-            arrow.lineTo(x + tip, y - tip * 0.1f);
+            arrow.addArc(ring, 180f, -270f);
+            ring.set(cx - 9.75f * u, cy - 9f * u, cx + 9.75f * u, cy + 10.5f * u);
+            arrow.arcTo(ring, -90f, -43.9f);
+            arrow.lineTo(cx - 9f * u, cy - 4f * u);
+            arrow.moveTo(cx - 9f * u, cy - 9f * u);
+            arrow.lineTo(cx - 9f * u, cy - 4f * u);
+            arrow.lineTo(cx - 4f * u, cy - 4f * u);
             canvas.drawPath(arrow, line);
         }
     }

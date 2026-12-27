@@ -25,6 +25,12 @@ public class FullScreenStoryHookTest {
         assertEquals(0, FullScreenStoryHook.commentOffset(2500, 2592, 24));
     }
 
+    @Test public void openingFadesInBlackInsteadOfGrey() {
+        assertEquals(0x00000000, FullScreenStoryHook.blackened(0x000E0F15));
+        assertEquals(0x80000000, FullScreenStoryHook.blackened(0x800E0F15));
+        assertEquals(0xFF000000, FullScreenStoryHook.blackened(0xFF0E0F15));
+    }
+
     @Test public void otherScreensAreLeftAlone() {
         assertEquals("already full", 1f, FullScreenStoryHook.cover(1080, 1920, 1080, 1920), 0f);
         assertEquals("on its side", 1f, FullScreenStoryHook.cover(1080, 1920, 2340, 1080), 0f);

@@ -34,6 +34,7 @@ import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.library.core.BubbleTap;
 import ps.reso.instaeclipse.library.core.ImportRequest;
 import ps.reso.instaeclipse.mods.ghost.ComposeChatRows;
+import ps.reso.instaeclipse.mods.ghost.GhostPermanentViewHook;
 import ps.reso.instaeclipse.utils.core.IgNames;
 import ps.reso.instaeclipse.utils.core.JitGuard;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -56,11 +57,14 @@ final class DirectComposeLazyPreview {
     private static final String EXTRA_CANCEL_EVENT = "ie_compose_lazy_cancel";
     private static final int MAX_ATTACH_TRIES = 12;
     private static final long ATTACH_RETRY_MS = 250L;
+    /** Left edge of a received photo: 48dp for the avatar's column plus 8dp of margin. */
+    private static final float INCOMING_START_DP = 56f;
 
     private static ClassLoader hostLoader;
     private static Class<?> modelClass;
     private static Field typeField, senderField, modelThreadField, threadKeyIdField;
     private static Method serverIdMethod, clientContextMethod;
+    private static Field visualField;
     private static boolean installed;
 
     private static final Map<View, LazyOverlay> OVERLAYS = new WeakHashMap<>();
@@ -97,12 +101,33 @@ final class DirectComposeLazyPreview {
         modelThreadField = modelThread;
         threadKeyIdField = threadKeyId;
         installed = true;
+        visualField = optionalVisual(model);
+        ComposeSwipeOffsets.install(bridge, loader);
 
         CurrentThreadTracker.install(loader);
         CurrentThreadTracker.addScreenListener(screen -> {
             if (FeatureFlags.directMediaLibrary) attachWhenReady(new WeakReference<>(screen), 0);
         });
         ModuleLog.line("(InstaEclipse | MediaLibrary) compose lazy inline installed");
+    }
+
+    private static Field optionalVisual(Class<?> model) {
+        for (Class<?> owner = model; owner != null && owner != Object.class; owner = owner.getSuperclass()) {
+            try {
+                Field visual = field(owner, "A0J");
+                if (visual.getType().getName().equals(IgNames.c("X.02jG"))) return visual;
+            } catch (ReflectiveOperationException absent) { /* the badge then only knows "view once" */ }
+        }
+        return null;
+    }
+
+    /** What the sender chose, before "Unlimited View Once" made the message look permanent. */
+    private static String originalMode(Object message) {
+        try {
+            return visualField == null ? null : GhostPermanentViewHook.originalMode(visualField.get(message));
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            return null;
+        }
     }
 
     private static void ensureExpanderInstalled() {
@@ -192,28 +217,33 @@ final class DirectComposeLazyPreview {
      * Computes {@code {left, top, right, bottom}} in host coordinates for an ephemeral row, staying
      * strictly inside {@code [rowTop, rowBottom]} so adjacent Compose rows are never overlapped.
      * Returns {@code null} when the visible slice is too small to render or tap cleanly.
+     *
+     * @param overNativePhoto Instagram draws the photo itself in this row, over its full height
      */
     static int[] bubbleRect(int hostWidth, float rowTop, float rowBottom, float density,
                             int bitmapWidth, int bitmapHeight, boolean fromMe) {
-        return bubbleRect(hostWidth, 0f, rowTop, 0f, rowBottom, density, bitmapWidth, bitmapHeight, fromMe);
+        return bubbleRect(hostWidth, 0f, rowTop, 0f, rowBottom, density, bitmapWidth, bitmapHeight, fromMe, false);
     }
 
     static int[] bubbleRect(int hostWidth, float rowLeft, float rowTop, float rowRight, float rowBottom,
-                            float density, int bitmapWidth, int bitmapHeight, boolean fromMe) {
+                            float density, int bitmapWidth, int bitmapHeight, boolean fromMe,
+                            boolean overNativePhoto) {
         float rowHeight = rowBottom - rowTop;
         if (hostWidth <= 0 || density <= 0f || rowHeight < Math.round(20f * density)) return null;
-        int pad = Math.round(2f * density);
+        boolean tall = rowHeight >= Math.round(100f * density);
+        // Cover all of Instagram's own photo, or it shows around ours.
+        int pad = overNativePhoto ? 0 : Math.round(2f * density);
         int top = Math.round(rowTop) + pad;
         int bottom = Math.round(rowBottom) - pad;
         int availHeight = bottom - top;
         if (availHeight <= 0) return null;
 
         int edge = Math.round(8f * density);
-        int incomingStart = Math.round(48f * density);
+        int incomingStart = Math.round((tall ? INCOMING_START_DP : 48f) * density);
         int maxWidth = Math.min(Math.round(240f * density), Math.max(1, hostWidth - incomingStart - edge));
         int width;
-        if (availHeight >= Math.round(100f * density)) {
-            int aspectW = Math.round(availHeight * (float) Math.max(1, bitmapWidth) / Math.max(1, bitmapHeight));
+        if (tall) {
+            int aspectW = (int) Math.ceil(availHeight * (double) Math.max(1, bitmapWidth) / Math.max(1, bitmapHeight));
             int minTileW = Math.min(maxWidth, Math.round(140f * density));
             width = Math.max(minTileW, Math.min(maxWidth, aspectW));
         } else {
@@ -310,6 +340,7 @@ final class DirectComposeLazyPreview {
         final ImportRequest selection;
         final String clientContext;
         final int generation;
+        final String originalMode;
         InlineCopyCache.Preview displayed;
         Bitmap drawableBitmap;
         DirectInlinePreview.RoundedPhoto drawable;
@@ -319,7 +350,8 @@ final class DirectComposeLazyPreview {
         int remeasureAttempts;
         long lastRemeasureMs;
 
-        Entry(ImportRequest selection, String clientContext, int generation) {
+        Entry(ImportRequest selection, String clientContext, int generation, String originalMode) {
+            this.originalMode = originalMode;
             this.selection = selection;
             this.clientContext = clientContext;
             this.generation = generation;
@@ -332,6 +364,7 @@ final class DirectComposeLazyPreview {
                 drawableBitmap = current.bitmap;
                 drawable = new DirectInlinePreview.RoundedPhoto(current.bitmap, radius);
             }
+            drawable.badge(EphemeralBadge.of(originalMode, current.viewOnce), radius / 16f);
             return drawable;
         }
     }
@@ -400,6 +433,7 @@ final class DirectComposeLazyPreview {
 
         @Override public void onViewAttachedToWindow(View v) {
             host.getViewTreeObserver().addOnPreDrawListener(this);
+            ComposeSwipeOffsets.onReply(this::onNativeReply);
         }
 
         @Override public void onViewDetachedFromWindow(View v) {
@@ -475,6 +509,7 @@ final class DirectComposeLazyPreview {
                 lastVisibleCount = 0;
                 currentOpenId = foreground.openId;
                 ComposeLazyRowExpander.enterOpen(currentOpenId);
+                ComposeSwipeOffsets.forgetMoved();
             }
             currentActivity = activity;
             currentForeground = foreground;
@@ -544,18 +579,42 @@ final class DirectComposeLazyPreview {
                     top = bounds[0];
                     bottom = bounds[1];
                 }
-                int[] rect = bubbleRect(hostWidth, row.left, top, row.right, bottom, dp, bw, bh, entry.selection.fromMe);
+                int[] rect = bubbleRect(hostWidth, row.left, top, row.right, bottom, dp, bw, bh, entry.selection.fromMe,
+                        exp == null && bottom - top >= compactCutoff);
                 if (rect != null) nextRendered.add(new Rendered(entry, rect));
             }
             if (needsRemeasure) {
                 host.post(() -> requestRemeasure(host));
             }
-            if (!sameRendered(rendered, nextRendered)) {
+            boolean moved = followNative();
+            if (moved || !sameRendered(rendered, nextRendered)) {
                 rendered = nextRendered;
                 invalidateOverlay();
             }
             recordPerf(tracePerf, t0, nowMs, visible.size());
             return true;
+        }
+
+        /** Takes this frame's offset from Instagram, after it moved its own rows. True when it changed. */
+        private boolean followNative() {
+            if (!ComposeSwipeOffsets.knowsReveal()) return false;
+            float now = ComposeSwipeOffsets.reveal();
+            if (now == swipeAllDx) return false;
+            swipeAllDx = now;
+            return true;
+        }
+
+        private void onNativeReply() {
+            float px = ComposeSwipeOffsets.reply();
+            if (px == 0f) {
+                if (swipeRowDx != 0f) host.postOnAnimation(springBack);
+                return;
+            }
+            if (dragRowEntry == null) return;
+            host.removeCallbacks(springBack);
+            swipeRowEntry = dragRowEntry;
+            swipeRowDx = px;
+            invalidateOverlay();
         }
 
         private void recordPerf(boolean tracePerf, long t0, long nowMs, int visibleCount) {
@@ -608,7 +667,7 @@ final class DirectComposeLazyPreview {
                 ImportRequest selection = ImportRequest.forMessage(DirectStoreScanner.HOST,
                         foreground.accountId, foreground.threadId, key, fromMe);
                 int generation = ++nextGeneration;
-                Entry entry = new Entry(selection, local, generation);
+                Entry entry = new Entry(selection, local, generation, originalMode(message));
                 entry.lastRowHeight = initialRowHeight;
                 entries.put(slot, entry);
                 messageCache.put(message, entry);
@@ -679,15 +738,16 @@ final class DirectComposeLazyPreview {
         private final Runnable springBack = new Runnable() {
             @Override public void run() {
                 if (dragAxis == 1) return;
-                swipeAllDx *= 0.68f;
+                boolean guessed = !ComposeSwipeOffsets.knowsReveal();
+                if (guessed) swipeAllDx *= 0.68f;
                 swipeRowDx *= 0.68f;
-                if (Math.abs(swipeAllDx) < 0.5f) swipeAllDx = 0f;
+                if (guessed && Math.abs(swipeAllDx) < 0.5f) swipeAllDx = 0f;
                 if (Math.abs(swipeRowDx) < 0.5f) {
                     swipeRowDx = 0f;
                     swipeRowEntry = null;
                 }
                 invalidateOverlay();
-                if (swipeAllDx != 0f || swipeRowDx != 0f) {
+                if ((guessed && swipeAllDx != 0f) || swipeRowDx != 0f) {
                     host.postOnAnimation(this);
                 }
             }
@@ -732,6 +792,7 @@ final class DirectComposeLazyPreview {
                     dragStartY = y;
                     dragAxis = 0;
                     dragRowEntry = null;
+                    ComposeSwipeOffsets.onReply(this::onNativeReply);
                     host.removeCallbacks(springBack);
                     float slop = 24f * dp;
                     for (int i = rendered.size() - 1; i >= 0; i--) {
@@ -767,14 +828,17 @@ final class DirectComposeLazyPreview {
                         }
                     }
                     if (dragAxis == 1) {
-                        if (dx < 0f) {
+                        // Only where Instagram's own offsets couldn't be read are they estimated here.
+                        if (dx < 0f && ComposeSwipeOffsets.knowsReveal()) {
+                            // onPreDraw follows the real value.
+                        } else if (dx < 0f) {
                             // Left swipe reveals timestamps across all rows.
                             swipeAllDx = Math.max(-72f * dp, dx * 0.72f);
                             swipeRowDx = 0f;
                             swipeRowEntry = null;
-                        } else if (dragRowEntry != null) {
+                        } else if (dragRowEntry != null && !ComposeSwipeOffsets.knowsReply()) {
                             // Right swipe pulls only the touched row for reply.
-                            swipeAllDx = 0f;
+                            if (!ComposeSwipeOffsets.knowsReveal()) swipeAllDx = 0f;
                             swipeRowEntry = dragRowEntry;
                             swipeRowDx = Math.min(64f * dp, dx * 0.65f);
                         }

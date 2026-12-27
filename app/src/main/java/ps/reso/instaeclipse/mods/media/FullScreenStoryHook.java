@@ -89,9 +89,10 @@ public final class FullScreenStoryHook {
 
     private static boolean frame(View decor) {
         if (!on()) {
-            if (!offsets.isEmpty() || !scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
+            if (!hiddenFooters.isEmpty() || !offsets.isEmpty() || !scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
             return false;
         }
+        opening(decor);
         java.lang.ref.WeakReference<View> known = ROOTS.get(decor);
         View root = known == null ? null : known.get();
         if (root == null || !root.isAttachedToWindow()) {
@@ -109,6 +110,46 @@ public final class FullScreenStoryHook {
             changed |= apply(decor, root);
         }
         return changed;
+    }
+
+    private static final Map<View, Float> hiddenFooters = new WeakHashMap<>();
+
+    /** Gives the page of the opening animation the look the viewer has when the animation ends. */
+    private static void opening(View decor) {
+        ViewGroup group = StoryOpening.group(decor);
+        if (group == null) return;
+        // Set again in every frame of the animation, from clear to grey.
+        if (group.getBackground() instanceof ColorDrawable c) {
+            int black = blackened(c.getColor());
+            if (black != c.getColor()) group.setBackgroundColor(black);
+        }
+        for (View page : StoryOpening.pages(decor)) {
+            pureBlack(page);
+            pureBlack(find(page, "reel_view_group"));
+            View box = find(page, "reel_viewer_media_layout");
+            if (!(box instanceof ViewGroup) || box.getHeight() <= 0) continue;
+            positionFooter(page, box);
+            noCorners(box);
+            seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
+            // On your own story Instagram draws another person's bar here, with a lone "Send" that the
+            // viewer doesn't have. The page is used again for the next story, so this goes both ways.
+            View footer = find(page, "reel_item_toolbar_footer_container");
+            if (footer == null) continue;
+            View pill = find(page, "message_composer_container");
+            boolean replies = pill != null && pill.getWidth() > 0 && visibleIn(pill, page);
+            if (!replies && !hiddenFooters.containsKey(footer)) hiddenFooters.put(footer, footer.getAlpha());
+            if (!replies) footer.setAlpha(0f);
+            else if (hiddenFooters.containsKey(footer)) footer.setAlpha(hiddenFooters.remove(footer));
+        }
+    }
+
+    /** Instagram's grey as black, as see-through as it was. */
+    static int blackened(int color) { return color & 0xFF000000; }
+
+    private static boolean visibleIn(View v, View page) {
+        for (View at = v; at != null && at != page; at = at.getParent() instanceof View p ? p : null)
+            if (at.getVisibility() != View.VISIBLE) return false;
+        return true;
     }
 
     /** Scale that makes a {@code w x h} box cover the window, or 1 when it already does or should be left alone. */
@@ -315,6 +356,8 @@ public final class FullScreenStoryHook {
     private static void restore() {
         for (View v : new ArrayList<>(offsets.keySet())) if (v != null) offset(v, 0f);
         offsets.clear();
+        for (Map.Entry<View, Float> e : hiddenFooters.entrySet()) e.getKey().setAlpha(e.getValue());
+        hiddenFooters.clear();
         List<View> views = new ArrayList<>(scaled.keySet());
         scaled.clear();
         for (View v : views) {

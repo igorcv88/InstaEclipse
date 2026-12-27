@@ -63,6 +63,59 @@ public final class DirectComposeLazyPreviewTest {
         assertTrue(rect[3] <= 920);
     }
 
+    @Test public void coversInstagramsOwnPhotoCompletely() {
+        // Measured on 460 with "Unlimited View Once": a 9:16 photo is 160x285dp, 56dp from the left.
+        float dp = 1.917f;
+        float top = 300f, bottom = top + 285f * dp;
+        int[] incoming = DirectComposeLazyPreview.bubbleRect(923, 0f, top, 0f, bottom, dp, 1080, 1920, false, true);
+        assertEquals(Math.round(56f * dp), incoming[0]);
+        assertEquals(Math.round(top), incoming[1]);
+        assertEquals(Math.round(bottom), incoming[3]);
+        assertTrue(incoming[2] - incoming[0] >= 160f * dp);
+        assertTrue(incoming[2] - incoming[0] <= 162f * dp);
+        int[] outgoing = DirectComposeLazyPreview.bubbleRect(923, 0f, top, 0f, bottom, dp, 1080, 1920, true, true);
+        assertEquals(923 - Math.round(8f * dp), outgoing[2]);
+        assertEquals(incoming[2] - incoming[0], outgoing[2] - outgoing[0]);
+    }
+
+    public interface FloatState { float current(); void change(float value); }
+
+    static final class RevealState {
+        Object job;
+        final FloatState offset = new FloatState() {
+            private float value;
+            @Override public float current() { return value; }
+            @Override public void change(float next) { value = next; }
+        };
+    }
+
+    @Test public void followsInstagramsOwnRevealOffset() throws Exception {
+        ComposeSwipeOffsets.resolveReveal(RevealState.class);
+        assertFalse(ComposeSwipeOffsets.knowsReveal());
+        RevealState open = new RevealState(), closed = new RevealState();
+        ComposeSwipeOffsets.track(closed);
+        ComposeSwipeOffsets.track(open);
+        assertTrue(ComposeSwipeOffsets.knowsReveal());
+        assertEquals(0f, ComposeSwipeOffsets.reveal(), 0f);
+        closed.offset.change(-12f); // left in the middle of a swipe
+        ComposeSwipeOffsets.forgetMoved();
+        assertEquals(0f, ComposeSwipeOffsets.reveal(), 0f);
+        open.offset.change(-83.5f);
+        assertEquals(-83.5f, ComposeSwipeOffsets.reveal(), 0f);
+    }
+
+    @Test public void replyOffsetIsKeptAndHandedOn() {
+        List<Object> received = new java.util.ArrayList<>();
+        kotlin.jvm.functions.Function1<Object, Object> target = px -> { received.add(px); return "unit"; };
+        @SuppressWarnings("unchecked") kotlin.jvm.functions.Function1<Object, Object> listening =
+                (kotlin.jvm.functions.Function1<Object, Object>) ComposeSwipeOffsets.listening(
+                        kotlin.jvm.functions.Function1.class, target);
+        assertEquals("unit", listening.invoke(41.5f));
+        assertTrue(ComposeSwipeOffsets.knowsReply());
+        assertEquals(41.5f, ComposeSwipeOffsets.reply(), 0f);
+        assertEquals(List.of(41.5f), received);
+    }
+
     @Test public void expanderExtractsRowIdsAndComputesVerticalBounds() {
         List<String> ids = ComposeLazyRowExpander.extractRowIds(
                 "DIRECT_THREAD_MESSAGE_LIST:DIRECT_THREAD_MESSAGE_ROW:340282366841710301244276037270778405606:0");

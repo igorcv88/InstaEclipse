@@ -354,7 +354,10 @@ public class IgThemeHook {
     private static final class OledPass implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
         private final View root;
         private final java.util.Map<android.graphics.drawable.Drawable, Integer> saved = new java.util.WeakHashMap<>();
-        private final java.util.Set<View> styledSearch = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+        /** What a search bar had before it got the pill, to give it back when night mode ends. */
+        private record SearchLook(android.graphics.drawable.Drawable background,
+                                  android.content.res.ColorStateList tint, android.graphics.drawable.Drawable pill) {}
+        private final java.util.Map<View, SearchLook> styledSearch = new java.util.WeakHashMap<>();
         private boolean scheduled;
         private long last;
         private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
@@ -402,6 +405,12 @@ public class IgThemeHook {
                                 && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
                     }
                     saved.clear();
+                    for (java.util.Map.Entry<View, SearchLook> e : styledSearch.entrySet()) {
+                        // Another background by now is Instagram's own for the light theme.
+                        if (e.getKey().getBackground() != e.getValue().pill()) continue;
+                        e.getKey().setBackground(e.getValue().background());
+                        e.getKey().setBackgroundTintList(e.getValue().tint());
+                    }
                     styledSearch.clear();
                     return;
                 }
@@ -424,9 +433,11 @@ public class IgThemeHook {
             }
             if (FeatureFlags.themeOledSurfaces && isSearchPillId(id)
                     && v.getWidth() >= root.getWidth() * .55f && v.getHeight() >= 28 * dp && v.getHeight() <= 60 * dp) {
-                if (styledSearch.add(v)) {
+                if (!styledSearch.containsKey(v)) {
+                    android.graphics.drawable.Drawable pill = oledSearchPill(dp, v.getHeight() / 2f);
+                    styledSearch.put(v, new SearchLook(v.getBackground(), v.getBackgroundTintList(), pill));
                     v.setBackgroundTintList(null);
-                    v.setBackground(oledSearchPill(dp, v.getHeight() / 2f));
+                    v.setBackground(pill);
                 }
                 return;
             }

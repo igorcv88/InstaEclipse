@@ -1207,6 +1207,13 @@ public class Module {
                         ModuleLog.error("(InstaEclipse | NotesTray): ❌ Failed to hook");
                     }
 
+                    // Even spacing between the inbox header, search, notes and list
+                    try {
+                        if (!skip("InboxSpacingHook")) new ps.reso.instaeclipse.mods.ui.InboxSpacingHook().install(dexKitBridge);
+                    } catch (Throwable t) {
+                        ModuleLog.error("(InstaEclipse | InboxSpacing): ❌ Failed to hook: " + t);
+                    }
+
                     // Keep the Notes tray in Instagram's own colors under a custom theme
                     try {
                         if (!skip("NotesThemeGuard")) ps.reso.instaeclipse.mods.ui.theme.NotesThemeGuard.install(dexKitBridge, hostClassLoader);

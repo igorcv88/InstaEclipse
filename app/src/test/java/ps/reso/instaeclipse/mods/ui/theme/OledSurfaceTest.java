@@ -27,4 +27,15 @@ public class OledSurfaceTest {
             org.junit.Assert.assertEquals(color, IgThemeHook.storyFill(color));
         }
     }
+
+    @Test public void listRowsUseOnlyWideDarkPageFills() {
+        for (int color : new int[]{0xff0c1013, 0xff0c1014, 0xff0a0e11, 0xff0a1015, 0xff0d1114}) {
+            assertTrue(IgThemeHook.pageRect(color, 0, 1440, 192, 1440, 3));
+            assertFalse(IgThemeHook.pageRect(color, 12, 1440, 192, 1440, 3));
+            assertFalse(IgThemeHook.pageRect(color, 0, 1000, 192, 1440, 3));
+            assertFalse(IgThemeHook.pageRect(color, 0, 1440, 20, 1440, 3));
+        }
+        for (int color : new int[]{0xff303437, 0xff262930, 0x660c1014, 0xff4155ff, 0xff000000})
+            assertFalse(IgThemeHook.pageRect(color, 0, 1440, 192, 1440, 3));
+    }
 }

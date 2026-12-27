@@ -224,7 +224,9 @@ public final class FullScreenStoryHook {
         if (old == null && dy == 0f) return;
         float value = view.getTranslationY();
         if (old != null && value == old) value = 0f;
-        if (value < 0f) return; // Native upward transition (keyboard / reply sheet) owns this frame.
+        // Only yield when Instagram pushes the bar higher than our own target (keyboard / reply sheet),
+        // never when a native open/close animation pulls it back down toward the bottom black bar.
+        if (value < dy - 2f) return;
         if (dy == 0f) offsets.remove(view);
         else offsets.put(view, dy);
         if (view.getTranslationY() != dy) view.setTranslationY(dy);
@@ -245,7 +247,12 @@ public final class FullScreenStoryHook {
         if (footer == null || footer.getHeight() <= 0) return;
         int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
         int y = layoutTop(footer, page);
-        int dy = toolbarOffset(layoutTop(box, page) + box.getHeight(), y + footer.getHeight(), inset);
+        int mediaBottom = layoutTop(box, page) + box.getHeight();
+        View media = find(page, "reel_viewer_media_container");
+        if (media != null && media.isLaidOut() && media.getHeight() > 0) {
+            mediaBottom = Math.min(mediaBottom, layoutTop(media, page) + media.getHeight());
+        }
+        int dy = toolbarOffset(mediaBottom, y + footer.getHeight(), inset);
         offset(footer, dy);
         View bubble = find(page, "comment_background");
         View avatar = find(page, "comment_profile_imageview");

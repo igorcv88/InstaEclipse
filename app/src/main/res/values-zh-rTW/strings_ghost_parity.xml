@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">私密聆聽語音訊息</string>
     <string name="ig_dialog_quick_hide_blend_visits">不回報 Blend 造訪</string>
     <string name="ig_dialog_quick_unlimited_replays">無限次重播檢視一次媒體</string>
+    <string name="ie_receipt_held">已讀未告知</string>
+    <string name="ie_receipt_sending">正在傳送已讀</string>
+    <string name="ie_receipt_sent">已讀已確認</string>
+    <string name="ie_receipt_failed">已讀未傳送</string>
+    <string name="ig_dialog_ghost_receipt_indicator">聊天中的已讀標記</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">在最後收到的訊息旁顯示眼睛圖示：對方未被告知時為紅色，僅在 Instagram 伺服器接受已讀回條後變為綠色。</string>
 </resources>

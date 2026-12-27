@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Dengarkan pesan suara secara privat</string>
     <string name="ig_dialog_quick_hide_blend_visits">Jangan laporkan kunjungan Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Putar ulang sekali lihat tanpa batas</string>
+    <string name="ie_receipt_held">Dibaca ditahan</string>
+    <string name="ie_receipt_sending">Mengirim Dibaca</string>
+    <string name="ie_receipt_sent">Dibaca dikonfirmasi</string>
+    <string name="ie_receipt_failed">Dibaca tidak terkirim</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Penanda dibaca di chat</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Ikon mata di samping pesan terakhir yang diterima: merah selama pengirim belum diberi tahu, hijau hanya setelah server Instagram menerima tanda dibaca.</string>
 </resources>

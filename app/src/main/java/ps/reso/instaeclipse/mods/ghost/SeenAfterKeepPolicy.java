@@ -48,6 +48,15 @@ public final class SeenAfterKeepPolicy {
         return account + "|" + thread + "|" + item;
     }
 
+    /**
+     * True when a shown copy's "opened" has to wait for the user's reply or reaction: receipts are
+     * hidden until then, and neither view-once switch says otherwise for this item.
+     */
+    static boolean waitsForReply(boolean hideSeen, boolean seenAfterAction, boolean seenAfterKeep,
+                                 boolean hideOpened, boolean whitelisted) {
+        return hideSeen && seenAfterAction && !seenAfterKeep && !hideOpened && !whitelisted;
+    }
+
     static String threadOf(String key) {
         if (key == null) return null;
         int a = key.indexOf('|'), b = key.indexOf('|', a + 1);

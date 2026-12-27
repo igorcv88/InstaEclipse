@@ -1922,6 +1922,7 @@ public class FeaturesFragment extends Fragment {
                 ghostChildSwitch(R.drawable.ic_chat, R.string.ig_dialog_ghost_seen_after_reacting, R.string.ig_dialog_ghost_seen_after_reacting_hint, "seenAfterReacting", "isGhostSeen"),
                 ghostChildSwitch(R.drawable.ic_eye, R.string.ig_dialog_ghost_mark_chat_read, R.string.ig_dialog_ghost_mark_chat_read_hint, "markChatRead", "isGhostSeen"),
                 ghostChildSwitch(R.drawable.ic_eye, R.string.ig_dialog_ghost_mark_read_eye, R.string.ig_dialog_ghost_mark_read_eye_hint, "markReadEyeButton", "isGhostSeen"),
+                ghostChildSwitch(R.drawable.ic_eye, R.string.ig_dialog_ghost_receipt_indicator, R.string.ig_dialog_ghost_receipt_indicator_hint, "seenReceiptIndicator", "isGhostSeen"),
                 createSwitch(R.drawable.ic_eye, getString(R.string.ig_dialog_ghost_read_receipt_chats), "readReceiptChats"),
                 withQuickStar(createSwitch(R.drawable.ic_chat, getString(R.string.ig_dialog_ghost_hide_typing), "isGhostTyping")),
                 secretVoice,

@@ -43,7 +43,6 @@ import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.R;
 import ps.reso.instaeclipse.Xposed.Module;
 import ps.reso.instaeclipse.mods.devops.config.ConfigManager;
-import ps.reso.instaeclipse.mods.ghost.ui.GhostEmojiManager;
 import ps.reso.instaeclipse.mods.location.LocationPickerActivity;
 import ps.reso.instaeclipse.mods.ui.UIHookManager;
 import ps.reso.instaeclipse.ui.glass.Motion;
@@ -52,7 +51,6 @@ import ps.reso.instaeclipse.utils.core.SettingsManager;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.feature.FeatureSupport;
-import ps.reso.instaeclipse.utils.ghost.GhostModeUtils;
 import ps.reso.instaeclipse.utils.i18n.I18n;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
@@ -282,11 +280,6 @@ public class DialogUtils {
         if (changes > 0) outer.addView(restartBar(context, changes));
 
         SettingsManager.saveAllFlags();
-
-        Activity activity = UIHookManager.getCurrentActivity();
-        if (activity != null) {
-            GhostEmojiManager.addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-        }
 
         // Show the new page first, then drop the old one: no blank frame between pages.
         AlertDialog previous = currentDialog;
@@ -1350,7 +1343,7 @@ public class DialogUtils {
         LinearLayout privacy = card(context);
         privacy.addView(menuRow(context, R.drawable.m3_eye, R.string.ig_dialog_section_ghost_mode, "ghost", () -> showGhostOptions(context),
                 ghostCount(context, "ghost",
-                        "isGhostSeen", "markSeenReadLocally", "markReadAfterReply", "seenAfterReacting", "markChatRead", "markReadEyeButton",
+                        "isGhostSeen", "markSeenReadLocally", "markReadAfterReply", "seenAfterReacting", "markChatRead", "markReadEyeButton", "seenReceiptIndicator",
                         "readReceiptChats", "isGhostTyping", "secretVoiceNotes", "hideBlendVisits",
                         "isGhostStory", "storySeenAfterInteraction", "isGhostLive",
                         "isGhostScreenshot", "allowScreenshots",
@@ -1921,11 +1914,6 @@ public class DialogUtils {
 
                 setQuickToggleFlag(flagKey, isChecked);
                 SettingsManager.saveAllFlags();
-
-                Activity activity = UIHookManager.getCurrentActivity();
-                if (activity != null) {
-                    GhostEmojiManager.addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-                }
             });
         }
 
@@ -2940,10 +2928,6 @@ public class DialogUtils {
 
         Runnable refreshGhostUi = () -> {
             updateStatusText.run();
-            Activity activity = UIHookManager.getCurrentActivity();
-            if (activity != null) {
-                GhostEmojiManager.addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-            }
         };
 
         // Activity
@@ -2971,7 +2955,9 @@ public class DialogUtils {
         markChatReadRow.setSummary(I18n.t(context, R.string.ig_dialog_ghost_mark_chat_read_hint));
         ToggleRow markReadEyeRow = flagSwitch(context, R.drawable.ic_eye, A_PRIVACY, R.string.ig_dialog_ghost_mark_read_eye, "markReadEyeButton", refreshMarkReadUi);
         markReadEyeRow.setSummary(I18n.t(context, R.string.ig_dialog_ghost_mark_read_eye_hint));
-        ToggleRow[] seenChildren = new ToggleRow[]{markReadLocalRow, seenAfterReplyRow, seenAfterReactRow, markChatReadRow, markReadEyeRow};
+        ToggleRow receiptRow = flagSwitch(context, R.drawable.ic_eye, A_PRIVACY, R.string.ig_dialog_ghost_receipt_indicator, "seenReceiptIndicator", ps.reso.instaeclipse.mods.ghost.SeenReceiptIndicator::refresh);
+        receiptRow.setSummary(I18n.t(context, R.string.ig_dialog_ghost_receipt_indicator_hint));
+        ToggleRow[] seenChildren = new ToggleRow[]{markReadLocalRow, seenAfterReplyRow, seenAfterReactRow, markChatReadRow, markReadEyeRow, receiptRow};
         for (ToggleRow child : seenChildren) child.setEnabled(FeatureFlags.isGhostSeen);
         hideSeenRow.addOnCheckedChangeListener((b, checked) -> {
             for (ToggleRow child : seenChildren) child.setEnabled(checked);

@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Prywatne odsłuchiwanie głosówek</string>
     <string name="ig_dialog_quick_hide_blend_visits">Nie zgłaszaj wizyt w Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Nieograniczone powtórki wyświetl raz</string>
+    <string name="ie_receipt_held">Odczyt wstrzymany</string>
+    <string name="ie_receipt_sending">Wysyłanie odczytu</string>
+    <string name="ie_receipt_sent">Odczyt potwierdzony</string>
+    <string name="ie_receipt_failed">Odczyt niewysłany</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Znacznik odczytu w czatach</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Oko obok ostatniej odebranej wiadomości: czerwone, dopóki nadawca nie wie o odczycie, zielone dopiero, gdy serwer Instagrama przyjmie potwierdzenie.</string>
 </resources>

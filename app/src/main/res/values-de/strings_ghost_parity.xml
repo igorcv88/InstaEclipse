@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Sprachnachrichten privat anhören</string>
     <string name="ig_dialog_quick_hide_blend_visits">Blend-Besuche nicht melden</string>
     <string name="ig_dialog_quick_unlimited_replays">Unbegrenzte Einmal-ansehen-Wiederholungen</string>
+    <string name="ie_receipt_held">Gelesen zurückgehalten</string>
+    <string name="ie_receipt_sending">Gelesen wird gesendet</string>
+    <string name="ie_receipt_sent">Gelesen bestätigt</string>
+    <string name="ie_receipt_failed">Gelesen nicht gesendet</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Lesebestätigung in Chats anzeigen</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Ein Auge neben der letzten empfangenen Nachricht: rot, solange die andere Person nichts erfährt, grün erst, wenn der Instagram-Server die Bestätigung angenommen hat.</string>
 </resources>

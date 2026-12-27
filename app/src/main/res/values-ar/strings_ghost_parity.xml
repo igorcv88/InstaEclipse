@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">الاستماع للرسائل الصوتية بسرية</string>
     <string name="ig_dialog_quick_hide_blend_visits">عدم الإبلاغ عن زيارات Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">إعادة تشغيل غير محدودة للعرض مرة واحدة</string>
+    <string name="ie_receipt_held">المشاهدة محجوبة</string>
+    <string name="ie_receipt_sending">جارٍ إرسال المشاهدة</string>
+    <string name="ie_receipt_sent">تم تأكيد المشاهدة</string>
+    <string name="ie_receipt_failed">لم تُرسل المشاهدة</string>
+    <string name="ig_dialog_ghost_receipt_indicator">علامة المشاهدة في الدردشات</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">عين بجانب آخر رسالة مستلمة: حمراء ما دام المرسل لم يُبلَّغ، وخضراء فقط بعد أن يقبل خادم Instagram إشعار القراءة.</string>
 </resources>

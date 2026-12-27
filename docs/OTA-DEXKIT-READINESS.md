@@ -124,8 +124,10 @@ the install (fixed in the runner, those installs now run).
 | CallConfirmHook | ConfirmCalls | rt: View.performClick + `header_right_buttons` res id | none | - | yes | own + Module | OK / HOOKED | OK / HOOKED | |
 | CallBlockerHook + CallBlocker | CallBlocker | DK `rtc_call_activity_intent_action_incoming_call` + named `RtcConnectionEntity` param; runtime `toString()` prefix | none | DKC | yes | own + Module | OK | OK | See Fragile #4 |
 | SearchHistoryHook | DisableSearchHistory | DK `Error saving recent searches. Clearing results.` + add shape | none | DKC | yes | own + Module | OK / HOOKED | OK / HOOKED | |
+| LocalReadKeeper | KeepReadLocally | DK entry strings; summary found by `DirectThreadKey` getter + one `(String,String,String)boolean` | none | see code | yes | own + Module | - | see PR | wrong shape: no hook, list stays the server's |
+| SeenReceiptIndicator | SeenReceiptIndicator | shares ComposeChatRows, UnsentMessageResolver, `id/message_list` | Compose -> RecyclerView | shared | yes | own + Module | - | see PR | draws only |
 | ScreenshotPermissionHook | AllowScreenshots | framework only (Window, WindowManagerImpl, SurfaceView, Activity) | several framework paths | - | yes | own + Module | ERROR (harness) / SILENT | ERROR (harness) / SILENT | hv could not run a `context`-arg install; 4521861e adds support, rerun |
-| GhostVisualReadBypass, PermanentViewModel, ReplacedChats, AlertPolicy, CallBlocker, GhostEmojiManager (ui) | - | no IG lookups (state / UI helpers) | - | - | - | - | - | - | nothing to audit |
+| GhostVisualReadBypass, PermanentViewModel, ReplacedChats, AlertPolicy, CallBlocker, LocalReadState, SeenReceiptMark | - | no IG lookups (state / UI helpers) | - | - | - | - | - | - | nothing to audit |
 
 
 ### Media, downloads and stories (mods/media)

@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Ascolta i messaggi vocali in privato</string>
     <string name="ig_dialog_quick_hide_blend_visits">Non segnalare le visite a Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Riproduzioni illimitate per visualizza una volta</string>
+    <string name="ie_receipt_held">Visualizzato trattenuto</string>
+    <string name="ie_receipt_sending">Invio di Visualizzato</string>
+    <string name="ie_receipt_sent">Visualizzato confermato</string>
+    <string name="ie_receipt_failed">Visualizzato non inviato</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Indicatore Visualizzato nelle chat</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Un occhio accanto all\'ultimo messaggio ricevuto: rosso finché l\'altra persona non è avvisata, verde solo dopo che il server di Instagram ha accettato la conferma.</string>
 </resources>

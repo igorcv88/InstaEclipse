@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Nghe tin nhắn thoại riêng tư</string>
     <string name="ig_dialog_quick_hide_blend_visits">Không báo lượt xem Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Xem lại không giới hạn nội dung xem một lần</string>
+    <string name="ie_receipt_held">Đang giữ Đã xem</string>
+    <string name="ie_receipt_sending">Đang gửi Đã xem</string>
+    <string name="ie_receipt_sent">Đã xem được xác nhận</string>
+    <string name="ie_receipt_failed">Chưa gửi được Đã xem</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Dấu đã xem trong đoạn chat</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Hình con mắt cạnh tin nhắn nhận gần nhất: đỏ khi người gửi chưa được báo, chỉ chuyển xanh sau khi máy chủ Instagram chấp nhận trạng thái đã xem.</string>
 </resources>

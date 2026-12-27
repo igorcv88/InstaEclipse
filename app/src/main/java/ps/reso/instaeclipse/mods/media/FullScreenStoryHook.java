@@ -87,6 +87,8 @@ public final class FullScreenStoryHook {
             ROOTS.put(decor, new java.lang.ref.WeakReference<>(root));
         }
         if (root == null || !root.isShown()) return;
+        pureBlack(root);
+        if (root.getParent() instanceof View rp) pureBlack(rp);
         View pager = find(root, "view_pager");
         if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
             for (int i = 0; i < g.getChildCount(); i++) apply(decor, g.getChildAt(i));
@@ -108,6 +110,11 @@ public final class FullScreenStoryHook {
     }
 
     private static void apply(View decor, View page) {
+        pureBlack(page);
+        if (page.getParent() instanceof View vp) {
+            pureBlack(vp);
+            if (vp.getParent() instanceof View rootView) pureBlack(rootView);
+        }
         View media = find(page, "reel_viewer_media_container");
         View box = find(page, "reel_viewer_media_layout");
         if (!(box instanceof ViewGroup) || box.getHeight() <= 0) return;
@@ -141,6 +148,15 @@ public final class FullScreenStoryHook {
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
+    }
+
+    /** Turns Instagram's #0E0F15 dark-grey story letterbox background pure black from the first frame. */
+    private static void pureBlack(View v) {
+        if (v == null) return;
+        if (v.getBackground() instanceof ColorDrawable c && Color.alpha(c.getColor()) == 255 && c.getColor() != Color.BLACK) {
+            blackBars.putIfAbsent(v, c);
+            v.setBackground(new ColorDrawable(Color.BLACK));
+        }
     }
 
     /** Top of a view inside an ancestor by layout alone: a swipe's or a drag's own movement doesn't count. */
@@ -224,7 +240,9 @@ public final class FullScreenStoryHook {
         if (old == null && dy == 0f) return;
         float value = view.getTranslationY();
         if (old != null && value == old) value = 0f;
-        if (value < 0f) return; // Native upward transition (keyboard / reply sheet) owns this frame.
+        // Only yield when Instagram pushes the bar higher than our own target (keyboard / reply sheet),
+        // never when a native open/close animation pulls it back down toward the bottom black bar.
+        if (value < dy - 2f) return;
         if (dy == 0f) offsets.remove(view);
         else offsets.put(view, dy);
         if (view.getTranslationY() != dy) view.setTranslationY(dy);
@@ -245,7 +263,12 @@ public final class FullScreenStoryHook {
         if (footer == null || footer.getHeight() <= 0) return;
         int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
         int y = layoutTop(footer, page);
-        int dy = toolbarOffset(layoutTop(box, page) + box.getHeight(), y + footer.getHeight(), inset);
+        int mediaBottom = layoutTop(box, page) + box.getHeight();
+        View media = find(page, "reel_viewer_media_container");
+        if (media != null && media.isLaidOut() && media.getHeight() > 0) {
+            mediaBottom = Math.min(mediaBottom, layoutTop(media, page) + media.getHeight());
+        }
+        int dy = toolbarOffset(mediaBottom, y + footer.getHeight(), inset);
         offset(footer, dy);
         View bubble = find(page, "comment_background");
         View avatar = find(page, "comment_profile_imageview");
@@ -287,7 +310,10 @@ public final class FullScreenStoryHook {
         for (View page : clippedPages.keySet()) page.setClipBounds(null);
         clippedPages.clear();
         for (Map.Entry<View, Drawable> e : blackBars.entrySet()) {
-            if (e.getKey().getBackground() == null) e.getKey().setBackground(e.getValue());
+            Drawable cur = e.getKey().getBackground();
+            if (cur == null || (cur instanceof ColorDrawable c && c.getColor() == Color.BLACK)) {
+                e.getKey().setBackground(e.getValue());
+            }
         }
         blackBars.clear();
     }

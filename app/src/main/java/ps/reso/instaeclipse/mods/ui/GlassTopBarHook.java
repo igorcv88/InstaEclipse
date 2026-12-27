@@ -72,6 +72,17 @@ public final class GlassTopBarHook {
         return false;
     }
 
+    /** True when {@code view} is the DM inbox header bar (or inside it), so OLED passes never break header glass. */
+    public static boolean isInboxHeader(View view) {
+        if (view == null) return false;
+        for (PageBar bar : PageBar.all.values()) {
+            if (bar.kind != PageBar.INBOX || bar.restored) continue;
+            View top = bar.topRef.get();
+            if (top != null && (view == top || inside(view, top))) return true;
+        }
+        return false;
+    }
+
     static boolean homeOn() { return FeatureFlags.glassTopBar && Build.VERSION.SDK_INT >= 31; }
 
     static boolean exploreOn() { return FeatureFlags.glassExploreBar && Build.VERSION.SDK_INT >= 31; }
@@ -260,7 +271,12 @@ public final class GlassTopBarHook {
                 else if (tv.resourceId != 0) c = v.getContext().getColor(tv.resourceId);
             }
         } catch (Throwable ignored) {}
-        return c | 0xFF000000;
+        int resolved = c | 0xFF000000;
+        if (FeatureFlags.themeOledSurfaces
+                && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(resolved)) {
+            return Color.BLACK;
+        }
+        return resolved;
     }
 
     private static final class Bar {
@@ -339,6 +355,10 @@ public final class GlassTopBarHook {
             if (carrier == null) {
                 carrier = top;
                 color = pageColor(top);
+            }
+            if (FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(color)) {
+                color = Color.BLACK;
             }
             float density = carrier.getResources().getDisplayMetrics().density;
             Bar b = new Bar(top, carrier, title, list, divider, carrier.getBackground(), color, density);
@@ -785,6 +805,10 @@ public final class GlassTopBarHook {
             if (carrier == null) {
                 carrier = top;
                 color = pageColor(top);
+            }
+            if (FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(color)) {
+                color = Color.BLACK;
             }
             ViewGroup scope = pageScope(frame, kind);
             View watch, clip;

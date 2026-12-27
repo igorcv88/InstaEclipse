@@ -1229,8 +1229,6 @@ public final class EdgeToEdgeHook {
         }
 
         private static int storyColor(View page) {
-            View root = page.findViewById(ModalStory.viewId(page, "reel_viewer_root"));
-            if (root != null && root.getBackground() instanceof ColorDrawable d && Color.alpha(d.getColor()) == 255) return d.getColor();
             return Color.BLACK;
         }
     }
@@ -1261,7 +1259,12 @@ public final class EdgeToEdgeHook {
         if (IgThemeEngine.isActive()) {
             try { c = IgColorRemapEngine.remap(c); } catch (Throwable ignored) {}
         }
-        return c | 0xFF000000;
+        int resolved = c | 0xFF000000;
+        if (FeatureFlags.themeOledSurfaces
+                && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(resolved)) {
+            return Color.BLACK;
+        }
+        return resolved;
     }
 
     /**

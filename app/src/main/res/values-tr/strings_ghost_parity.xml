@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Sesli mesajları gizlice dinle</string>
     <string name="ig_dialog_quick_hide_blend_visits">Blend ziyaretlerini bildirme</string>
     <string name="ig_dialog_quick_unlimited_replays">Sınırsız bir kez görüntüleme tekrarı</string>
+    <string name="ie_receipt_held">Görüldü bekletiliyor</string>
+    <string name="ie_receipt_sending">Görüldü gönderiliyor</string>
+    <string name="ie_receipt_sent">Görüldü onaylandı</string>
+    <string name="ie_receipt_failed">Görüldü gönderilmedi</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Sohbetlerde görüldü işareti</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Son alınan mesajın yanında bir göz: karşı tarafa bildirilmediyse kırmızı, yalnızca Instagram sunucusu bildirimi kabul edince yeşil.</string>
 </resources>

@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">האזנה פרטית להודעות קוליות</string>
     <string name="ig_dialog_quick_hide_blend_visits">אל תדווח על ביקורים ב-Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">השמעות חוזרות ללא הגבלה לצפייה חד-פעמית</string>
+    <string name="ie_receipt_held">הצפייה מוסתרת</string>
+    <string name="ie_receipt_sending">שולח אישור צפייה</string>
+    <string name="ie_receipt_sent">הצפייה אושרה</string>
+    <string name="ie_receipt_failed">אישור הצפייה לא נשלח</string>
+    <string name="ig_dialog_ghost_receipt_indicator">סימון צפייה בצ\'אטים</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">עין ליד ההודעה האחרונה שהתקבלה: אדומה כל עוד השולח לא עודכן, ירוקה רק אחרי ששרת אינסטגרם קיבל את האישור.</string>
 </resources>

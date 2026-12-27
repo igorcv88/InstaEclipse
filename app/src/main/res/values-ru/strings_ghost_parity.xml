@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Слушать голосовые незаметно</string>
     <string name="ig_dialog_quick_hide_blend_visits">Не сообщать о посещении Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Безлимитные повторы однократных медиа</string>
+    <string name="ie_receipt_held">Прочтение скрыто</string>
+    <string name="ie_receipt_sending">Отправка отметки</string>
+    <string name="ie_receipt_sent">Прочтение подтверждено</string>
+    <string name="ie_receipt_failed">Отметка не отправлена</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Индикатор прочтения в чатах</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Глаз рядом с последним полученным сообщением: красный, пока отправитель не уведомлён, зелёный только после того, как сервер Instagram принял отметку.</string>
 </resources>

@@ -5,7 +5,6 @@ import android.content.Context;
 import android.widget.Toast;
 
 import ps.reso.instaeclipse.R;
-import ps.reso.instaeclipse.mods.ghost.ui.GhostEmojiManager;
 import ps.reso.instaeclipse.mods.ui.UIHookManager;
 import ps.reso.instaeclipse.utils.core.SettingsManager;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
@@ -93,9 +92,6 @@ public class GhostModeUtils {
 
         if (!anySelected) {
             Activity activity = UIHookManager.getCurrentActivity();
-            if (activity != null) {
-                GhostEmojiManager.addGhostEmojiNextToInbox(activity, false);
-            }
             // nothing picked yet: open the picker right here instead of a dead end
             ps.reso.instaeclipse.utils.toast.IeToast.makeText(context, I18n.t(context, R.string.ig_toast_ghost_pick), Toast.LENGTH_LONG).show();
             try {
@@ -122,12 +118,6 @@ public class GhostModeUtils {
 
         // Save changes
         SettingsManager.saveAllFlags();
-
-        Activity activity = UIHookManager.getCurrentActivity();
-        if (activity != null) {
-            GhostEmojiManager.addGhostEmojiNextToInbox(activity, newState); // true = show ghost, false = hide
-        }
-
 
         // Toast
         if (newState) {

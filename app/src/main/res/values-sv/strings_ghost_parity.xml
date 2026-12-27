@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Lyssna på röstmeddelanden privat</string>
     <string name="ig_dialog_quick_hide_blend_visits">Rapportera inte Blend-besök</string>
     <string name="ig_dialog_quick_unlimited_replays">Obegränsade uppspelningar för visa en gång</string>
+    <string name="ie_receipt_held">Läst hålls inne</string>
+    <string name="ie_receipt_sending">Skickar läst</string>
+    <string name="ie_receipt_sent">Läst bekräftat</string>
+    <string name="ie_receipt_failed">Läst skickades inte</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Läskvittomarkering i chattar</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Ett öga bredvid det senast mottagna meddelandet: rött så länge avsändaren inte har fått veta, grönt först när Instagrams server har godkänt kvittot.</string>
 </resources>

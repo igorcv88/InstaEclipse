@@ -209,6 +209,7 @@ public final class FeatureSupport {
             {"markSeenReadLocally", "isGhostSeen"},
             {"markChatRead", "isGhostSeen"},
             {"markReadEyeButton", "isGhostSeen"},
+            {"seenReceiptIndicator", "isGhostSeen"},
     };
 
     private static final Map<String, Set<String>> STATUS = statusKeys();

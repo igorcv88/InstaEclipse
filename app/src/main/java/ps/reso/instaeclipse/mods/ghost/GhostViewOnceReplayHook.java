@@ -90,6 +90,12 @@ public final class GhostViewOnceReplayHook {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+                    // Shown is shown, whatever the switches below do with the views that are left.
+                    for (int i = 0; param.args != null && i < param.args.length; i++) {
+                        Object a = param.args[i];
+                        if (a != null && CONTROLLER_CLASS.equals(a.getClass().getName()))
+                            LocalReadKeeper.viewerShowed(a, param.args[param.args.length - 1 - i]);
+                    }
                     if (!FeatureFlags.isGhostViewOnce
                             && !FeatureFlags.unlimitedViewOnceReplays
                             && !FeatureFlags.permanentViewMode) {

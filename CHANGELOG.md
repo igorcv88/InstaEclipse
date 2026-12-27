@@ -34,6 +34,12 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
   pill grows and shrinks with a short animation when the next story has other buttons.
 - **View-once photos** shown in the chat carry a mark: a "1" for view once, an arrow for allow replay. They cover Instagram's own
   photo exactly and follow its sideways swipes with Instagram's own offsets.
+- **Read chats stay read with "Hide DM seen"**: refreshing the inbox no longer brings back chats and view-once media you already
+  opened. What you read is kept on the phone, per account. The sender still gets "Seen" only when you reply, react or mark the chat
+  as read, also after Instagram was restarted, and the "Opened" of a view-once photo shown in the chat waits for the same moment.
+- **Read receipt mark** (new switch under "Hide DM seen", on from the start): an eye beside the last received message. Red and
+  struck out while the receipt is held, amber while it is sent, green only after Instagram's server accepted it.
+- **The ghost on the Direct button** of the navigation bar is gone.
 - **DM inbox**: equal space between the header, the search bar, the notes and the list, with glass on Home.
 - **Download buttons**: in stories the button is at the top, left of the menu, also on your own; in Reels it is between Save and the
   menu; on posts it also works with the two other ways Instagram 460 builds the action bar. The report says where each one went.

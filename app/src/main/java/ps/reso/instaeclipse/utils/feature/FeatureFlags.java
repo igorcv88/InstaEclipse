@@ -93,6 +93,8 @@ public class FeatureFlags {
     public static volatile boolean seenAfterReacting = false;
     public static volatile boolean markChatRead = false;
     public static volatile boolean markReadEyeButton = true;
+    /** Child of isGhostSeen: a mark beside the last received message, held / sending / accepted by the server. */
+    public static volatile boolean seenReceiptIndicator = true;
     public static volatile boolean secretVoiceNotes = false;
     public static volatile boolean hideBlendVisits = false;
 
@@ -262,7 +264,7 @@ public class FeatureFlags {
 
     /** Boolean prefs whose default is ON (companion UI must show the same default the module uses). */
     public static boolean defaultOn(String key) {
-        if ("markSeenReadLocally".equals(key) || "markReadEyeButton".equals(key)
+        if ("markSeenReadLocally".equals(key) || "markReadEyeButton".equals(key) || "seenReceiptIndicator".equals(key)
                 || "downloaderUseOriginal".equals(key) || "lockUseFingerprint".equals(key) || "safePacing".equals(key) || "autoFixes".equals(key)
                 || "crashReports".equals(key) || "mediaCenter".equals(key) || "likeFollowsCharacters".equals(key) || "glassCalls".equals(key)
                 || "ownAnalyzerProfileButton".equals(key) || "chatWallpaperTilt".equals(key) || "syncCharacters".equals(key)) return true;

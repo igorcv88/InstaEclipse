@@ -78,6 +78,10 @@ public class GhostDMSeenHook {
     private static volatile Method executor;
     private static volatile int executorCallbackIndex = -1;
 
+    /** What the thread's latest mark-seen covers: the receipt's answer is recorded for that message. */
+    private record Queued(String account, String item) {}
+    private static final Map<String, Queued> queuedSeen = new ConcurrentHashMap<>();
+
     public void handleSeenBlock(DexKitBridge bridge) {
         try {
             localSeenMode = hookExecutor(bridge);
@@ -105,6 +109,7 @@ public class GhostDMSeenHook {
                     // Capture the decision when the mutation is queued, even if local read
                     // state is disabled. Executor runs later, possibly after a mode toggle.
                     remember(threadId, allow);
+                    noteQueued(param.args, allow);
                 }
                 if (localSeenMode && FeatureFlags.markSeenReadLocally) {
                     // Let Instagram queue it (local read state); the executor hook stops the send.
@@ -193,6 +198,28 @@ public class GhostDMSeenHook {
         }
     }
 
+    /** Records the call's message as read here; {@code allow}: its receipt really goes out now. */
+    private static void noteQueued(Object[] args, boolean allow) {
+        try {
+            // (UserSession, disappearing marker, thread id, item id, sender id)
+            java.util.List<String> ids = new java.util.ArrayList<>(3);
+            for (Object a : args) if (a instanceof String s) ids.add(s);
+            Object session = args.length == 0 ? null : args[0];
+            String account = LocalReadKeeper.accountOf(session);
+            if (account == null || ids.size() != 3) return;
+            LocalReadKeeper.onSeen(session, ids.get(0), ids.get(1), ids.get(2));
+            if (queuedSeen.size() > 512) queuedSeen.clear();
+            queuedSeen.put(ids.get(0), new Queued(account, ids.get(1)));
+            if (allow && FeatureFlags.isGhostSeen) LocalReadKeeper.onSending(account, ids.get(0), ids.get(1));
+        } catch (RuntimeException failure) {
+            ModuleLog.error("(InstaEclipse | GhostModeSeen): ⚠️ local read: " + failure);
+        }
+    }
+
+    private static void answered(String threadId, Queued queued, boolean accepted) {
+        if (queued != null) LocalReadKeeper.onAnswer(queued.account(), threadId, queued.item(), accepted);
+    }
+
     private static void registerSender(Method m) {
         if (m == null) return;
         m.setAccessible(true);
@@ -238,13 +265,25 @@ public class GhostDMSeenHook {
      */
     public static boolean sendHeldBackSeen(String threadId) {
         if (threadId == null || threadId.isEmpty()) return false;
+        ViewOnceSeenAfterKeep.sendDeferred(threadId);
         if (localSeenMode && sendHeldExecution(threadId)) {
             heldBack.remove(threadId);
             return true;
         }
         Object[] args = heldBack.get(threadId);
         Method m = sender;
-        if (args == null || m == null) return false;
+        if (args == null) {
+            // After a restart nothing is held in memory, and Instagram doesn't mark a chat seen again
+            // that it takes for read: the stored read still says which message to acknowledge.
+            boolean sent = false;
+            for (Object[] held : LocalReadKeeper.unsentWithSession(threadId)) {
+                ps.reso.instaeclipse.utils.ghost.LocalReadState.Read read =
+                        (ps.reso.instaeclipse.utils.ghost.LocalReadState.Read) held[1];
+                sent |= dispatchSeen(held[0], threadId, read.item(), read.sender());
+            }
+            return sent;
+        }
+        if (m == null) return false;
         remember(threadId, true);
         FORCE_SEND.set(Boolean.TRUE);
         try (GhostSeenBypass.Window ignored = GhostSeenBypass.begin()) {
@@ -277,6 +316,7 @@ public class GhostDMSeenHook {
         if (latest != null && dispatchSeen(userSession, tid, latest.itemId, latest.senderId)) {
             heldExec.remove(tid);
             heldBack.remove(tid);
+            ViewOnceSeenAfterKeep.sendDeferred(tid);
             return true;
         }
         return sendHeldBackSeen(tid);
@@ -349,6 +389,7 @@ public class GhostDMSeenHook {
             Class<?> cbType = exec.getParameterTypes()[cb];
             final Method done = callbackMethod(cbType);
             final String id = ps.reso.instaeclipse.utils.log.LogRedact.id(threadId);
+            final Queued queued = held.length > 2 ? (Queued) held[2] : null;
             final Object original = args[cb];
             args[cb] = java.lang.reflect.Proxy.newProxyInstance(cbType.getClassLoader(),
                     new Class<?>[] { cbType }, (proxy, method, a) -> {
@@ -363,6 +404,9 @@ public class GhostDMSeenHook {
                             Object err = a == null ? null : a[0];
                             ModuleLog.line("(InstaEclipse | GhostModeSeen): seen for thread " + id
                                     + (err == null ? " reached the server" : " failed: " + err));
+                            // Refused: keep it, so the next reply or tap can send it again.
+                            if (err != null) heldExec.putIfAbsent(threadId, held);
+                            answered(threadId, queued, err == null);
                             return null;
                         }
                         // Everything else (the request's logging context, ...) comes from
@@ -376,8 +420,15 @@ public class GhostDMSeenHook {
                         }
                     });
             exec.setAccessible(true);
-            XposedBridge.invokeOriginalMethod(exec, held[0], args);
-            heldExec.remove(threadId);
+            heldExec.remove(threadId, held);
+            if (queued != null) LocalReadKeeper.onSending(queued.account(), threadId, queued.item());
+            try {
+                XposedBridge.invokeOriginalMethod(exec, held[0], args);
+            } catch (Throwable failure) {
+                heldExec.putIfAbsent(threadId, held);
+                answered(threadId, queued, false);
+                throw failure;
+            }
             remember(threadId, true);
             ModuleLog.line("(InstaEclipse | GhostModeSeen): sent held-back seen for thread " + id + " (executor)");
             return true;
@@ -411,6 +462,7 @@ public class GhostDMSeenHook {
         if (done == null) return false;
         done.setAccessible(true);
 
+        final Method exec0 = exec;
         executor = exec;
         executorCallbackIndex = cbIndex;
         XposedBridge.hookMethod(exec, new XC_MethodHook() {
@@ -429,7 +481,10 @@ public class GhostDMSeenHook {
                             FeatureFlags.isGhostSeen,
                             threadId != null && ReadReceiptWhitelist.isAllowed(threadId));
                     if (allow) {
-                        if (threadId != null) heldExec.remove(threadId);
+                        if (threadId != null) {
+                            heldExec.remove(threadId);
+                            observeAnswer(param.args, cbIndex, exec0, threadId);
+                        }
                         return;
                     }
                     Object callback = param.args[cbIndex];
@@ -442,7 +497,7 @@ public class GhostDMSeenHook {
                     }
                     if (threadId != null) {
                         if (heldExec.size() > 512) heldExec.clear();
-                        heldExec.put(threadId, new Object[] { param.thisObject, param.args.clone() });
+                        heldExec.put(threadId, new Object[] { param.thisObject, param.args.clone(), queuedSeen.get(threadId) });
                     }
                     // Report success (no error) without sending: the queue marks the mutation
                     // "uploaded" and commits the seen state locally.
@@ -459,6 +514,24 @@ public class GhostDMSeenHook {
         ModuleLog.line("(InstaEclipse | GhostModeSeen): ✅ Hooked executor: "
                 + exec.getDeclaringClass().getName() + "." + exec.getName());
         return true;
+    }
+
+    /**
+     * A receipt that really goes out: Instagram's callback still gets the answer, and "seen" counts
+     * as delivered only when that answer carries no error.
+     */
+    private static void observeAnswer(Object[] args, int cbIndex, Method exec, String threadId) {
+        Queued queued = queuedSeen.get(threadId);
+        if (!FeatureFlags.isGhostSeen || queued == null || args[cbIndex] == null) return;
+        Object observed = MutationCallbacks.observing(exec.getParameterTypes()[cbIndex], args[cbIndex], null, accepted -> {
+            ModuleLog.line("(InstaEclipse | GhostModeSeen): seen for thread "
+                    + ps.reso.instaeclipse.utils.log.LogRedact.id(threadId)
+                    + (accepted ? " reached the server" : " failed"));
+            // Instagram's queue runs a failed mutation again: that run is still the allowed one.
+            if (!accepted && queued.equals(queuedSeen.get(threadId))) sendAllowed.putIfAbsent(threadId, true);
+            answered(threadId, queued, accepted);
+        });
+        if (observed != null) args[cbIndex] = observed;
     }
 
     private static Method findExecutor(DexKitBridge bridge) {

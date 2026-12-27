@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
+import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.ui.ResIds;
@@ -89,10 +90,14 @@ public final class FullScreenStoryHook {
 
     private static boolean frame(View decor) {
         if (!on()) {
-            if (!hiddenFooters.isEmpty() || !offsets.isEmpty() || !scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
-            return false;
+            boolean moved = !hiddenFooters.isEmpty() || !offsets.isEmpty() || !scaled.isEmpty()
+                    || !clippedPages.isEmpty() || !unclipped.isEmpty();
+            // AMOLED surfaces alone: black bars, with everything else where Instagram has it.
+            boolean black = FeatureFlags.themeOledSurfaces;
+            if (moved || (!black && !blackBars.isEmpty())) restore();
+            if (!black) return false;
         }
-        opening(decor);
+        opening(decor, on());
         java.lang.ref.WeakReference<View> known = ROOTS.get(decor);
         View root = known == null ? null : known.get();
         if (root == null || !root.isAttachedToWindow()) {
@@ -104,7 +109,12 @@ public final class FullScreenStoryHook {
         boolean changed = pureBlack(root);
         if (root.getParent() instanceof View rp) changed |= pureBlack(rp);
         View pager = find(root, "view_pager");
-        if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
+        if (!on()) {
+            if (pager instanceof ViewGroup g) {
+                changed |= pureBlack(g);
+                for (int i = 0; i < g.getChildCount(); i++) changed |= pureBlack(g.getChildAt(i));
+            }
+        } else if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
             for (int i = 0; i < g.getChildCount(); i++) changed |= apply(decor, g.getChildAt(i));
         } else {
             changed |= apply(decor, root);
@@ -115,7 +125,7 @@ public final class FullScreenStoryHook {
     private static final Map<View, Float> hiddenFooters = new WeakHashMap<>();
 
     /** Gives the page of the opening animation the look the viewer has when the animation ends. */
-    private static void opening(View decor) {
+    static void opening(View decor, boolean fullScreen) {
         ViewGroup group = StoryOpening.group(decor);
         if (group == null) return;
         // Set again in every frame of the animation, from clear to grey.
@@ -124,9 +134,11 @@ public final class FullScreenStoryHook {
             if (black != c.getColor()) group.setBackgroundColor(black);
         }
         for (View page : StoryOpening.pages(decor)) {
-            pureBlack(page);
-            pureBlack(find(page, "reel_view_group"));
             View box = find(page, "reel_viewer_media_layout");
+            // Everything that can show around the picture, on your own story as on any other.
+            for (View v = box; v != null && v != group; v = v.getParent() instanceof View up ? up : null)
+                if (v != box) pureBlack(v);
+            if (!fullScreen) continue;
             if (!(box instanceof ViewGroup) || box.getHeight() <= 0) continue;
             positionFooter(page, box);
             noCorners(box);

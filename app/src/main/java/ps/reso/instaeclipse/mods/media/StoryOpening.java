@@ -3,6 +3,8 @@ package ps.reso.instaeclipse.mods.media;
 import android.view.View;
 import android.view.ViewGroup;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +24,17 @@ public final class StoryOpening {
     /** The group with the animated page, or null while no story opens or closes. */
     public static ViewGroup group(View decor) {
         if (decor == null || !(decor.findViewById(android.R.id.content) instanceof ViewGroup content)) return null;
+        // Instagram keeps the animator in a tag of the content, and the animator keeps its group.
+        int tag = ResIds.id(decor.getContext(), "reel_viewer_animator");
+        Object animator = tag == 0 ? null : content.getTag(tag);
+        if (animator != null) {
+            for (Field field : groupFields(animator.getClass())) {
+                try {
+                    if (field.get(animator) instanceof ViewGroup group && group.getParent() == content)
+                        return group.getVisibility() == View.VISIBLE ? group : null;
+                } catch (IllegalAccessException ignored) {}
+            }
+        }
         int picture = ResIds.id(decor.getContext(), "animated_profile_picture");
         if (picture == 0) return null;
         for (int i = content.getChildCount() - 1; i >= 0; i--) {
@@ -29,6 +42,21 @@ public final class StoryOpening {
                     && hasChild(group, picture)) return group;
         }
         return null;
+    }
+
+    private static Class<?> animatorClass;
+    private static List<Field> groups = Collections.emptyList();
+
+    private static List<Field> groupFields(Class<?> animator) {
+        if (animator == animatorClass) return groups;
+        List<Field> found = new ArrayList<>();
+        for (Field field : animator.getDeclaredFields()) {
+            if (field.getType() != ViewGroup.class || Modifier.isStatic(field.getModifiers())) continue;
+            field.setAccessible(true);
+            found.add(field);
+        }
+        animatorClass = animator;
+        return groups = found;
     }
 
     /** The story pages in it. */

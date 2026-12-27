@@ -29,7 +29,8 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
 - **"Follows you" on profiles** is a small box with a glyph below the bio, with the same glass as the profile's buttons.
 - **Full-screen stories** (new switch in Stories, on from the start): the picture covers the whole screen behind the header and the
   reply bar. A tall screen crops the sides by about 9% each. With the glass story bar, the pill and the buttons keep 16dp from the sides.
-- **Story opening**: the page Instagram animates while a story opens has the black background and the raised reply bar too. The reply
+- **Story opening**: the page Instagram animates while a story opens has the black background and the raised reply bar too,
+  on your own stories as well. With only the AMOLED surfaces on, the background alone changes. The reply
   pill grows and shrinks with a short animation when the next story has other buttons.
 - **View-once photos** shown in the chat carry a mark: a "1" for view once, an arrow for allow replay. They cover Instagram's own
   photo exactly and follow its sideways swipes with Instagram's own offsets.

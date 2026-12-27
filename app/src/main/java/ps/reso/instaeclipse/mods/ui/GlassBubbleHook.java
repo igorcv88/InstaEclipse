@@ -357,8 +357,9 @@ public final class GlassBubbleHook {
         }
     }
 
-    /** The method that marks every layer of a Compose tree dirty; a static one takes (root, view). */
+    /** The method that marks every layer of a Compose tree dirty; a static one takes (root, view) or (view, root). */
     private static Method invalidateLayers, composeRoot;
+    private static boolean invalidateRootFirst = true;
     private static boolean invalidateLooked;
     static String redrawState = "";
 
@@ -368,15 +369,24 @@ public final class GlassBubbleHook {
      * which the view calls when it is attached, is still there under another name.
      */
     static void redrawRows(View list) {
+        if (list == null) return;
+        if (!list.getClass().getName().contains("AndroidComposeView")) {
+            list.invalidate();
+            return;
+        }
         try {
             if (!invalidateLooked) {
                 invalidateLooked = true;
-                invalidateLayers = layersMethod(list.getClass());
-                if (invalidateLayers.getParameterCount() == 2) composeRoot = list.getClass().getMethod("getRoot");
+                resolveLayersMethod(list.getClass());
             }
             if (invalidateLayers != null) {
-                if (invalidateLayers.getParameterCount() == 0) invalidateLayers.invoke(list);
-                else invalidateLayers.invoke(null, composeRoot.invoke(list), list);
+                if (invalidateLayers.getParameterCount() == 0) {
+                    invalidateLayers.invoke(list);
+                } else if (composeRoot != null) {
+                    Object root = composeRoot.invoke(list);
+                    if (invalidateRootFirst) invalidateLayers.invoke(null, root, list);
+                    else invalidateLayers.invoke(null, list, root);
+                }
             }
         } catch (Throwable t) {
             invalidateLayers = null;
@@ -386,22 +396,48 @@ public final class GlassBubbleHook {
         list.invalidate();
     }
 
-    private static Method layersMethod(Class<?> view) throws NoSuchMethodException {
+    private static void resolveLayersMethod(Class<?> view) throws NoSuchMethodException {
         try {
-            return view.getMethod("invalidateDescendants");
+            invalidateLayers = view.getMethod("invalidateDescendants");
+            return;
         } catch (NoSuchMethodException renamed) {
+            Method rootMethod = null;
+            try {
+                rootMethod = view.getMethod("getRoot");
+            } catch (NoSuchMethodException ignored) {}
+            Class<?> rootType = rootMethod == null ? null : rootMethod.getReturnType();
             String name = ps.reso.instaeclipse.utils.core.IgNames.m("acv.A0D()");
             Method fallback = null;
-            for (Method m : view.getDeclaredMethods()) {
-                Class<?>[] in = m.getParameterTypes();
-                if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
-                        || m.getReturnType() != void.class || in.length != 2 || in[1] != view
-                        || !in[0].getName().endsWith(".LayoutNode")) continue;
-                m.setAccessible(true);
-                if (m.getName().equals(name)) return m;
-                if (fallback == null) fallback = m;
+            boolean fallbackRootFirst = true;
+            for (Class<?> c = view; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Method m : c.getDeclaredMethods()) {
+                    Class<?>[] in = m.getParameterTypes();
+                    if (!java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                            || m.getReturnType() != void.class || in.length != 2) continue;
+                    boolean rootFirst = in[1].isAssignableFrom(view)
+                            && (in[0] == rootType || in[0].getName().endsWith(".LayoutNode"));
+                    boolean viewFirst = !rootFirst && in[0].isAssignableFrom(view)
+                            && (in[1] == rootType || in[1].getName().endsWith(".LayoutNode"));
+                    if (!rootFirst && !viewFirst) continue;
+                    m.setAccessible(true);
+                    if (m.getName().equals(name)) {
+                        invalidateLayers = m;
+                        composeRoot = rootMethod;
+                        invalidateRootFirst = rootFirst;
+                        return;
+                    }
+                    if (fallback == null) {
+                        fallback = m;
+                        fallbackRootFirst = rootFirst;
+                    }
+                }
             }
-            if (fallback != null) return fallback;
+            if (fallback != null && rootMethod != null) {
+                invalidateLayers = fallback;
+                composeRoot = rootMethod;
+                invalidateRootFirst = fallbackRootFirst;
+                return;
+            }
             throw renamed;
         }
     }

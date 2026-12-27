@@ -224,7 +224,7 @@ public final class FullScreenStoryHook {
         if (old == null && dy == 0f) return;
         float value = view.getTranslationY();
         if (old != null && value == old) value = 0f;
-        if (value != 0f) return; // Native transition owns this frame.
+        if (value < 0f) return; // Native upward transition (keyboard / reply sheet) owns this frame.
         if (dy == 0f) offsets.remove(view);
         else offsets.put(view, dy);
         if (view.getTranslationY() != dy) view.setTranslationY(dy);

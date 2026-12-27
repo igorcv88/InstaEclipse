@@ -162,7 +162,9 @@ public final class GlassStoryBarHook {
             for (View v : originals.keySet()) {
                 if (v == null || !v.isShown()) continue;
                 Drawable bg = v.getBackground();
-                if ((bg instanceof ButtonsGlass g && g.moved()) || (bg instanceof IconsGlass ig && ig.moved())) v.invalidate();
+                if ((bg instanceof PillGlass pg && pg.moved())
+                        || (bg instanceof ButtonsGlass g && g.moved())
+                        || (bg instanceof IconsGlass ig && ig.moved())) v.invalidate();
             }
         }
 
@@ -216,22 +218,24 @@ public final class GlassStoryBarHook {
     }
 
     private static void scanPage(View page) {
+        View media = mediaId == 0 ? null : page.findViewById(mediaId);
         View pill = page.findViewById(composerId);
         if (pill != null && pill.getVisibility() == View.VISIBLE && pill.getWidth() > 0 && pill.getHeight() > 0) {
             attach(pill, true);
-            if (mediaId != 0 && pill.getBackground() instanceof PillGlass glass)
-                glass.bind(page.findViewById(mediaId));
+            if (pill.getBackground() instanceof PillGlass glass) glass.bind(media);
             keepSide(pill, true);
         }
         View buttons = buttonsId == 0 ? null : page.findViewById(buttonsId);
         if (buttons instanceof ViewGroup && buttons.getVisibility() == View.VISIBLE && buttons.getWidth() > 0) {
             attach(buttons, false);
+            if (buttons.getBackground() instanceof ButtonsGlass glass) glass.bind(media);
             keepSide(buttons, false);
         }
         // Your own story: Activity / Share / Highlight / Mention / More, each on a glass drop.
         View self = selfBarId == 0 ? null : page.findViewById(selfBarId);
         if (self instanceof ViewGroup && self.getVisibility() == View.VISIBLE && self.getWidth() > 0) {
             attachIcons(self);
+            if (self.getBackground() instanceof IconsGlass glass) glass.bind(media);
         }
     }
 
@@ -319,17 +323,260 @@ public final class GlassStoryBarHook {
         unclipped.clear();
     }
 
-    private static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.CHATS); }
+    /** Story bar inherits the navigation bar's liquid glass settings with soft blur and subtle lens. */
+    private static final float STORY_BLUR_SCALE = 0.75f;
+    private static final long VIDEO_BLUR_MS = 15L;
 
-    /** The reply pill: a frosted glass capsule in place of the outline. */
+    private static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.NAV_BAR); }
+
+    private static boolean hasSurfaceView(View view) {
+        if (view instanceof android.view.SurfaceView) return true;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View ch = group.getChildAt(i);
+                if (ch != null && ch.getVisibility() == View.VISIBLE && hasSurfaceView(ch)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when any visible view inside the story media tree was invalidated for this frame. */
+    private static boolean hasDirty(View v, int depth) {
+        if (v == null || depth > 8 || v.getVisibility() != View.VISIBLE) return false;
+        if (v.isDirty()) return true;
+        if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (hasDirty(g.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Lightweight fingerprint of the story media tree to detect same-page story swaps immediately. */
+    private static int mediaFingerprint(View v, int depth) {
+        if (v == null || depth > 8) return 0;
+        int vis = v.getVisibility();
+        if (vis != View.VISIBLE) return vis;
+        int h = vis * 31 + Math.round(v.getAlpha() * 255f);
+        h = h * 31 + System.identityHashCode(v.getBackground());
+        if (v instanceof android.widget.ImageView iv) {
+            Drawable d = iv.getDrawable();
+            h = h * 31 + System.identityHashCode(d);
+            if (d instanceof android.graphics.drawable.BitmapDrawable bd) {
+                h = h * 31 + System.identityHashCode(bd.getBitmap());
+            }
+        }
+        if (v instanceof ViewGroup g) {
+            int n = g.getChildCount();
+            h = h * 31 + n;
+            for (int i = 0; i < n; i++) {
+                h = h * 31 + mediaFingerprint(g.getChildAt(i), depth + 1);
+            }
+        }
+        return h;
+    }
+
+    /**
+     * Live hardware backdrop + reduced blur + navigation-bar {@link GlassLens} refraction for a
+     * single story bar capsule or button drop. Samples both photos (synchronously on the exact
+     * frame the media tree invalidates) and live {@code TextureView} videos, and falls back
+     * cleanly if a {@code SurfaceView} is behind the bar.
+     */
+    private static final class StoryLensBackdrop {
+        private Object clipNode, blurNode, lensShader;
+        private int effectKey;
+        private long lastGeo = Long.MIN_VALUE;
+        private long lastRecordMs;
+        private int lastHostX = Integer.MIN_VALUE, lastHostY = Integer.MIN_VALUE;
+        private int lastMediaX = Integer.MIN_VALUE, lastMediaY = Integer.MIN_VALUE;
+        private int lastScrollX = Integer.MIN_VALUE, lastScrollY = Integer.MIN_VALUE;
+        private int lastMediaSig;
+        private float lastMsx = Float.NaN, lastMsy = Float.NaN;
+        private boolean sawVideo;
+        private boolean dirtyPending;
+        private final int[] hostLoc = new int[2];
+        private final int[] mediaLoc = new int[2];
+        private final android.graphics.Outline outline = new android.graphics.Outline();
+
+        void reset() {
+            lastGeo = Long.MIN_VALUE;
+            lastHostX = Integer.MIN_VALUE;
+            lastHostY = Integer.MIN_VALUE;
+            lastMediaX = Integer.MIN_VALUE;
+            lastMediaY = Integer.MIN_VALUE;
+            lastScrollX = Integer.MIN_VALUE;
+            lastScrollY = Integer.MIN_VALUE;
+            lastMediaSig = 0;
+            lastMsx = Float.NaN;
+            lastMsy = Float.NaN;
+            sawVideo = false;
+            dirtyPending = true;
+        }
+
+        boolean moved(View host, View media) {
+            if (host == null || media == null || !media.isShown()) return false;
+            host.getLocationInWindow(hostLoc);
+            media.getLocationInWindow(mediaLoc);
+            if (hostLoc[0] != lastHostX || hostLoc[1] != lastHostY
+                    || mediaLoc[0] != lastMediaX || mediaLoc[1] != lastMediaY
+                    || media.getScrollX() != lastScrollX || media.getScrollY() != lastScrollY
+                    || media.getScaleX() != lastMsx || media.getScaleY() != lastMsy
+                    || mediaFingerprint(media, 0) != lastMediaSig) {
+                dirtyPending = true;
+                return true;
+            }
+            if (!sawVideo && hasDirty(media, 0)) {
+                dirtyPending = true;
+                return true;
+            }
+            return false;
+        }
+
+        @android.annotation.TargetApi(31)
+        boolean draw(Canvas c, View host, View media, float left, float top, float width, float height,
+                     float radius, float density, GlassConfig.Params p) {
+            if (Build.VERSION.SDK_INT < 31 || host == null || media == null || !media.isShown()
+                    || !c.isHardwareAccelerated() || p == null || p.style == GlassConfig.Style.SOLID
+                    || !GlassLook.needsBackdrop(p) || GlassTopBarHook.inside(host, media)
+                    || hasSurfaceView(media)) {
+                return false;
+            }
+            int l = Math.round(left), t = Math.round(top);
+            int w = Math.round(width), h = Math.round(height);
+            if (w <= 0 || h <= 0) return false;
+
+            if (clipNode == null) {
+                clipNode = new android.graphics.RenderNode("ie_story_clip");
+                blurNode = new android.graphics.RenderNode("ie_story_blur");
+            }
+            android.graphics.RenderNode clip = (android.graphics.RenderNode) clipNode;
+            android.graphics.RenderNode blur = (android.graphics.RenderNode) blurNode;
+            boolean lens = GlassLook.usesLens(p);
+            int m = (lens || p.blur > 0) ? Math.round(GlassLook.MARGIN_DP * density) : 0;
+            int wash = GlassLook.wash(GlassLook.VIDEO_MATERIAL, true, p, 0, 0f);
+            int key = (p.effectFingerprint() * 31) ^ (lens ? 1 : 0);
+            boolean moved = false;
+            if (lens) {
+                try {
+                    if (lensShader == null) lensShader = GlassLook.newLens();
+                    float r = Math.min(radius, Math.min(w, h) / 2f);
+                    GlassLens.Look look = GlassLens.look(p, w, h, r, density, wash, false);
+                    look.band *= 0.85f;
+                    look.shift *= 0.70f;
+                    look.dispersion *= 0.30f;
+                    look.core *= 0.65f;
+                    moved = GlassLens.set(lensShader, m, m, w, h, new float[]{r, r, r, r}, look);
+                } catch (Throwable err) {
+                    GlassLook.broken = true;
+                    ModuleLog.error(TAG + "⚠️ story lens: " + err);
+                    return false;
+                }
+            }
+            if (key != effectKey || moved) {
+                android.graphics.RenderEffect fx;
+                try {
+                    float blurPx = p.blurDp() * density * STORY_BLUR_SCALE;
+                    fx = GlassLook.effect(blurPx, p, lens ? lensShader : null);
+                } catch (Throwable err) {
+                    GlassLook.broken = true;
+                    ModuleLog.error(TAG + "⚠️ story lens fx: " + err);
+                    return false;
+                }
+                blur.setRenderEffect(fx);
+                effectKey = key;
+            }
+
+            host.getLocationInWindow(hostLoc);
+            media.getLocationInWindow(mediaLoc);
+            float msx = media.getScaleX(), msy = media.getScaleY();
+            int sx = media.getScrollX(), sy = media.getScrollY();
+            int mediaSig = mediaFingerprint(media, 0);
+            long geo = GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(
+                    GlassLook.Pace.mix(key, w), h), hostLoc[0] + l - mediaLoc[0]), hostLoc[1] + t - mediaLoc[1]);
+            geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, msx * 31f + msy), radius);
+            geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, sx), sy);
+            geo = GlassLook.Pace.mix(geo, mediaSig);
+            long now = SystemClock.uptimeMillis();
+            boolean hasList = blur.hasDisplayList() && clip.hasDisplayList();
+            boolean geoChanged = geo != lastGeo;
+            boolean needRecord = !hasList || moved || geoChanged || dirtyPending
+                    || (sawVideo && now - lastRecordMs >= VIDEO_BLUR_MS);
+
+            if (needRecord) {
+                int bw = w + 2 * m, bh = h + 2 * m;
+                blur.setPosition(0, 0, bw, bh);
+                GlassLook.sawTextureVideo = false;
+                android.graphics.RecordingCanvas rc = blur.beginRecording(bw, bh);
+                try {
+                    rc.drawColor(0xFF101010);
+                    rc.translate(m + (mediaLoc[0] - (hostLoc[0] + l)), m + (mediaLoc[1] - (hostLoc[1] + t)));
+                    if (msx != 1f || msy != 1f) rc.scale(msx, msy);
+                    if (sx != 0 || sy != 0) rc.translate(-sx, -sy);
+                    GlassLook.drawSkippingVideo(rc, media);
+                } finally {
+                    blur.endRecording();
+                }
+                sawVideo = GlassLook.sawTextureVideo;
+                GlassLook.sawTextureVideo = false;
+                dirtyPending = false;
+
+                clip.setPosition(l, t, l + w, t + h);
+                outline.setRoundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2f));
+                clip.setOutline(outline);
+                clip.setClipToOutline(true);
+                android.graphics.RecordingCanvas cc = clip.beginRecording(w, h);
+                try {
+                    if (m != 0) cc.translate(-m, -m);
+                    cc.drawRenderNode(blur);
+                } finally {
+                    clip.endRecording();
+                }
+                lastGeo = geo;
+                lastRecordMs = now;
+                lastHostX = hostLoc[0];
+                lastHostY = hostLoc[1];
+                lastMediaX = mediaLoc[0];
+                lastMediaY = mediaLoc[1];
+                lastScrollX = sx;
+                lastScrollY = sy;
+                lastMediaSig = mediaSig;
+                lastMsx = msx;
+                lastMsy = msy;
+            }
+            c.drawRenderNode(clip);
+            if (sawVideo) host.postInvalidateOnAnimation();
+            return true;
+        }
+    }
+
+    /** Draws a consistent frosted fallback when live video/photo sampling is unavailable (e.g. SurfaceView). */
+    private static void drawFallback(Canvas c, RectF rect, float radius, float density, GlassConfig.Params p) {
+        GlassLook.videoFrost(c, rect, radius, density, p);
+        GlassLook.chatDrop(c, rect, radius, density, true, GlassLook.VIDEO_MATERIAL, p);
+    }
+
+    /** Draws live lens refraction when possible, or the frosted fallback when over a SurfaceView. */
+    private static void drawGlassPiece(Canvas c, View host, View media, StoryLensBackdrop backdrop,
+                                       RectF rect, float radius, float density, GlassConfig.Params p) {
+        boolean refracted = false;
+        try {
+            refracted = backdrop.draw(c, host, media, rect.left, rect.top, rect.width(), rect.height(),
+                    radius, density, p);
+        } catch (RuntimeException ignored) {}
+        if (!refracted) {
+            drawFallback(c, rect, radius, density, p);
+        } else if (!GlassLook.usesLens(p)) {
+            GlassLook.chatDrop(c, rect, radius, density, true, GlassLook.VIDEO_MATERIAL, p);
+        }
+    }
+
+    /** The reply pill: a liquid-glass capsule with live refraction over photos and videos. */
     private static final class PillGlass extends Drawable {
         private final float density;
         private final RectF rect = new RectF();
-
         private final WeakReference<View> hostRef;
         private WeakReference<View> mediaRef = new WeakReference<>(null);
-        private final android.graphics.Path mask = new android.graphics.Path();
-        private GlassTopBarHook.TopGlass backdrop;
+        private final StoryLensBackdrop backdrop = new StoryLensBackdrop();
 
         PillGlass(View host) {
             hostRef = new WeakReference<>(host);
@@ -339,40 +586,8 @@ public final class GlassStoryBarHook {
         void bind(View media) {
             if (mediaRef.get() == media) return;
             mediaRef = new WeakReference<>(media);
-            backdrop = null;
+            backdrop.reset();
             invalidateSelf();
-        }
-
-        private static boolean video(View view) {
-            if (view instanceof android.view.SurfaceView || view instanceof android.view.TextureView) return true;
-            if (view instanceof ViewGroup group) {
-                for (int i = 0; i < group.getChildCount(); i++)
-                    if (video(group.getChildAt(i))) return true;
-            }
-            return false;
-        }
-
-        private void photo(Canvas c, Rect b) {
-            View media = mediaRef.get(), host = hostRef.get();
-            if (media == null || host == null || !media.isShown() || !c.isHardwareAccelerated()
-                    || params().blur <= 0 || params().style == GlassConfig.Style.SOLID
-                    || GlassTopBarHook.inside(host, media) || video(media)) return;
-            if (backdrop == null) {
-                backdrop = new GlassTopBarHook.TopGlass(host, media, null, 0xff101010, null,
-                        density, GlassConfig.Surface.CHATS);
-                backdrop.gate = GlassStoryBarHook::on;
-                backdrop.hideWhenNested = true;
-                backdrop.fadeFraction = 0f;
-                backdrop.photoOnly = true;
-            }
-            int save = c.save();
-            try {
-                mask.rewind();
-                mask.addRoundRect(rect, b.height()/2f, b.height()/2f, android.graphics.Path.Direction.CW);
-                c.clipPath(mask);
-                backdrop.setBounds(b);
-                backdrop.draw(c);
-            } finally { c.restoreToCount(save); }
         }
 
         @Override
@@ -381,10 +596,13 @@ public final class GlassStoryBarHook {
             if (!on() || b.isEmpty()) return;
             try {
                 rect.set(b);
-                try { photo(c, b); } catch (RuntimeException ignored) {}
-                GlassLook.chatDrop(c, rect, rect.height() / 2f, density, true,
-                        GlassLook.VIDEO_MATERIAL, params());
+                drawGlassPiece(c, hostRef.get(), mediaRef.get(), backdrop, rect, rect.height() / 2f, density, params());
             } catch (Throwable ignored) {}
+        }
+
+        boolean moved() {
+            View v = hostRef.get();
+            return v != null && backdrop.moved(v, mediaRef.get());
         }
 
         @Override public void setAlpha(int alpha) {}
@@ -393,16 +611,20 @@ public final class GlassStoryBarHook {
     }
 
     /**
-     * The buttons beside the pill: a round drop under each button when they stand apart, one
-     * capsule around them when they sit side by side (IG 460: like and comment touch). Drawn
-     * at the row's height so it lines up with the pill.
+     * The buttons beside the pill: a round liquid-glass drop under each button when they stand
+     * apart, or one capsule around them when they sit side by side, with live refraction over
+     * photos and videos.
      */
     private static final class ButtonsGlass extends DrawableWrapper {
         private final WeakReference<View> host;
+        private WeakReference<View> mediaRef = new WeakReference<>(null);
         private final float density;
         private final float[] cx = new float[MAX_BUTTONS], cy = new float[MAX_BUTTONS];
+        private final StoryLensBackdrop capsuleBackdrop = new StoryLensBackdrop();
+        private final StoryLensBackdrop[] dropBackdrops = new StoryLensBackdrop[MAX_BUTTONS];
         private final RectF rect = new RectF();
         private int count;
+        private boolean lastCapsule;
         private float drawnSig = Float.NaN;
 
         ButtonsGlass(View host, Drawable original) {
@@ -411,24 +633,37 @@ public final class GlassStoryBarHook {
             this.density = host.getResources().getDisplayMetrics().density;
         }
 
+        void bind(View media) {
+            if (mediaRef.get() == media) return;
+            mediaRef = new WeakReference<>(media);
+            capsuleBackdrop.reset();
+            for (StoryLensBackdrop b : dropBackdrops) if (b != null) b.reset();
+            invalidateSelf();
+        }
+
+        private StoryLensBackdrop dropBackdrop(int i) {
+            StoryLensBackdrop b = dropBackdrops[i];
+            if (b == null) dropBackdrops[i] = b = new StoryLensBackdrop();
+            return b;
+        }
+
         @Override
         public void draw(Canvas c) {
             if (getDrawable() != null) super.draw(c);
             View v = host.get();
             if (v == null || !on()) return;
             try {
-                // On your own story the like button under More is hidden behind the own bar,
-                // which gets its own drops.
                 drawnSig = sig(v);
                 if (selfBarShown(v)) return;
                 if (count == 0) return;
                 float d = Math.min(v.getHeight(), 52f * density);
                 if (d < 24f * density) return;
                 GlassConfig.Params p = params();
+                View media = mediaRef.get();
                 float gap = Float.MAX_VALUE;
                 for (int i = 1; i < count; i++) gap = Math.min(gap, cx[i] - cx[i - 1]);
                 if (count > 1 && gap < d + 6f * density) {
-                    // One capsule around all of them.
+                    lastCapsule = true;
                     float mid = 0f;
                     for (int i = 0; i < count; i++) mid += cy[i];
                     mid /= count;
@@ -436,15 +671,12 @@ public final class GlassStoryBarHook {
                     float centre = (cx[0] + cx[count - 1]) / 2f;
                     half = Math.max(half, d / 2f);
                     rect.set(centre - half, mid - d / 2f, centre + half, mid + d / 2f);
-                    GlassLook.chatDrop(c, rect, d / 2f, density, true, GlassLook.VIDEO_MATERIAL, p);
+                    drawGlassPiece(c, v, media, capsuleBackdrop, rect, d / 2f, density, p);
                 } else {
-                    // Every drop at the origin, so the cached gradients are shared by all of them.
-                    rect.set(0f, 0f, d, d);
+                    lastCapsule = false;
                     for (int i = 0; i < count; i++) {
-                        int save = c.save();
-                        c.translate(cx[i] - d / 2f, cy[i] - d / 2f);
-                        GlassLook.chatDrop(c, rect, d / 2f, density, true, GlassLook.VIDEO_MATERIAL, p);
-                        c.restoreToCount(save);
+                        rect.set(cx[i] - d / 2f, cy[i] - d / 2f, cx[i] + d / 2f, cy[i] + d / 2f);
+                        drawGlassPiece(c, v, media, dropBackdrop(i), rect, d / 2f, density, p);
                     }
                 }
             } catch (Throwable ignored) {}
@@ -475,24 +707,34 @@ public final class GlassStoryBarHook {
         /** Where the buttons are, and whether your own story's bar hides them. */
         private float sig(View v) { return locate(v) + (selfBarShown(v) ? 0.5f : 0f); }
 
-        /** True when the buttons changed since the glass was last drawn. */
+        /** True when the buttons or the story backdrop moved since the glass was last drawn. */
         boolean moved() {
             View v = host.get();
-            return v != null && sig(v) != drawnSig;
+            if (v == null) return false;
+            if (sig(v) != drawnSig) return true;
+            if (selfBarShown(v) || count == 0) return false;
+            View media = mediaRef.get();
+            if (lastCapsule) return capsuleBackdrop.moved(v, media);
+            for (int i = 0; i < count; i++) {
+                StoryLensBackdrop b = dropBackdrops[i];
+                if (b != null && b.moved(v, media)) return true;
+            }
+            return false;
         }
 
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /**
-     * Your own story's bar: a round glass drop behind every button's icon (the label stays
-     * under it, on the page). Icons are found anywhere in the bar, since IG nests some buttons
-     * one level deeper ({@code self_toolbar_button_container}).
+     * Your own story's bar: a round liquid-glass drop behind every button's icon with live
+     * refraction over photos and videos.
      */
     private static final class IconsGlass extends DrawableWrapper {
         private final WeakReference<View> host;
+        private WeakReference<View> mediaRef = new WeakReference<>(null);
         private final float density;
         private final float[] cx = new float[MAX_BUTTONS], cy = new float[MAX_BUTTONS], ca = new float[MAX_BUTTONS];
+        private final StoryLensBackdrop[] dropBackdrops = new StoryLensBackdrop[MAX_BUTTONS];
         private final RectF rect = new RectF();
         private int count;
         private float size;
@@ -502,6 +744,19 @@ public final class GlassStoryBarHook {
             super(original);
             this.host = new WeakReference<>(host);
             this.density = host.getResources().getDisplayMetrics().density;
+        }
+
+        void bind(View media) {
+            if (mediaRef.get() == media) return;
+            mediaRef = new WeakReference<>(media);
+            for (StoryLensBackdrop b : dropBackdrops) if (b != null) b.reset();
+            invalidateSelf();
+        }
+
+        private StoryLensBackdrop dropBackdrop(int i) {
+            StoryLensBackdrop b = dropBackdrops[i];
+            if (b == null) dropBackdrops[i] = b = new StoryLensBackdrop();
+            return b;
         }
 
         @Override
@@ -515,15 +770,17 @@ public final class GlassStoryBarHook {
                 float d = Math.min(size, 52f * density);
                 if (d < 24f * density) return;
                 GlassConfig.Params p = params();
-                rect.set(0f, 0f, d, d);
+                View media = mediaRef.get();
                 for (int i = 0; i < count; i++) {
-                    // Fade with the icon (it fades back in after the Activity sheet closes).
-                    int save = ca[i] < 0.99f
-                            ? c.saveLayerAlpha(cx[i] - d, cy[i] - d, cx[i] + d, cy[i] + d, Math.round(ca[i] * 255f))
-                            : c.save();
-                    c.translate(cx[i] - d / 2f, cy[i] - d / 2f);
-                    GlassLook.chatDrop(c, rect, d / 2f, density, true, GlassLook.VIDEO_MATERIAL, p);
-                    c.restoreToCount(save);
+                    rect.set(cx[i] - d / 2f, cy[i] - d / 2f, cx[i] + d / 2f, cy[i] + d / 2f);
+                    if (ca[i] < 0.99f) {
+                        int save = c.saveLayerAlpha(rect.left - d / 2f, rect.top - d / 2f,
+                                rect.right + d / 2f, rect.bottom + d / 2f, Math.round(ca[i] * 255f));
+                        drawGlassPiece(c, v, media, dropBackdrop(i), rect, d / 2f, density, p);
+                        c.restoreToCount(save);
+                    } else {
+                        drawGlassPiece(c, v, media, dropBackdrop(i), rect, d / 2f, density, p);
+                    }
                 }
             } catch (Throwable ignored) {}
         }
@@ -561,7 +818,14 @@ public final class GlassStoryBarHook {
 
         boolean moved() {
             View v = host.get();
-            return v != null && locate(v) != drawnSig;
+            if (v == null) return false;
+            if (locate(v) != drawnSig) return true;
+            View media = mediaRef.get();
+            for (int i = 0; i < count; i++) {
+                StoryLensBackdrop b = dropBackdrops[i];
+                if (b != null && b.moved(v, media)) return true;
+            }
+            return false;
         }
 
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

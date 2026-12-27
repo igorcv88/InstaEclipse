@@ -118,7 +118,7 @@ public final class GlassTabBarHook {
      */
     private static synchronized void hookTextureVideo(ClassLoader cl) {
         if (textureHooked || Build.VERSION.SDK_INT < 31) return;
-        if (!FeatureFlags.glassTabBar || !FeatureFlags.glassReelsBehind) return;
+        if (!((FeatureFlags.glassTabBar && FeatureFlags.glassReelsBehind) || FeatureFlags.glassStoryBar)) return;
         textureHooked = true;
         int n = 0;
         // Feed playback uses its own switch, resolved separately in installFeedTexture().
@@ -129,7 +129,7 @@ public final class GlassTabBarHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (!FeatureFlags.glassTabBar || !FeatureFlags.glassReelsBehind) return;
+                        if (!((FeatureFlags.glassTabBar && FeatureFlags.glassReelsBehind) || FeatureFlags.glassStoryBar)) return;
                         param.setResult(true);
                         if (!loggedTextureAsk) {
                             loggedTextureAsk = true;

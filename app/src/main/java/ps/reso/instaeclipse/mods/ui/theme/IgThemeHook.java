@@ -351,7 +351,7 @@ public class IgThemeHook {
     public static boolean listSurface(View view) {
         View node = view;
         for (int i = 0; i < 14; i++) {
-            if (node.getId() > 0) {
+            if (node.getId() != View.NO_ID && node.getId() != 0) {
                 try {
                     String id = node.getResources().getResourceEntryName(node.getId());
                     if (id.contains("inbox") || id.contains("search") || id.contains("explore")

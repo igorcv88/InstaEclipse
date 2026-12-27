@@ -32,4 +32,10 @@
     <string name="ig_dialog_quick_secret_voice">Ιδιωτική ακρόαση φωνητικών</string>
     <string name="ig_dialog_quick_hide_blend_visits">Μη αναφορά επισκέψεων Blend</string>
     <string name="ig_dialog_quick_unlimited_replays">Απεριόριστες επαναλήψεις προβολής μία φορά</string>
+    <string name="ie_receipt_held">Η ανάγνωση κρατείται</string>
+    <string name="ie_receipt_sending">Αποστολή ανάγνωσης</string>
+    <string name="ie_receipt_sent">Η ανάγνωση επιβεβαιώθηκε</string>
+    <string name="ie_receipt_failed">Η ανάγνωση δεν στάλθηκε</string>
+    <string name="ig_dialog_ghost_receipt_indicator">Ένδειξη ανάγνωσης στις συνομιλίες</string>
+    <string name="ig_dialog_ghost_receipt_indicator_hint">Ένα μάτι δίπλα στο τελευταίο ληφθέν μήνυμα: κόκκινο όσο ο αποστολέας δεν έχει ειδοποιηθεί, πράσινο μόνο αφού ο διακομιστής του Instagram δεχτεί την επιβεβαίωση.</string>
 </resources>

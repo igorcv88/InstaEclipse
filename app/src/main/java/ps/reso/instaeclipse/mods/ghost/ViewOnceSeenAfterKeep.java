@@ -38,6 +38,12 @@ public final class ViewOnceSeenAfterKeep {
     private static final Map<String, Object[]> HELD = new ConcurrentHashMap<>();
     private static final ScheduledExecutorService SENDER = Executors.newSingleThreadScheduledExecutor(
             task -> new Thread(task, "ie-seen-after-keep"));
+    /**
+     * Copies shown while "Hide DM seen" waits for a reply or a reaction: their "opened" waits too.
+     * Drawing a copy in the chat is not the user telling the sender anything.
+     */
+    private static final java.util.Set<String> DEFERRED = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
+    private static final int MAX_DEFERRED = 500;
     private static volatile boolean restored;
 
     private ViewOnceSeenAfterKeep() {}
@@ -67,21 +73,62 @@ public final class ViewOnceSeenAfterKeep {
      */
     public static void onCopyShown(String account, String thread, String item, boolean fromMe) {
         restore();
+        if (!fromMe) LocalReadKeeper.viewed(account, thread, item);
         String key = SeenAfterKeepPolicy.key(account, thread, item);
-        if (!POLICY.onCopyShown(key, fromMe, shouldSendOnCopyShown())) return;
+        if (key != null && !POLICY.isReleased(key) && waitsForReply(thread)) {
+            if (fromMe || POLICY.wasConfirmed(key) || !DEFERRED.add(key)) return;
+            synchronized (DEFERRED) {
+                java.util.Iterator<String> oldest = DEFERRED.iterator();
+                while (DEFERRED.size() > MAX_DEFERRED) { oldest.next(); oldest.remove(); }
+            }
+            persist();
+            log("deferred " + alias(key) + " until=reply_or_reaction");
+            return;
+        }
+        release(account, thread, item, key, fromMe);
+    }
+
+    private static boolean waitsForReply(String thread) {
+        return SeenAfterKeepPolicy.waitsForReply(FeatureFlags.isGhostSeen,
+                FeatureFlags.markReadAfterReply || FeatureFlags.seenAfterReacting,
+                enabled(), FeatureFlags.isGhostViewOnce, ReadReceiptWhitelist.isAllowed(thread));
+    }
+
+    /** The user replied, reacted or marked the chat read: the "opened" of its shown copies may go now. */
+    static void sendDeferred(String thread) {
+        restore();
+        if (thread == null || DEFERRED.isEmpty()) return;
+        java.util.List<String> due = new java.util.ArrayList<>();
+        synchronized (DEFERRED) {
+            for (String key : DEFERRED) if (thread.equals(SeenAfterKeepPolicy.threadOf(key))) due.add(key);
+        }
+        for (String key : due) {
+            // Hide View Once Opened was turned on since: it stays hidden, and waits.
+            if (!shouldSendOnCopyShown()) continue;
+            String[] ids = key.split("\\|", 3);
+            POLICY.noteViewOnce(key);
+            if (release(ids[0], ids[1], ids[2], key, false)) DEFERRED.remove(key);
+        }
+        persist();
+    }
+
+    /** @return false when there is no way to send it now. */
+    private static boolean release(String account, String thread, String item, String key, boolean fromMe) {
+        if (!POLICY.onCopyShown(key, fromMe, shouldSendOnCopyShown())) return true;
         persist();
         // Every committed frame reports the copy again: one request at a time per item.
-        if (POLICY.inFlight(key, System.currentTimeMillis())) return;
+        if (POLICY.inFlight(key, System.currentTimeMillis())) return true;
         Object[] held = HELD.remove(key);
         // A copy shown in place of the bubble never opens Instagram's viewer, so Instagram never
         // makes this call itself: build the same mutation and hand it to the same processor.
         Object[] call = held != null ? held : NativeVisualSeen.build(account, thread, item);
         if (call == null) {
             log("released " + alias(key) + " no_native_route reason=" + NativeVisualSeen.lastFailure);
-            return;
+            return false;
         }
         log("released " + alias(key) + " source=" + (held != null ? "held" : "native_mutation"));
         SENDER.execute(() -> replay(key, call));
+        return true;
     }
 
     /**
@@ -209,12 +256,16 @@ public final class ViewOnceSeenAfterKeep {
         java.util.Set<String> released = split(prefs.getString("released", ""));
         released.addAll(split(prefs.getString("sent", "")));
         POLICY.restore(released, split(prefs.getString("confirmed", "")));
+        DEFERRED.addAll(split(prefs.getString("deferred", "")));
     }
 
     private static void persist() {
         SharedPreferences prefs = prefs();
         if (prefs == null) return;
+        String deferred;
+        synchronized (DEFERRED) { deferred = String.join("\n", DEFERRED); }
         prefs.edit().putString("released", String.join("\n", POLICY.releasedKeys()))
+                .putString("deferred", deferred)
                 .putString("confirmed", String.join("\n", POLICY.confirmedKeys()))
                 .remove("sent").apply();
     }

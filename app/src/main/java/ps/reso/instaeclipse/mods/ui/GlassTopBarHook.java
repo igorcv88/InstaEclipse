@@ -1266,6 +1266,15 @@ public final class GlassTopBarHook {
                             glass.fadeFraction = 0f;
                             fadeViewport(list, 30);
                         }
+                        // The Compose page ignores View padding: InboxSpacingHook moves that one.
+                        if (list != null && glass.edgeSource == null
+                                && !Boolean.TRUE.equals(list.getTag(0x7f0b7e11))) {
+                            int extraTop = Math.round(InboxSpacingHook.PAGE_TOP * density);
+                            if (list instanceof ViewGroup vg) vg.setClipToPadding(false);
+                            list.setPadding(list.getPaddingLeft(), list.getPaddingTop() + extraTop,
+                                    list.getPaddingRight(), list.getPaddingBottom());
+                            list.setTag(0x7f0b7e11, Boolean.TRUE);
+                        }
 
                         GlassProbe.record("inbox", host, list);
                     }

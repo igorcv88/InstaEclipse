@@ -737,6 +737,16 @@ public class Module {
                         ModuleLog.error("(InstaEclipse | GhostSeen): ❌ Failed to hook");
                     }
                     try {
+                        if (!skip("LocalReadKeeper")) ps.reso.instaeclipse.mods.ghost.LocalReadKeeper.install(dexKitBridge, hostClassLoader); // Read chats stay read after a refresh
+                    } catch (Throwable ignored) {
+                        ModuleLog.error("(InstaEclipse | LocalRead): ❌ Failed to hook");
+                    }
+                    try {
+                        if (!skip("SeenReceiptIndicator")) ps.reso.instaeclipse.mods.ghost.SeenReceiptIndicator.install(dexKitBridge, hostClassLoader); // Held / sent mark in the chat
+                    } catch (Throwable ignored) {
+                        ModuleLog.error("(InstaEclipse | SeenReceipt): ❌ Failed to hook");
+                    }
+                    try {
                         if (!skip("GhostDMMarkAsReadHook")) new GhostDMMarkAsReadHook(moduleSourceDir).install(lpparam.classLoader); // Mark as Read Button
                     } catch (Throwable ignored) {
                         ModuleLog.error("(InstaEclipse | GhostSeen): ❌ Failed to hook");
@@ -1205,6 +1215,13 @@ public class Module {
                         if (!skip("HideNotesTrayHook")) new ps.reso.instaeclipse.mods.ui.HideNotesTrayHook().install(dexKitBridge);
                     } catch (Throwable ignored) {
                         ModuleLog.error("(InstaEclipse | NotesTray): ❌ Failed to hook");
+                    }
+
+                    // Even spacing between the inbox header, search, notes and list
+                    try {
+                        if (!skip("InboxSpacingHook")) new ps.reso.instaeclipse.mods.ui.InboxSpacingHook().install(dexKitBridge);
+                    } catch (Throwable t) {
+                        ModuleLog.error("(InstaEclipse | InboxSpacing): ❌ Failed to hook: " + t);
                     }
 
                     // Keep the Notes tray in Instagram's own colors under a custom theme

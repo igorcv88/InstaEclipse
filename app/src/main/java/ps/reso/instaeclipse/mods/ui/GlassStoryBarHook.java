@@ -59,18 +59,21 @@ public final class GlassStoryBarHook {
 
     /** The glass reaches the edge of its row, a good 8dp nearer to the screen's edge than the bare icons were. */
     private static final Map<View, int[]> buttonPads = new WeakHashMap<>();
+    /** The resize between two stories, by the buttons' container. */
+    private static final Map<View, ReplyBarMotion> motions = new WeakHashMap<>();
 
     private static void keepSide(View v, boolean start) {
         if (!(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
+        float d = v.getResources().getDisplayMetrics().density;
         if (!start) {
-            int extra = Math.round(6 * v.getResources().getDisplayMetrics().density);
+            int extra = Math.round(6 * d);
             buttonPads.putIfAbsent(v, new int[]{v.getPaddingStart(), v.getPaddingEnd()});
             int[] pad = buttonPads.get(v);
             if (v.getPaddingStart() < pad[0] + extra || v.getPaddingEnd() < pad[1] + extra)
                 v.setPaddingRelative(pad[0] + extra, v.getPaddingTop(), pad[1] + extra, v.getPaddingBottom());
         }
         int now = start ? lp.getMarginStart() : lp.getMarginEnd();
-        int want = Math.round(SIDE_DP * v.getResources().getDisplayMetrics().density);
+        int want = Math.round(SIDE_DP * d);
         if (now >= want) return;
         sides.put(v, now);
         if (start) lp.setMarginStart(want); else lp.setMarginEnd(want);
@@ -172,6 +175,7 @@ public final class GlassStoryBarHook {
         boolean onPreDraw() {
             if (!on()) return true;
             try {
+                if (scanOpening()) return false;
                 // Closing your story's Activity sheet builds a new viewer: find it on the
                 // first frames it draws, not up to half a second later.
                 View r = root(40);
@@ -181,6 +185,21 @@ public final class GlassStoryBarHook {
                 }
             } catch (Throwable ignored) {}
             return true;
+        }
+
+        private int held;
+
+        /** The page of the opening animation. True while it waits, not drawn yet, for the bar's new layout. */
+        private boolean scanOpening() {
+            boolean waits = false;
+            java.util.List<View> pages = ps.reso.instaeclipse.mods.media.StoryOpening.pages(decorRef.get());
+            for (View page : pages) {
+                scanPage(page);
+                waits |= page.isLayoutRequested();
+            }
+            if (pages.isEmpty()) held = 0;
+            else redrawMoved();
+            return waits && held++ < 2;
         }
 
         void onChange() {
@@ -232,12 +251,28 @@ public final class GlassStoryBarHook {
             if (buttons.getBackground() instanceof ButtonsGlass glass) glass.bind(media);
             keepSide(buttons, false);
         }
+        followResize(page, pill, buttons);
         // Your own story: Activity / Share / Highlight / Mention / More, each on a glass drop.
         View self = selfBarId == 0 ? null : page.findViewById(selfBarId);
         if (self instanceof ViewGroup && self.getVisibility() == View.VISIBLE && self.getWidth() > 0) {
             attachIcons(self);
             if (self.getBackground() instanceof IconsGlass glass) glass.bind(media);
         }
+    }
+
+    private static void followResize(View page, View pill, View buttons) {
+        if (!(buttons instanceof ViewGroup group)) return;
+        ReplyBarMotion motion = motions.get(buttons);
+        boolean shown = pill != null && pill.getVisibility() == View.VISIBLE && pill.getWidth() > 0
+                && buttons.getVisibility() == View.VISIBLE && buttons.getWidth() > 0;
+        if (!shown || !(pill.getBackground() instanceof PillGlass end)
+                || !(buttons.getBackground() instanceof ButtonsGlass glass)) {
+            if (motion != null) motion.forget();
+            return;
+        }
+        if (motion == null) motions.put(buttons, motion = new ReplyBarMotion());
+        end.motion = glass.motion = motion;
+        motion.update(page, pill, group, glass.atRest());
     }
 
     private static void attachIcons(View v) {
@@ -312,6 +347,8 @@ public final class GlassStoryBarHook {
             v.setPaddingRelative(e.getValue()[0], v.getPaddingTop(), e.getValue()[1], v.getPaddingBottom());
         }
         buttonPads.clear();
+        for (ReplyBarMotion motion : motions.values()) if (motion != null) motion.forget();
+        motions.clear();
         for (Map.Entry<View, ColorStateList> e : new ArrayList<>(originalTints.entrySet())) {
             View v = e.getKey();
             if (v != null && v.getBackgroundTintList() == null) v.setBackgroundTintList(e.getValue());
@@ -578,6 +615,7 @@ public final class GlassStoryBarHook {
         private final WeakReference<View> hostRef;
         private WeakReference<View> mediaRef = new WeakReference<>(null);
         private final StoryLensBackdrop backdrop = new StoryLensBackdrop();
+        private ReplyBarMotion motion;
 
         PillGlass(View host) {
             hostRef = new WeakReference<>(host);
@@ -597,6 +635,7 @@ public final class GlassStoryBarHook {
             if (!on() || b.isEmpty()) return;
             try {
                 rect.set(b);
+                if (motion != null) rect.right = Math.max(rect.left + rect.height(), rect.right + motion.pillShift());
                 drawGlassPiece(c, hostRef.get(), mediaRef.get(), backdrop, rect, rect.height() / 2f, density, params());
             } catch (Throwable ignored) {}
         }
@@ -624,6 +663,7 @@ public final class GlassStoryBarHook {
         private final StoryLensBackdrop capsuleBackdrop = new StoryLensBackdrop();
         private final StoryLensBackdrop[] dropBackdrops = new StoryLensBackdrop[MAX_BUTTONS];
         private final RectF rect = new RectF();
+        private ReplyBarMotion motion;
         private int count;
         private boolean lastCapsule;
         private float drawnSig = Float.NaN;
@@ -661,17 +701,9 @@ public final class GlassStoryBarHook {
                 if (d < 24f * density) return;
                 GlassConfig.Params p = params();
                 View media = mediaRef.get();
-                float gap = Float.MAX_VALUE;
-                for (int i = 1; i < count; i++) gap = Math.min(gap, cx[i] - cx[i - 1]);
-                if (count > 1 && gap < d + 6f * density) {
+                boolean moving = motion != null && motion.glassAt(rested(v, rect, d));
+                if (moving || capsule(rect, d)) {
                     lastCapsule = true;
-                    float mid = 0f;
-                    for (int i = 0; i < count; i++) mid += cy[i];
-                    mid /= count;
-                    float half = (cx[count - 1] - cx[0] + gap) / 2f;
-                    float centre = (cx[0] + cx[count - 1]) / 2f;
-                    half = Math.max(half, d / 2f);
-                    rect.set(centre - half, mid - d / 2f, centre + half, mid + d / 2f);
                     drawGlassPiece(c, v, media, capsuleBackdrop, rect, d / 2f, density, p);
                 } else {
                     lastCapsule = false;
@@ -683,15 +715,53 @@ public final class GlassStoryBarHook {
             } catch (Throwable ignored) {}
         }
 
+        /** One shape around all buttons, or false when they stand apart and each has its own. */
+        private boolean capsule(RectF out, float d) {
+            float gap = Float.MAX_VALUE;
+            for (int i = 1; i < count; i++) gap = Math.min(gap, cx[i] - cx[i - 1]);
+            if (count < 2 || gap >= d + 6f * density) return false;
+            around(out, d, gap);
+            return true;
+        }
+
+        private void around(RectF out, float d, float gap) {
+            float mid = 0f;
+            for (int i = 0; i < count; i++) mid += cy[i];
+            mid /= count;
+            float half = Math.max((cx[count - 1] - cx[0] + gap) / 2f, d / 2f);
+            float centre = (cx[0] + cx[count - 1]) / 2f;
+            out.set(centre - half, mid - d / 2f, centre + half, mid + d / 2f);
+        }
+
+        /** The shape the resize ends in, without the buttons' own movement; empty when it isn't one. */
+        private RectF rested(View v, RectF out, float d) {
+            locate(v, false);
+            if (count == 1) around(out, d, 0f);
+            else if (count == 0 || !capsule(out, d)) out.setEmpty();
+            locate(v, true);
+            return out;
+        }
+
+        /** {@link #rested} for the resize to start from, or null when there is no single shape. */
+        RectF atRest() {
+            View v = host.get();
+            float d = v == null ? 0f : Math.min(v.getHeight(), 52f * density);
+            if (d < 24f * density || selfBarShown(v)) return null;
+            RectF out = rested(v, new RectF(), d);
+            return out.isEmpty() ? null : out;
+        }
+
+        private float locate(View v) { return locate(v, true); }
+
         /** Centres of the shown buttons, left to right; returns a signature of where they are. */
-        private float locate(View v) {
+        private float locate(View v, boolean moved) {
             count = 0;
             if (v instanceof ViewGroup g) {
                 for (int i = 0; i < g.getChildCount() && count < MAX_BUTTONS; i++) {
                     View ch = g.getChildAt(i);
                     if (ch instanceof ViewStub || ch.getVisibility() != View.VISIBLE
                             || ch.getWidth() <= 0 || ch.getHeight() <= 0) continue;
-                    float x = ch.getLeft() + ch.getTranslationX() + ch.getWidth() / 2f;
+                    float x = ch.getLeft() + (moved ? ch.getTranslationX() : 0f) + ch.getWidth() / 2f;
                     float y = ch.getTop() + ch.getTranslationY() + ch.getHeight() / 2f;
                     int k = count;
                     while (k > 0 && cx[k - 1] > x) { cx[k] = cx[k - 1]; cy[k] = cy[k - 1]; k--; }

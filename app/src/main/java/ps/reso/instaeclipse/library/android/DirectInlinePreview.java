@@ -321,7 +321,7 @@ final class DirectInlinePreview {
         int generation = ++binding.generation;
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId, true);
         if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
-            applyCompose(row, activity, foreground, selection, binding, cached.bitmap);
+            applyCompose(row, activity, foreground, selection, binding, cached);
             if (binding.showsCopy()) binding.displayed = cached;
         }
         lookup(activity, selection, foreground, generation,
@@ -330,7 +330,7 @@ final class DirectInlinePreview {
                     if (copy == null || !copy.matches(binding.displayed)) {
                         restoreCompose(row, binding);
                         if (copy != null) {
-                            applyCompose(row, activity, foreground, selection, binding, copy.bitmap);
+                            applyCompose(row, activity, foreground, selection, binding, copy);
                             if (binding.showsCopy()) binding.displayed = copy;
                         }
                     }
@@ -343,7 +343,8 @@ final class DirectInlinePreview {
     }
 
     private void applyCompose(ViewGroup row, Activity activity, CurrentConversation.Snapshot foreground,
-                              ImportRequest selection, ComposeBinding binding, Bitmap thumbnail) {
+                              ImportRequest selection, ComposeBinding binding, InlineCopyCache.Preview copy) {
+        Bitmap thumbnail = copy.bitmap;
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)
                 || !installComposeTouchDispatcher(row)) return;
         float dp = row.getResources().getDisplayMetrics().density;
@@ -355,6 +356,7 @@ final class DirectInlinePreview {
         // Same edges as the native bubbles: 48dp after the sender avatar, 8dp from the right edge.
         int left = selection.fromMe ? rowWidth - Math.round(8 * dp) - width : Math.round(48 * dp);
         RoundedPhoto photo = new RoundedPhoto(thumbnail, 18 * dp);
+        photo.badge(EphemeralBadge.of(null, copy.viewOnce), dp);
         photo.setBounds(left, gap, left + width, gap + height);
 
         binding.content = row.getChildCount() > 0 ? row.getChildAt(0) : null;
@@ -499,6 +501,8 @@ final class DirectInlinePreview {
         private final android.graphics.BitmapShader shader;
         private final android.graphics.Matrix matrix = new android.graphics.Matrix();
         private final android.graphics.RectF area = new android.graphics.RectF();
+        private EphemeralBadge badge;
+        private float density = 1f;
 
         RoundedPhoto(Bitmap bitmap, float radius) {
             this.bitmap = bitmap;
@@ -518,8 +522,15 @@ final class DirectInlinePreview {
             area.set(bounds);
         }
 
+        /** Marks the photo as ephemeral; {@code null} for a photo that stays in the chat. */
+        void badge(EphemeralBadge badge, float density) {
+            this.badge = badge;
+            this.density = density;
+        }
+
         @Override public void draw(android.graphics.Canvas canvas) {
             canvas.drawRoundRect(area, radius, radius, paint);
+            if (badge != null) badge.draw(canvas, area, density);
         }
 
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
@@ -823,7 +834,7 @@ final class DirectInlinePreview {
         InlineCopyCache.Preview cached = InlineCopyCache.cached(activity, selection, foreground.openId,
                 binding.ephemeral);
         if (cached != null && !cached.matches(binding.displayed) && PreviewRoute.choose(true, true, cached.viewOnce, selection.fromMe) == PreviewRoute.COPY) {
-            apply(frame, activity, foreground, selection, binding, cached.bitmap);
+            apply(frame, activity, foreground, selection, binding, cached);
             if (binding.overlay != null) binding.displayed = cached;
         }
         lookup(activity, selection, foreground, generation,
@@ -832,7 +843,7 @@ final class DirectInlinePreview {
                     if (copy == null || !copy.matches(binding.displayed)) {
                         removeOverlay(frame, binding);
                         if (copy != null) {
-                            apply(frame, activity, foreground, selection, binding, copy.bitmap);
+                            apply(frame, activity, foreground, selection, binding, copy);
                             if (binding.overlay != null) binding.displayed = copy;
                         }
                     }
@@ -900,12 +911,15 @@ final class DirectInlinePreview {
 
     /** Puts the copy over the bubble. Main thread. */
     private void apply(FrameLayout frame, Activity activity, CurrentConversation.Snapshot foreground,
-                       ImportRequest selection, Binding binding, Bitmap thumbnail) {
+                       ImportRequest selection, Binding binding, InlineCopyCache.Preview copy) {
         if (!FeatureFlags.directMediaLibrary || !CurrentConversation.stillOpen(activity, foreground)) return;
+        Bitmap thumbnail = copy.bitmap;
         ImageView overlay = new ImageView(frame.getContext());
         overlay.setScaleType(ImageView.ScaleType.CENTER_CROP);
         overlay.setContentDescription(I18n.t(activity, R.string.media_library_title));
         overlay.setImageBitmap(thumbnail);
+        EphemeralBadge badge = EphemeralBadge.of(null, copy.viewOnce);
+        if (badge != null) overlay.setForeground(badge.drawable(frame.getResources().getDisplayMetrics().density));
         // A tap anywhere on the bubble opens this message's own copy in the viewer.
         overlay.setOnClickListener(view -> {
             DirectTrace.event(selection.accountKey, selection.threadKey, selection.messageKey,

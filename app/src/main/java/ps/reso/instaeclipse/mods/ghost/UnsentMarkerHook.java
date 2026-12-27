@@ -274,7 +274,11 @@ public final class UnsentMarkerHook {
 
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
-                    if (param.hasThrowable() || param.args.length == 0 || !enabled()) return;
+                    if (param.hasThrowable() || param.args.length == 0) return;
+                    try {
+                        ROW_MESSAGES.remove(itemView(param.args[0]));
+                    } catch (Throwable ignored) {}
+                    if (!enabled()) return;
                     try {
                         Object holder = param.args[0];
                         View row = itemView(holder);
@@ -331,6 +335,26 @@ public final class UnsentMarkerHook {
 
     private static View itemView(Object holder) throws IllegalAccessException {
         return holder != null && holderBase.isInstance(holder) ? (View) itemViewField.get(holder) : null;
+    }
+
+    /** Row of a RecyclerView chat -> the message found in it (or NO_MESSAGE); dropped when the row is bound again. */
+    private static final Map<View, Object> ROW_MESSAGES = new WeakHashMap<>();
+    private static final Object NO_MESSAGE = new Object();
+
+    /** The message a row of the RecyclerView chat shows, or null. Main thread. */
+    static Object messageOfRow(View row) {
+        if (!installed || row == null) return null;
+        Object known = ROW_MESSAGES.get(row);
+        if (known == null) {
+            try {
+                Object holder = holderOf(row);
+                if (holder == null || itemView(holder) != row) return null;
+                known = messageOf(holder);
+            } catch (IllegalAccessException | RuntimeException unavailable) { return null; }
+            ROW_MESSAGES.put(row, known == null ? NO_MESSAGE : new java.lang.ref.WeakReference<>(known));
+            return known;
+        }
+        return known instanceof java.lang.ref.WeakReference<?> ref ? ref.get() : null;
     }
 
     /** Decorates the holder's row when it shows a retained message. Main thread. */

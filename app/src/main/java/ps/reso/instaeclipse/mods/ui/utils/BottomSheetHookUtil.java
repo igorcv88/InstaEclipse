@@ -68,8 +68,8 @@ public class BottomSheetHookUtil {
     private static void hookMethod(Method reflectMethod) {
         // This getter is called on every navigation action, layout pass, and scroll
         // event - it is a hot path. We do NOT post any work to the main thread here.
-        // onCreate and onResume hooks are responsible for all UI setup and ghost emoji
-        // updates. This hook exists only to locate the method; its body is intentionally
+        // onCreate and onResume hooks are responsible for all UI setup and
+        // its updates. This hook exists only to locate the method; its body is intentionally
         // empty to avoid any per-call overhead.
         try {
             XposedBridge.hookMethod(reflectMethod, new XC_MethodHook() { });

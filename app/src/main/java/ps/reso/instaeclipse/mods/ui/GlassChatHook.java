@@ -718,6 +718,40 @@ public final class GlassChatHook {
             GlassProbe.record("inboxOLED", inbox, null);
         }
 
+        private static final Paint oledPillStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+        static {
+            oledPillStroke.setStyle(Paint.Style.STROKE);
+            oledPillStroke.setColor(ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_STROKE);
+        }
+
+        /** Restyles wide Compose search pills (e.g. DM Inbox Search) to match uniform AMOLED search bars. */
+        private static boolean inboxSearchPill(Canvas c, Object[] args) {
+            if (inbox == null || !(args[6] instanceof Paint p)
+                    || p.getStyle() != Paint.Style.FILL || p.getShader() != null || p.getColorFilter() != null) {
+                return false;
+            }
+            float l = (float) args[0], t = (float) args[1], r = (float) args[2], b = (float) args[3];
+            float rx = (float) args[4], ry = (float) args[5];
+            float w = r - l, h = b - t;
+            float dp = inbox.getResources().getDisplayMetrics().density;
+            if (w < inbox.getWidth() * 0.55f || h < 28f * dp || h > 58f * dp || rx < 8f * dp) return false;
+            int col = p.getColor();
+            if (!ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkSurface(col)) return false;
+            drawing = true;
+            try {
+                float rad = h / 2f;
+                pillBase.setColor(ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_FILL);
+                c.drawRoundRect(l, t, r, b, rad, rad, pillBase);
+                float stroke = Math.max(1f, dp);
+                oledPillStroke.setStrokeWidth(stroke);
+                float half = stroke / 2f;
+                c.drawRoundRect(l + half, t + half, r - half, b - half, rad, rad, oledPillStroke);
+                return true;
+            } finally {
+                drawing = false;
+            }
+        }
+
         private static boolean drawing;
         private static boolean curDark;
         private static int curColor;
@@ -779,7 +813,15 @@ public final class GlassChatHook {
                 XposedBridge.hookMethod(rr, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
+                        if (drawing || Thread.currentThread() != MAIN) return;
+                        if (inbox != null && depth == 0) {
+                            JitGuard.tick(param.method);
+                            if (inboxSearchPill((Canvas) param.thisObject, param.args)) {
+                                param.setResult(null);
+                                return;
+                            }
+                        }
+                        if (depth == 0) return;
                         JitGuard.tick(param.method);
                         if (swap((Canvas) param.thisObject, param.args)) param.setResult(null);
                     }

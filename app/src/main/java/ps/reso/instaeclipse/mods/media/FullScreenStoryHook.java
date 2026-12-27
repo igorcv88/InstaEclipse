@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 import ps.reso.instaeclipse.utils.feature.FeatureCatalog;
+import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.feature.FeatureStatusTracker;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 import ps.reso.instaeclipse.utils.ui.ResIds;
@@ -43,18 +44,31 @@ public final class FullScreenStoryHook {
 
     public static String status() { return (on() ? "on" : "off") + ", " + last; }
 
+    private static final Map<View, Integer> heldFrames = new WeakHashMap<>();
+
     /** Called on every resume of an activity that can show stories. */
     public static void watchActivity(Activity a) {
         View decor = a == null || a.getWindow() == null ? null : a.getWindow().getDecorView();
         if (decor == null || !watched.add(decor)) return;
         dirty.add(decor);
+        decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            dirty.add(decor);
+            try { frame(decor); } catch (Throwable ignored) {}
+        });
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             dirty.add(decor);
             try { frame(decor); } catch (Throwable ignored) {}
         });
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             try {
-                frame(decor);
+                if (frame(decor)) {
+                    int held = heldFrames.getOrDefault(decor, 0);
+                    if (held < 2) {
+                        heldFrames.put(decor, held + 1);
+                        return false;
+                    }
+                }
+                heldFrames.remove(decor);
             } catch (Throwable t) {
                 last = "error " + t;
                 ModuleLog.error(TAG + "⚠️ " + t);
@@ -74,27 +88,80 @@ public final class FullScreenStoryHook {
 
     private static final Set<View> dirty = Collections.newSetFromMap(new WeakHashMap<>());
 
-    private static void frame(View decor) {
+    private static boolean frame(View decor) {
         if (!on()) {
-            if (!offsets.isEmpty() || !scaled.isEmpty() || !clippedPages.isEmpty() || !unclipped.isEmpty() || !blackBars.isEmpty()) restore();
-            return;
+            boolean moved = !hiddenFooters.isEmpty() || !offsets.isEmpty() || !scaled.isEmpty()
+                    || !clippedPages.isEmpty() || !unclipped.isEmpty();
+            // AMOLED surfaces alone: black bars, with everything else where Instagram has it.
+            boolean black = FeatureFlags.themeOledSurfaces;
+            if (moved || (!black && !blackBars.isEmpty())) restore();
+            if (!black) return false;
         }
+        opening(decor, on());
         java.lang.ref.WeakReference<View> known = ROOTS.get(decor);
         View root = known == null ? null : known.get();
         if (root == null || !root.isAttachedToWindow()) {
-            if (root == null && known != null && !dirty.remove(decor)) return;
+            if (root == null && known != null && !dirty.remove(decor)) return false;
             root = find(decor, "reel_viewer_root");
             ROOTS.put(decor, new java.lang.ref.WeakReference<>(root));
         }
-        if (root == null || !root.isShown()) return;
-        pureBlack(root);
-        if (root.getParent() instanceof View rp) pureBlack(rp);
+        if (root == null || !root.isShown()) return false;
+        boolean changed = pureBlack(root);
+        if (root.getParent() instanceof View rp) changed |= pureBlack(rp);
         View pager = find(root, "view_pager");
-        if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
-            for (int i = 0; i < g.getChildCount(); i++) apply(decor, g.getChildAt(i));
+        if (!on()) {
+            if (pager instanceof ViewGroup g) {
+                changed |= pureBlack(g);
+                for (int i = 0; i < g.getChildCount(); i++) changed |= pureBlack(g.getChildAt(i));
+            }
+        } else if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
+            for (int i = 0; i < g.getChildCount(); i++) changed |= apply(decor, g.getChildAt(i));
         } else {
-            apply(decor, root);
+            changed |= apply(decor, root);
         }
+        return changed;
+    }
+
+    private static final Map<View, Float> hiddenFooters = new WeakHashMap<>();
+
+    /** Gives the page of the opening animation the look the viewer has when the animation ends. */
+    static void opening(View decor, boolean fullScreen) {
+        ViewGroup group = StoryOpening.group(decor);
+        if (group == null) return;
+        // Set again in every frame of the animation, from clear to grey.
+        if (group.getBackground() instanceof ColorDrawable c) {
+            int black = blackened(c.getColor());
+            if (black != c.getColor()) group.setBackgroundColor(black);
+        }
+        for (View page : StoryOpening.pages(decor)) {
+            View box = find(page, "reel_viewer_media_layout");
+            // Everything that can show around the picture, on your own story as on any other.
+            for (View v = box; v != null && v != group; v = v.getParent() instanceof View up ? up : null)
+                if (v != box) pureBlack(v);
+            if (!fullScreen) continue;
+            if (!(box instanceof ViewGroup) || box.getHeight() <= 0) continue;
+            positionFooter(page, box);
+            noCorners(box);
+            seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
+            // On your own story Instagram draws another person's bar here, with a lone "Send" that the
+            // viewer doesn't have. The page is used again for the next story, so this goes both ways.
+            View footer = find(page, "reel_item_toolbar_footer_container");
+            if (footer == null) continue;
+            View pill = find(page, "message_composer_container");
+            boolean replies = pill != null && pill.getWidth() > 0 && visibleIn(pill, page);
+            if (!replies && !hiddenFooters.containsKey(footer)) hiddenFooters.put(footer, footer.getAlpha());
+            if (!replies) footer.setAlpha(0f);
+            else if (hiddenFooters.containsKey(footer)) footer.setAlpha(hiddenFooters.remove(footer));
+        }
+    }
+
+    /** Instagram's grey as black, as see-through as it was. */
+    static int blackened(int color) { return color & 0xFF000000; }
+
+    private static boolean visibleIn(View v, View page) {
+        for (View at = v; at != null && at != page; at = at.getParent() instanceof View p ? p : null)
+            if (at.getVisibility() != View.VISIBLE) return false;
+        return true;
     }
 
     /** Scale that makes a {@code w x h} box cover the window, or 1 when it already does or should be left alone. */
@@ -109,21 +176,21 @@ public final class FullScreenStoryHook {
         return Math.min(cover(w, h, winW, winH), Math.min((float) winW / w, (float) winH / h));
     }
 
-    private static void apply(View decor, View page) {
-        pureBlack(page);
+    private static boolean apply(View decor, View page) {
+        boolean changed = pureBlack(page);
         if (page.getParent() instanceof View vp) {
-            pureBlack(vp);
-            if (vp.getParent() instanceof View rootView) pureBlack(rootView);
+            changed |= pureBlack(vp);
+            if (vp.getParent() instanceof View rootView) changed |= pureBlack(rootView);
         }
         View media = find(page, "reel_viewer_media_container");
         View box = find(page, "reel_viewer_media_layout");
-        if (!(box instanceof ViewGroup) || box.getHeight() <= 0) return;
+        if (!(box instanceof ViewGroup) || box.getHeight() <= 0) return changed;
         // Footer geometry is known before the player has a first frame.
-        positionFooter(page, box);
-        if (media == null || !media.isLaidOut() || !box.isLaidOut()) return;
+        changed |= positionFooter(page, box);
+        if (media == null || !media.isLaidOut() || !box.isLaidOut()) return changed;
         int winH = decor.getHeight();
         int top = -layoutTop(page, decor); // the window's top edge, seen from the page
-        if (winH <= page.getWidth() || page.getWidth() <= 0 || media.getWidth() <= 0 || media.getHeight() <= 0) return;
+        if (winH <= page.getWidth() || page.getWidth() <= 0 || media.getWidth() <= 0 || media.getHeight() <= 0) return changed;
         float s = fitScale(media.getWidth(), media.getHeight(), page.getWidth(), winH);
         for (ViewGroup g = (ViewGroup) box; g != null; g = g.getParent() instanceof ViewGroup p ? p : null) {
             unclip(g);
@@ -148,15 +215,18 @@ public final class FullScreenStoryHook {
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
+        return changed;
     }
 
     /** Turns Instagram's #0E0F15 dark-grey story letterbox background pure black from the first frame. */
-    private static void pureBlack(View v) {
-        if (v == null) return;
+    private static boolean pureBlack(View v) {
+        if (v == null) return false;
         if (v.getBackground() instanceof ColorDrawable c && Color.alpha(c.getColor()) == 255 && c.getColor() != Color.BLACK) {
             blackBars.putIfAbsent(v, c);
             v.setBackground(new ColorDrawable(Color.BLACK));
+            return true;
         }
+        return false;
     }
 
     /** Top of a view inside an ancestor by layout alone: a swipe's or a drag's own movement doesn't count. */
@@ -235,17 +305,21 @@ public final class FullScreenStoryHook {
 
     private static final Map<View, Float> offsets = new WeakHashMap<>();
 
-    private static void offset(View view, float dy) {
+    private static boolean offset(View view, float dy) {
         Float old = offsets.get(view);
-        if (old == null && dy == 0f) return;
+        if (old == null && dy == 0f) return false;
         float value = view.getTranslationY();
         if (old != null && value == old) value = 0f;
         // Only yield when Instagram pushes the bar higher than our own target (keyboard / reply sheet),
         // never when a native open/close animation pulls it back down toward the bottom black bar.
-        if (value < dy - 2f) return;
+        if (value < dy - 2f) return false;
         if (dy == 0f) offsets.remove(view);
         else offsets.put(view, dy);
-        if (view.getTranslationY() != dy) view.setTranslationY(dy);
+        if (view.getTranslationY() != dy) {
+            view.setTranslationY(dy);
+            return old == null && dy < 0f;
+        }
+        return false;
     }
 
     static int commentOffset(int bottom, int footerTop, int gap) {
@@ -258,9 +332,9 @@ public final class FullScreenStoryHook {
         return false;
     }
 
-    private static void positionFooter(View page, View box) {
+    private static boolean positionFooter(View page, View box) {
         View footer = find(page, "reel_item_toolbar_footer_container");
-        if (footer == null || footer.getHeight() <= 0) return;
+        if (footer == null || footer.getHeight() <= 0) return false;
         int inset = Math.round(8f * page.getResources().getDisplayMetrics().density);
         int y = layoutTop(footer, page);
         int mediaBottom = layoutTop(box, page) + box.getHeight();
@@ -269,7 +343,7 @@ public final class FullScreenStoryHook {
             mediaBottom = Math.min(mediaBottom, layoutTop(media, page) + media.getHeight());
         }
         int dy = toolbarOffset(mediaBottom, y + footer.getHeight(), inset);
-        offset(footer, dy);
+        boolean moved = offset(footer, dy);
         View bubble = find(page, "comment_background");
         View avatar = find(page, "comment_profile_imageview");
         View row = bubble != null ? bubble : avatar;
@@ -277,13 +351,14 @@ public final class FullScreenStoryHook {
                 && !contains(p, footer) && p.getHeight() <= footer.getHeight() * 2
                 && (avatar == null || contains(p, avatar))) row = p;
         ps.reso.instaeclipse.mods.ui.GlassProbe.record("story", footer, row);
-        if (row == null || !row.isShown() || contains(row, footer)) return;
+        if (row == null || !row.isShown() || contains(row, footer)) return moved;
         int bottom = layoutTop(row, page) + row.getHeight();
         boolean separate = avatar != null && !contains(row, avatar);
         if (separate) bottom = Math.max(bottom, layoutTop(avatar, page) + avatar.getHeight());
         int shift = commentOffset(bottom, y + Math.round(footer.getTranslationY()), inset);
         offset(row, shift - (contains(footer, row) ? Math.round(footer.getTranslationY()) : 0));
         if (separate) offset(avatar, shift - (contains(footer, avatar) ? Math.round(footer.getTranslationY()) : 0));
+        return moved;
     }
 
     static int toolbarOffset(int mediaBottom, int barBottom, int inset) {
@@ -293,6 +368,8 @@ public final class FullScreenStoryHook {
     private static void restore() {
         for (View v : new ArrayList<>(offsets.keySet())) if (v != null) offset(v, 0f);
         offsets.clear();
+        for (Map.Entry<View, Float> e : hiddenFooters.entrySet()) e.getKey().setAlpha(e.getValue());
+        hiddenFooters.clear();
         List<View> views = new ArrayList<>(scaled.keySet());
         scaled.clear();
         for (View v : views) {

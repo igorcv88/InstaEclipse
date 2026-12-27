@@ -1,7 +1,5 @@
 package ps.reso.instaeclipse.mods.ui;
 
-import static ps.reso.instaeclipse.mods.ghost.ui.GhostEmojiManager.addGhostEmojiNextToInbox;
-
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
@@ -175,9 +173,6 @@ public class UIHookManager {
     }
 
     public static void setupHooks(Activity activity) {
-        // Ghost emoji visibility must update on every resume (reflects current ghost state).
-        addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-
         // Auto-clear IG cache if it has grown past the configured size (throttled internally).
         ps.reso.instaeclipse.utils.core.CacheAutoClear.maybeClear(activity);
 
@@ -297,7 +292,7 @@ public class UIHookManager {
         // shared base com.instagram.base.activity.IgFragmentActivity, and the activity only has
         // obfuscated delegates like A1p(Bundle, X)). The old DexKit lookup (declaredClass +
         // "onCreate"/(Bundle)V, then a "public void() with >=20 opcodes" guess for onResume) found
-        // nothing there, so setupHooks() - the settings entry, ghost emoji, Distraction-Free view
+        // nothing there, so setupHooks() - the settings entry, Distraction-Free view
         // hooks, feature toast - never ran from the main activity. LifecycleHookUtil hooks the
         // class that actually declares the method and filters by instance, so it resolves on old
         // builds (declared override, same as before) and new ones alike.
@@ -412,9 +407,6 @@ public class UIHookManager {
                 // Instagram's Main is complex; the Inbox/UI might not be inflated immediately.
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     try {
-                        // Add the Ghost Emoji next to Inbox
-                        addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-
                         // 3. Show Success Toast
                         if (FeatureFlags.showFeatureToasts && !CustomToast.toastShown) {
                             CustomToast.toastShown = true;

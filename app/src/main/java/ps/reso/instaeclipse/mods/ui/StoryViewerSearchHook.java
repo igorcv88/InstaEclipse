@@ -160,31 +160,36 @@ public class StoryViewerSearchHook {
             int savedSort = resolveSortMode(adapter, act);
             ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
                     ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(act);
-            int fieldBg = ui.field;
-            int borderCol = ui.line;
+            boolean oledSearch = ps.reso.instaeclipse.utils.feature.FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.isNightNow();
+            int fieldBg = oledSearch ? ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_FILL : ui.field;
+            int borderCol = oledSearch ? ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_STROKE : ui.line;
+            int pillHeight = (int) (38 * d);
+            float pillRadius = oledSearch ? pillHeight / 2f : 16f * d;
             int textCol = ui.text;
             int hintCol = ui.sub;
             EditText et = new EditText(act);
             ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(() -> {
                 et.setHint(I18n.t(act, R.string.ig_viewer_search_hint));
                 et.setSingleLine(true);
+                et.setGravity(Gravity.CENTER_VERTICAL);
                 et.setTextColor(textCol);
                 et.setHintTextColor(hintCol);
-                et.setTextSize(15);
-                et.setMinHeight((int) (48 * d));
-                int ph = (int) (14 * d), pv = (int) (10 * d);
+                et.setTextSize(14);
+                et.setMinHeight(pillHeight);
+                int ph = (int) (14 * d), pv = (int) (7 * d);
                 et.setPadding(ph, pv, ph, pv);
                 android.graphics.drawable.Drawable searchIc = I18n.drawable(act, R.drawable.m3_search);
                 if (searchIc != null) {
-                    int sz = (int) (20 * d);
+                    int sz = (int) (18 * d);
                     searchIc.setBounds(0, 0, sz, sz);
                     searchIc.setTint(hintCol);
-                    et.setCompoundDrawablePadding((int) (10 * d));
+                    et.setCompoundDrawablePadding((int) (8 * d));
                     et.setCompoundDrawablesRelative(searchIc, null, null, null);
                 }
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(fieldBg);
-                bg.setCornerRadius(16 * d);
+                bg.setCornerRadius(pillRadius);
                 bg.setStroke(Math.max(1, (int) d), borderCol);
                 et.setBackground(bg);
             });
@@ -201,7 +206,7 @@ public class StoryViewerSearchHook {
             controls.setOrientation(LinearLayout.HORIZONTAL);
             controls.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    0, pillHeight, 1f);
             searchLp.setMarginEnd((int) (8 * d));
             controls.addView(et, searchLp);
 
@@ -212,16 +217,17 @@ public class StoryViewerSearchHook {
             sort.setTextColor(textCol);
             sort.setTextSize(12f);
             sort.setGravity(Gravity.CENTER);
-            sort.setPadding((int) (10 * d), (int) (10 * d),
-                    (int) (10 * d), (int) (10 * d));
+            sort.setMinHeight(pillHeight);
+            sort.setPadding((int) (12 * d), (int) (7 * d),
+                    (int) (12 * d), (int) (7 * d));
             GradientDrawable sortBg = new GradientDrawable();
             sortBg.setColor(fieldBg);
-            sortBg.setCornerRadius(16 * d);
+            sortBg.setCornerRadius(pillRadius);
             sortBg.setStroke(Math.max(1, (int) d), borderCol);
             sort.setBackground(sortBg);
             sort.setOnClickListener(v -> showSortMenu(act, sort, adapter));
             controls.addView(sort, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, pillHeight));
 
             ViewGroup.MarginLayoutParams lp = new ViewGroup.MarginLayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);

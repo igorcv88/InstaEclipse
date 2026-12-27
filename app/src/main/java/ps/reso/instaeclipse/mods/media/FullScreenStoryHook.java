@@ -140,7 +140,18 @@ public final class FullScreenStoryHook {
         }
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
+        pureBlack(page);
+        if (page.getParent() instanceof View vp && vp.getParent() instanceof View rootView) pureBlack(rootView);
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
+    }
+
+    /** Turns Instagram's #0E0F15 dark-grey story letterbox background pure black from the first frame. */
+    private static void pureBlack(View v) {
+        if (v == null) return;
+        if (v.getBackground() instanceof ColorDrawable c && Color.alpha(c.getColor()) == 255 && c.getColor() != Color.BLACK) {
+            blackBars.putIfAbsent(v, c);
+            v.setBackground(new ColorDrawable(Color.BLACK));
+        }
     }
 
     /** Top of a view inside an ancestor by layout alone: a swipe's or a drag's own movement doesn't count. */
@@ -294,7 +305,10 @@ public final class FullScreenStoryHook {
         for (View page : clippedPages.keySet()) page.setClipBounds(null);
         clippedPages.clear();
         for (Map.Entry<View, Drawable> e : blackBars.entrySet()) {
-            if (e.getKey().getBackground() == null) e.getKey().setBackground(e.getValue());
+            Drawable cur = e.getKey().getBackground();
+            if (cur == null || (cur instanceof ColorDrawable c && c.getColor() == Color.BLACK)) {
+                e.getKey().setBackground(e.getValue());
+            }
         }
         blackBars.clear();
     }

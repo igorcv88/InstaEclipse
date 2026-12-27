@@ -55,6 +55,9 @@ public class UIHookManager {
     public static void noteResumed(Activity a) {
         lastResumedActivity = new java.lang.ref.WeakReference<>(a);
         watchMainFallback(a);
+        try {
+            ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.watchStoryWindow(a);
+        } catch (RuntimeException ignored) { /* detached window */ }
         // Glass sheets and pop-up menus in every Instagram activity, not only the main and modal
         // ones setupHooks() runs for (both calls are cheap and repeat-safe).
         try {

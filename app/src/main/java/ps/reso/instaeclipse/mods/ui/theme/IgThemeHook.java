@@ -345,6 +345,114 @@ public class IgThemeHook {
         private long last;
         private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
         private boolean idsLoaded;
+        private final java.util.ArrayList<View> storySurfaces = new java.util.ArrayList<>();
+        private final java.util.Map<View, android.graphics.drawable.ColorDrawable> backings =
+                new java.util.WeakHashMap<>();
+        private int viewerId, pagerId, contentId, groupId;
+        private boolean refreshStory = true;
+
+        private void collectStory() {
+            storySurfaces.clear();
+            if (viewerId == 0) {
+                Resources r = root.getResources();
+                String pkg = root.getContext().getPackageName();
+                viewerId = r.getIdentifier("reel_viewer_root", "id", pkg);
+                pagerId = r.getIdentifier("view_pager", "id", pkg);
+                contentId = r.getIdentifier("reel_viewer_content_layout", "id", pkg);
+                groupId = r.getIdentifier("reel_view_group", "id", pkg);
+            }
+            if (viewerId == 0 || contentId == 0 || groupId == 0) return;
+            View viewer = root.findViewById(viewerId);
+            if (viewer == null || !viewer.isShown()) return;
+            storySurfaces.add(viewer);
+            View ancestor = viewer;
+            while (ancestor.getParent() instanceof View parent && parent != root) {
+                storySurfaces.add(parent);
+                ancestor = parent;
+            }
+            View pager = pagerId == 0 ? null : viewer.findViewById(pagerId);
+            if (pager instanceof android.view.ViewGroup pages) {
+                storySurfaces.add(pages);
+                for (int i = 0; i < pages.getChildCount(); i++) collectPage(pages.getChildAt(i));
+            } else collectPage(viewer);
+        }
+
+        private void collectPage(View page) {
+            View content = page.findViewById(contentId);
+            if (!(content instanceof android.view.ViewGroup column)) return;
+            View reel = column.findViewById(groupId);
+            if (reel == null || reel.getParent() != column) return;
+            storySurfaces.add(page);
+            storySurfaces.add(column);
+            storySurfaces.add(reel);
+            // The top gutter has no resource ID. Never descend into media or reply controls.
+            for (int i = 0; i < column.getChildCount(); i++) {
+                View child = column.getChildAt(i);
+                if (child.getId() == View.NO_ID && child.getWidth() == column.getWidth()
+                        && child.getHeight() > 0 && (child.getBottom() <= reel.getTop()
+                        || child.getTop() >= reel.getBottom())) storySurfaces.add(child);
+            }
+        }
+
+        private void restoreColors() {
+            for (java.util.Map.Entry<android.graphics.drawable.Drawable,Integer> e : saved.entrySet()) {
+                if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d && d.getColor() == Color.BLACK)
+                    d.setColor(e.getValue());
+                else if (e.getKey() instanceof android.graphics.drawable.GradientDrawable g && g.getColor() != null
+                        && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
+            }
+            saved.clear();
+            for (var entry : backings.entrySet()) {
+                View page = entry.getKey();
+                if (page != null && page.getBackground() == entry.getValue()) page.setBackground(null);
+            }
+            backings.clear();
+        }
+
+        boolean beforeDraw() {
+            try {
+                if (refreshStory) {
+                    refreshStory = false;
+                    collectStory();
+                }
+                if (storySurfaces.isEmpty() || !IgThemeEngine.isNightNow()) {
+                    if (!saved.isEmpty() || !backings.isEmpty()) restoreColors();
+                    return true;
+                }
+                float dp = root.getResources().getDisplayMetrics().density;
+                for (int i = 0; i < storySurfaces.size(); i++) {
+                    View v = storySurfaces.get(i);
+                    if (!v.isShown() || v.getBackgroundTintList() != null) continue;
+                    // Back only the page, so expanded media can still draw over its gutters.
+                    if (v.getId() == contentId && v.getBackground() == null) {
+                        android.graphics.drawable.ColorDrawable fill =
+                                new android.graphics.drawable.ColorDrawable(Color.BLACK);
+                        backings.put(v, fill);
+                        v.setBackground(fill);
+                    } else blacken(v, dp);
+                }
+            } catch (RuntimeException ignored) { /* page detached during a transition */ }
+            return true;
+        }
+
+        private void blacken(View v, float dp) {
+            android.graphics.drawable.Drawable bg = v.getBackground();
+            if ((v instanceof android.view.ViewGroup || v.getWidth() >= root.getWidth() * .8f)
+                    && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp && v.getBackgroundTintList() == null) {
+                if (bg instanceof android.graphics.drawable.ColorDrawable d && darkSurface(d.getColor())) {
+                    saved.put(d, d.getColor());
+                    d.mutate();
+                    d.setColor(Color.BLACK);
+                } else if (bg instanceof android.graphics.drawable.GradientDrawable g
+                        && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
+                        && g.getColor() != null && !g.isStateful() && darkSurface(g.getColor().getDefaultColor())) {
+                    saved.put(g, g.getColor().getDefaultColor());
+                    g.mutate();
+                    g.setColor(Color.BLACK);
+                }
+            }
+        }
+
         OledPass(View root) { this.root = root; }
         @Override public void onGlobalLayout() {
             if (scheduled || !root.isShown()) return;
@@ -366,13 +474,7 @@ public class IgThemeHook {
                     idsLoaded = true;
                 }
                 if (!IgThemeEngine.isNightNow()) {
-                    for (java.util.Map.Entry<android.graphics.drawable.Drawable,Integer> e : saved.entrySet()) {
-                        if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d && d.getColor() == Color.BLACK)
-                            d.setColor(e.getValue());
-                        else if (e.getKey() instanceof android.graphics.drawable.GradientDrawable g && g.getColor() != null
-                                && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
-                    }
-                    saved.clear();
+                    restoreColors();
                     return;
                 }
                 visit(root, 0, root.getResources().getDisplayMetrics().density);
@@ -388,23 +490,23 @@ public class IgThemeHook {
             }
             android.graphics.drawable.Drawable bg = v.getBackground();
             if (bg != null && bg.getClass().getName().startsWith("ps.reso.")) return;
-            if ((v instanceof android.view.ViewGroup || v.getWidth() >= root.getWidth() * .8f)
-                    && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp && v.getBackgroundTintList() == null) {
-                if (bg instanceof android.graphics.drawable.ColorDrawable d && darkSurface(d.getColor())) {
-                    saved.put(d, d.getColor());
-                    d.mutate();
-                    d.setColor(Color.BLACK);
-                } else if (bg instanceof android.graphics.drawable.GradientDrawable g
-                        && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
-                        && g.getColor() != null && !g.isStateful() && darkSurface(g.getColor().getDefaultColor())) {
-                    saved.put(g, g.getColor().getDefaultColor());
-                    g.mutate();
-                    g.setColor(Color.BLACK);
-                }
-            }
+            blacken(v, dp);
             if (v instanceof android.view.ViewGroup group)
                 for (int i = 0; i < group.getChildCount(); i++) visit(group.getChildAt(i), depth + 1, dp);
         }
+    }
+
+    private static final java.util.Set<View> storyWindows =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** Story viewers may live in a separate TransparentModalActivity decor. */
+    public static void watchStoryWindow(Activity activity) {
+        if (activity == null || activity.getWindow() == null) return;
+        View decor = activity.getWindow().getDecorView();
+        if (!storyWindows.add(decor)) return;
+        OledPass story = new OledPass(decor);
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> story.refreshStory = true);
+        decor.getViewTreeObserver().addOnPreDrawListener(story::beforeDraw);
     }
 
     public static void onResume(Activity activity) {

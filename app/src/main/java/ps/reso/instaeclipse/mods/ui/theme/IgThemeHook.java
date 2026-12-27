@@ -348,8 +348,13 @@ public class IgThemeHook {
         OledPass(View root) { this.root = root; }
         @Override public void onGlobalLayout() {
             if (scheduled || !root.isShown()) return;
+            long wait = last + 120 - android.os.SystemClock.uptimeMillis();
+            if (wait <= 0L) {
+                run();
+                return;
+            }
             scheduled = true;
-            root.postDelayed(this, Math.max(0L, last + 120 - android.os.SystemClock.uptimeMillis()));
+            root.postDelayed(this, wait);
         }
         @Override public void run() {
             scheduled = false;
@@ -413,13 +418,17 @@ public class IgThemeHook {
                 }
             } else if (bg instanceof android.graphics.drawable.GradientDrawable g
                     && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
-                    && g.getColor() != null && !g.isStateful()) {
+                    && g.getColor() != null) {
                 int c = g.getColor().getDefaultColor();
-                if (strictCanvasOnly ? darkCanvasBackground(c) : darkSurface(c)) {
+                boolean match = g.isStateful() ? darkCanvasBackground(c)
+                        : (strictCanvasOnly ? darkCanvasBackground(c) : darkSurface(c));
+                if (match) {
                     saved.put(g, c);
                     g.mutate();
                     g.setColor(Color.BLACK);
                 }
+            } else if (bg instanceof android.graphics.drawable.DrawableWrapper dw) {
+                paintDarkDrawable(dw.getDrawable(), true);
             } else if (bg instanceof android.graphics.drawable.LayerDrawable ld) {
                 for (int i = 0; i < ld.getNumberOfLayers(); i++) {
                     if (ld.getId(i) == android.R.id.mask) continue;

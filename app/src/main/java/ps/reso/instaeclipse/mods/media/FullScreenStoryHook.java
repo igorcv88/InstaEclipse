@@ -87,6 +87,8 @@ public final class FullScreenStoryHook {
             ROOTS.put(decor, new java.lang.ref.WeakReference<>(root));
         }
         if (root == null || !root.isShown()) return;
+        pureBlack(root);
+        if (root.getParent() instanceof View rp) pureBlack(rp);
         View pager = find(root, "view_pager");
         if (pager instanceof ViewGroup g && g.getChildCount() > 0) {
             for (int i = 0; i < g.getChildCount(); i++) apply(decor, g.getChildAt(i));
@@ -108,6 +110,11 @@ public final class FullScreenStoryHook {
     }
 
     private static void apply(View decor, View page) {
+        pureBlack(page);
+        if (page.getParent() instanceof View vp) {
+            pureBlack(vp);
+            if (vp.getParent() instanceof View rootView) pureBlack(rootView);
+        }
         View media = find(page, "reel_viewer_media_container");
         View box = find(page, "reel_viewer_media_layout");
         if (!(box instanceof ViewGroup) || box.getHeight() <= 0) return;
@@ -140,8 +147,6 @@ public final class FullScreenStoryHook {
         }
         seeThrough(find(page, "viewer_reel_item_toolbar_container"), page);
         seeThrough(find(page, "self_reel_item_toolbar_container"), page);
-        pureBlack(page);
-        if (page.getParent() instanceof View vp && vp.getParent() instanceof View rootView) pureBlack(rootView);
         last = media.getWidth() + "x" + media.getHeight() + " to " + page.getWidth() + "x" + winH + ", scale " + s;
     }
 

@@ -323,7 +323,7 @@ public final class GlassStoryBarHook {
 
     /** Story bar inherits the navigation bar's liquid glass refraction settings with lighter blur. */
     private static final float STORY_BLUR_SCALE = 0.45f;
-    private static final long VIDEO_BLUR_MS = 33L;
+    private static final long VIDEO_BLUR_MS = 15L;
     private static final long PHOTO_REFRESH_MS = 120L;
 
     private static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.NAV_BAR); }
@@ -451,7 +451,7 @@ public final class GlassStoryBarHook {
                 lastRecordMs = now;
             }
             c.drawRenderNode(clip);
-            if (sawVideo) host.postInvalidateDelayed(VIDEO_BLUR_MS);
+            if (sawVideo) host.postInvalidateOnAnimation();
             return true;
         }
     }

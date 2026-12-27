@@ -329,6 +329,12 @@ public class IgThemeHook {
         return high <= 91 && high - Math.min(red, Math.min(green, blue)) <= 30;
     }
 
+    // During a viewer fade the same neutral fill may be translucent for several frames.
+    static int storyFill(int color) {
+        return (color >>> 24) != 0 && darkSurface(color | 0xff000000)
+                ? color & 0xff000000 : color;
+    }
+
     /** Neutral very-dark page canvas (e.g. #0C1014 in Compose DM inbox), never cards or text. */
     public static boolean darkCanvasBackground(int color) {
         if (color >>> 24 != 255 || color == 0xff000000) return false;
@@ -349,6 +355,7 @@ public class IgThemeHook {
         private final java.util.Map<View, android.graphics.drawable.ColorDrawable> backings =
                 new java.util.WeakHashMap<>();
         private int viewerId, pagerId, contentId, groupId;
+        private int firstPageSurface;
         private boolean refreshStory = true;
 
         private void collectStory() {
@@ -363,13 +370,15 @@ public class IgThemeHook {
             }
             if (viewerId == 0 || contentId == 0 || groupId == 0) return;
             View viewer = root.findViewById(viewerId);
-            if (viewer == null || !viewer.isShown()) return;
+            // Visibility can change without another layout. Keep the candidate for pre-draw.
+            if (viewer == null) return;
             storySurfaces.add(viewer);
             View ancestor = viewer;
             while (ancestor.getParent() instanceof View parent && parent != root) {
                 storySurfaces.add(parent);
                 ancestor = parent;
             }
+            firstPageSurface = storySurfaces.size();
             View pager = pagerId == 0 ? null : viewer.findViewById(pagerId);
             if (pager instanceof android.view.ViewGroup pages) {
                 storySurfaces.add(pages);
@@ -396,8 +405,13 @@ public class IgThemeHook {
 
         private void restoreColors() {
             for (java.util.Map.Entry<android.graphics.drawable.Drawable,Integer> e : saved.entrySet()) {
-                if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d && d.getColor() == Color.BLACK)
-                    d.setColor(e.getValue());
+                if (e.getKey() instanceof android.graphics.drawable.ColorDrawable d
+                        && (d.getColor() == Color.BLACK || ((e.getValue() >>> 24) != 255
+                            && (d.getColor() & 0x00ffffff) == 0))) {
+                    int alpha = d.getColor() >>> 24;
+                    d.setColor(e.getValue() | 0xff000000);
+                    if (alpha != 255) d.setAlpha(alpha);
+                }
                 else if (e.getKey() instanceof android.graphics.drawable.GradientDrawable g && g.getColor() != null
                         && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
             }
@@ -415,7 +429,7 @@ public class IgThemeHook {
                     refreshStory = false;
                     collectStory();
                 }
-                if (storySurfaces.isEmpty() || !IgThemeEngine.isNightNow()) {
+                if (storySurfaces.isEmpty() || !storySurfaces.get(0).isShown() || !IgThemeEngine.isNightNow()) {
                     if (!saved.isEmpty() || !backings.isEmpty()) restoreColors();
                     return true;
                 }
@@ -429,6 +443,18 @@ public class IgThemeHook {
                                 new android.graphics.drawable.ColorDrawable(Color.BLACK);
                         backings.put(v, fill);
                         v.setBackground(fill);
+                    } else if ((i == 0 || i >= firstPageSurface)
+                            && v.getBackground() instanceof android.graphics.drawable.ColorDrawable fill) {
+                        int color = fill.getColor();
+                        int target = storyFill(color);
+                        if (target != color) {
+                            saved.put(fill, color);
+                            fill.mutate();
+                            // Keep the base opaque so subsequent Drawable.setAlpha() calls
+                            // don't multiply every frame by the first frame's alpha.
+                            fill.setColor(Color.BLACK);
+                            if (target != Color.BLACK) fill.setAlpha(target >>> 24);
+                        }
                     } else blacken(v, dp);
                 }
             } catch (RuntimeException ignored) { /* page detached during a transition */ }

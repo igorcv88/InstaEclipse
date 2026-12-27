@@ -629,7 +629,8 @@ public class IgThemeHook {
             android.content.res.ColorStateList tint = v.getBackgroundTintList();
             boolean wide = v.getWidth() >= root.getWidth() * .8f && v.getHeight() >= 24 * dp;
             if (wide && tint != null && !tint.isStateful() && darkCanvasBackground(tint.getDefaultColor())
-                    && oledPageEnabled() && listSurface(v)) {
+                    && oledPageEnabled() && listSurface(v)
+                    && bg != null && v.getHeight() >= root.getHeight() / 4) {
                 tints.put(v, tint);
                 v.setBackgroundTintList(BLACK_TINT);
             } else if (!listsOnly || (wide && bg instanceof android.graphics.drawable.ColorDrawable fill

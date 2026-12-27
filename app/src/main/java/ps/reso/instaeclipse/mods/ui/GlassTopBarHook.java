@@ -271,7 +271,12 @@ public final class GlassTopBarHook {
                 else if (tv.resourceId != 0) c = v.getContext().getColor(tv.resourceId);
             }
         } catch (Throwable ignored) {}
-        return c | 0xFF000000;
+        int resolved = c | 0xFF000000;
+        if (FeatureFlags.themeOledSurfaces
+                && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(resolved)) {
+            return Color.BLACK;
+        }
+        return resolved;
     }
 
     private static final class Bar {
@@ -350,6 +355,10 @@ public final class GlassTopBarHook {
             if (carrier == null) {
                 carrier = top;
                 color = pageColor(top);
+            }
+            if (FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(color)) {
+                color = Color.BLACK;
             }
             float density = carrier.getResources().getDisplayMetrics().density;
             Bar b = new Bar(top, carrier, title, list, divider, carrier.getBackground(), color, density);
@@ -796,6 +805,10 @@ public final class GlassTopBarHook {
             if (carrier == null) {
                 carrier = top;
                 color = pageColor(top);
+            }
+            if (FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(color)) {
+                color = Color.BLACK;
             }
             ViewGroup scope = pageScope(frame, kind);
             View watch, clip;

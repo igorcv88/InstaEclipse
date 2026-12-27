@@ -1259,7 +1259,12 @@ public final class EdgeToEdgeHook {
         if (IgThemeEngine.isActive()) {
             try { c = IgColorRemapEngine.remap(c); } catch (Throwable ignored) {}
         }
-        return c | 0xFF000000;
+        int resolved = c | 0xFF000000;
+        if (FeatureFlags.themeOledSurfaces
+                && ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(resolved)) {
+            return Color.BLACK;
+        }
+        return resolved;
     }
 
     /**

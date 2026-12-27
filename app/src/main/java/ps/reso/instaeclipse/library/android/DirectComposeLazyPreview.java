@@ -195,6 +195,11 @@ final class DirectComposeLazyPreview {
      */
     static int[] bubbleRect(int hostWidth, float rowTop, float rowBottom, float density,
                             int bitmapWidth, int bitmapHeight, boolean fromMe) {
+        return bubbleRect(hostWidth, 0f, rowTop, 0f, rowBottom, density, bitmapWidth, bitmapHeight, fromMe);
+    }
+
+    static int[] bubbleRect(int hostWidth, float rowLeft, float rowTop, float rowRight, float rowBottom,
+                            float density, int bitmapWidth, int bitmapHeight, boolean fromMe) {
         float rowHeight = rowBottom - rowTop;
         if (hostWidth <= 0 || density <= 0f || rowHeight < Math.round(20f * density)) return null;
         int pad = Math.round(2f * density);
@@ -219,12 +224,26 @@ final class DirectComposeLazyPreview {
             width = Math.max(minW, Math.min(maxCompactW, aspectW));
         }
         int left, right;
-        if (fromMe) {
-            right = hostWidth - edge;
-            left = Math.max(edge, right - width);
+        float rowWidth = rowRight - rowLeft;
+        if (rowWidth > 0f && rowWidth < hostWidth * 0.85f) {
+            // Bubble-tight bounds from Compose: anchor directly to the bubble edge so swipes stay locked 1:1.
+            width = Math.max(width, Math.min(maxWidth, Math.round(rowWidth)));
+            if (fromMe) {
+                right = Math.round(rowRight);
+                left = right - width;
+            } else {
+                left = Math.round(rowLeft);
+                right = left + width;
+            }
         } else {
-            left = incomingStart;
-            right = Math.min(hostWidth - edge, left + width);
+            int dx = rowWidth >= hostWidth * 0.85f ? Math.round(rowLeft) : 0;
+            if (fromMe) {
+                right = hostWidth - edge + dx;
+                left = Math.max(edge + dx, right - width);
+            } else {
+                left = incomingStart + dx;
+                right = Math.min(hostWidth - edge + dx, left + width);
+            }
         }
         if (right <= left) return null;
         return new int[] { left, top, right, bottom };
@@ -525,7 +544,7 @@ final class DirectComposeLazyPreview {
                     top = bounds[0];
                     bottom = bounds[1];
                 }
-                int[] rect = bubbleRect(hostWidth, top, bottom, dp, bw, bh, entry.selection.fromMe);
+                int[] rect = bubbleRect(hostWidth, row.left, top, row.right, bottom, dp, bw, bh, entry.selection.fromMe);
                 if (rect != null) nextRendered.add(new Rendered(entry, rect));
             }
             if (needsRemeasure) {

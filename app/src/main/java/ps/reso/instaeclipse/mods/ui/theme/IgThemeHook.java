@@ -322,7 +322,7 @@ public class IgThemeHook {
     private static final java.util.Set<View> oledWindows =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
 
-    static boolean darkSurface(int color) {
+    public static boolean darkSurface(int color) {
         if (color >>> 24 != 255 || color == 0xff000000) return false;
         int red = (color >>> 16) & 255, green = (color >>> 8) & 255, blue = color & 255;
         int high = Math.max(red, Math.max(green, blue));
@@ -337,13 +337,28 @@ public class IgThemeHook {
         return high <= 30 && high - Math.min(red, Math.min(green, blue)) <= 16;
     }
 
+    /** Uniform AMOLED-friendly search pill surface: ultra-deep obsidian + subtle hairline rim. */
+    public static final int OLED_SEARCH_FILL = 0xFF111114;
+    public static final int OLED_SEARCH_STROKE = 0x24FFFFFF;
+
+    public static android.graphics.drawable.GradientDrawable oledSearchPill(float dp, float radiusPx) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        g.setColor(OLED_SEARCH_FILL);
+        g.setCornerRadius(radiusPx);
+        g.setStroke(Math.max(1, Math.round(dp)), OLED_SEARCH_STROKE);
+        return g;
+    }
+
     /** Stock dark mode, independent of custom palette hooks. Mutate only plain window surfaces. */
     private static final class OledPass implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
         private final View root;
         private final java.util.Map<android.graphics.drawable.Drawable, Integer> saved = new java.util.WeakHashMap<>();
+        private final java.util.Set<View> styledSearch = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
         private boolean scheduled;
         private long last;
         private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
+        private int[] searchIds;
         private boolean idsLoaded;
         OledPass(View root) { this.root = root; }
         @Override public void onGlobalLayout() {
@@ -368,6 +383,15 @@ public class IgThemeHook {
                     sheetInnerId = r.getIdentifier("layout_container_bottom_sheet", "id", pkg);
                     profileTabsId = r.getIdentifier("profile_tabs_container", "id", pkg);
                     profileBarId = r.getIdentifier("profile_action_bar", "id", pkg);
+                    searchIds = new int[]{
+                            r.getIdentifier("action_bar_search_edit_text", "id", pkg),
+                            r.getIdentifier("action_bar_search_hints_text_layout", "id", pkg),
+                            r.getIdentifier("search_edit_text", "id", pkg),
+                            r.getIdentifier("row_search_edit_text", "id", pkg),
+                            r.getIdentifier("search_box", "id", pkg),
+                            r.getIdentifier("direct_inbox_search_bar", "id", pkg),
+                            r.getIdentifier("search_bar_container", "id", pkg)
+                    };
                     idsLoaded = true;
                 }
                 if (!IgThemeEngine.isNightNow()) {
@@ -378,10 +402,16 @@ public class IgThemeHook {
                                 && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
                     }
                     saved.clear();
+                    styledSearch.clear();
                     return;
                 }
                 visit(root, 0, root.getResources().getDisplayMetrics().density);
             } catch (RuntimeException ignored) { /* transiently detached host */ }
+        }
+        private boolean isSearchPillId(int id) {
+            if (id == View.NO_ID || searchIds == null) return false;
+            for (int sid : searchIds) if (sid != 0 && sid == id) return true;
+            return false;
         }
         private void visit(View v, int depth, float dp) {
             if (depth > 48 || v.getVisibility() != View.VISIBLE || Boolean.TRUE.equals(v.getTag(R.id.tag_module_dialog_root))
@@ -390,6 +420,14 @@ public class IgThemeHook {
             if (ps.reso.instaeclipse.mods.ui.GlassTopBarHook.isInboxHeader(v)) return;
             int id = v.getId();
             if (id != View.NO_ID && (id == sheetOuterId || id == sheetInnerId || id == profileTabsId || id == profileBarId)) {
+                return;
+            }
+            if (FeatureFlags.themeOledSurfaces && isSearchPillId(id)
+                    && v.getWidth() >= root.getWidth() * .55f && v.getHeight() >= 28 * dp && v.getHeight() <= 60 * dp) {
+                if (styledSearch.add(v)) {
+                    v.setBackgroundTintList(null);
+                    v.setBackground(oledSearchPill(dp, v.getHeight() / 2f));
+                }
                 return;
             }
             android.graphics.drawable.Drawable bg = v.getBackground();

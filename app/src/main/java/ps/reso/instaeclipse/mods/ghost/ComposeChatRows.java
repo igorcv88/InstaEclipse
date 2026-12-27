@@ -45,16 +45,22 @@ public final class ComposeChatRows {
     /** A visible message, in pixels of the host view. */
     public static final class Row {
         public final Object message;
-        public final float top, bottom;
+        public final float left, top, right, bottom;
         private final List<String> ids;
 
         Row(Object message, float top, float bottom) {
-            this(message, top, bottom, Collections.emptyList());
+            this(message, 0f, top, 0f, bottom, Collections.emptyList());
         }
 
         Row(Object message, float top, float bottom, List<String> ids) {
+            this(message, 0f, top, 0f, bottom, ids);
+        }
+
+        Row(Object message, float left, float top, float right, float bottom, List<String> ids) {
             this.message = message;
+            this.left = left;
             this.top = top;
+            this.right = right;
             this.bottom = bottom;
             this.ids = ids;
         }
@@ -159,7 +165,7 @@ public final class ComposeChatRows {
             Object lookup = lookupOf(host);
             if (lookup == null) return Collections.emptyList();
             host.getLocationOnScreen(SCREEN_ORIGIN);
-            return rows(lookup, visibleRows, function1, wanted, SCREEN_ORIGIN[1]);
+            return rows(lookup, visibleRows, function1, wanted, SCREEN_ORIGIN[0], SCREEN_ORIGIN[1]);
         } catch (Throwable ignored) { return Collections.emptyList(); }
     }
 
@@ -185,6 +191,11 @@ public final class ComposeChatRows {
 
     static List<Row> rows(Object lookup, Method visibleRows, Class<?> function1, Predicate<Object> wanted, float originY)
             throws ReflectiveOperationException {
+        return rows(lookup, visibleRows, function1, wanted, 0f, originY);
+    }
+
+    static List<Row> rows(Object lookup, Method visibleRows, Class<?> function1, Predicate<Object> wanted,
+                          float originX, float originY) throws ReflectiveOperationException {
         List<Object> asked = new ArrayList<>(4);
         Predicate<Object> prevPred = activePredicate;
         List<Object> prevAsked = activeAsked;
@@ -215,7 +226,8 @@ public final class ComposeChatRows {
             // Same order as asked; a message whose row is cut off completely has no place.
             for (int i = next; i < asked.size(); i++) {
                 if (!hasId(asked.get(i), ids)) continue;
-                rows.add(new Row(asked.get(i), bounds.top - originY, bounds.bottom - originY, ids));
+                rows.add(new Row(asked.get(i), bounds.left - originX, bounds.top - originY,
+                        bounds.right - originX, bounds.bottom - originY, ids));
                 next = i + 1;
                 break;
             }
@@ -248,7 +260,8 @@ public final class ComposeChatRows {
         if (a.size() != b.size()) return false;
         for (int i = 0; i < a.size(); i++) {
             Row x = a.get(i), y = b.get(i);
-            if (x.message != y.message || x.top != y.top || x.bottom != y.bottom) return false;
+            if (x.message != y.message || x.left != y.left || x.top != y.top
+                    || x.right != y.right || x.bottom != y.bottom) return false;
         }
         return true;
     }

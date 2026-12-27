@@ -160,8 +160,11 @@ public class StoryViewerSearchHook {
             int savedSort = resolveSortMode(adapter, act);
             ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors ui =
                     ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(act);
-            int fieldBg = ui.field;
-            int borderCol = ui.line;
+            boolean oledSearch = ps.reso.instaeclipse.utils.feature.FeatureFlags.themeOledSurfaces
+                    && ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine.isNightNow();
+            int fieldBg = oledSearch ? ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_FILL : ui.field;
+            int borderCol = oledSearch ? ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.OLED_SEARCH_STROKE : ui.line;
+            float pillRadius = (oledSearch ? 24f : 16f) * d;
             int textCol = ui.text;
             int hintCol = ui.sub;
             EditText et = new EditText(act);
@@ -184,7 +187,7 @@ public class StoryViewerSearchHook {
                 }
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(fieldBg);
-                bg.setCornerRadius(16 * d);
+                bg.setCornerRadius(pillRadius);
                 bg.setStroke(Math.max(1, (int) d), borderCol);
                 et.setBackground(bg);
             });
@@ -216,7 +219,7 @@ public class StoryViewerSearchHook {
                     (int) (10 * d), (int) (10 * d));
             GradientDrawable sortBg = new GradientDrawable();
             sortBg.setColor(fieldBg);
-            sortBg.setCornerRadius(16 * d);
+            sortBg.setCornerRadius(pillRadius);
             sortBg.setStroke(Math.max(1, (int) d), borderCol);
             sort.setBackground(sortBg);
             sort.setOnClickListener(v -> showSortMenu(act, sort, adapter));

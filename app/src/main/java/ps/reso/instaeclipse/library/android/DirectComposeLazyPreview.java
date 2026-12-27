@@ -671,6 +671,28 @@ final class DirectComposeLazyPreview {
             return true;
         }
 
+        private float dragStartX, dragStartY;
+        private int dragAxis; // 0 = undecided, 1 = horizontal, -1 = vertical
+        private Entry dragRowEntry;
+        private float swipeAllDx, swipeRowDx;
+        private Entry swipeRowEntry;
+        private final Runnable springBack = new Runnable() {
+            @Override public void run() {
+                if (dragAxis == 1) return;
+                swipeAllDx *= 0.68f;
+                swipeRowDx *= 0.68f;
+                if (Math.abs(swipeAllDx) < 0.5f) swipeAllDx = 0f;
+                if (Math.abs(swipeRowDx) < 0.5f) {
+                    swipeRowDx = 0f;
+                    swipeRowEntry = null;
+                }
+                invalidateOverlay();
+                if (swipeAllDx != 0f || swipeRowDx != 0f) {
+                    host.postOnAnimation(this);
+                }
+            }
+        };
+
         @Override public void draw(Canvas canvas) {
             if (rendered.isEmpty()) return;
             float dp = host.getResources().getDisplayMetrics().density;
@@ -680,9 +702,11 @@ final class DirectComposeLazyPreview {
             for (Rendered item : rendered) {
                 DirectInlinePreview.RoundedPhoto photo = item.entry.photoDrawable(radius);
                 if (photo == null) continue;
-                photo.setBounds(item.left, item.top, item.right, item.bottom);
+                int dx = Math.round(swipeAllDx + (item.entry == swipeRowEntry ? swipeRowDx : 0f));
+                int l = item.left + dx, r = item.right + dx;
+                photo.setBounds(l, item.top, r, item.bottom);
                 photo.draw(canvas);
-                strokeRect.set(item.left, item.top, item.right, item.bottom);
+                strokeRect.set(l, item.top, r, item.bottom);
                 canvas.drawRoundRect(strokeRect, radius, radius, border);
             }
             canvas.restore();
@@ -693,17 +717,26 @@ final class DirectComposeLazyPreview {
             if (!FeatureFlags.directMediaLibrary || rendered.isEmpty()) {
                 activeTap = null;
                 activeEntry = null;
+                dragAxis = 0;
+                dragRowEntry = null;
                 return null;
             }
             int action = event.getActionMasked();
             float x = event.getX(), y = event.getY();
+            float dp = host.getResources().getDisplayMetrics().density;
             switch (action) {
                 case MotionEvent.ACTION_DOWN: {
                     activeTap = null;
                     activeEntry = null;
-                    float slop = 24f * host.getResources().getDisplayMetrics().density;
+                    dragStartX = x;
+                    dragStartY = y;
+                    dragAxis = 0;
+                    dragRowEntry = null;
+                    host.removeCallbacks(springBack);
+                    float slop = 24f * dp;
                     for (int i = rendered.size() - 1; i >= 0; i--) {
                         Rendered item = rendered.get(i);
+                        if (y >= item.top && y <= item.bottom) dragRowEntry = item.entry;
                         BubbleTap tap = new BubbleTap(item.left, item.top, item.right, item.bottom, slop);
                         if (tap.down(x, y)) {
                             activeTap = tap;
@@ -725,6 +758,28 @@ final class DirectComposeLazyPreview {
                             activeEntry = null;
                         }
                     }
+                    float dx = x - dragStartX;
+                    float dy = y - dragStartY;
+                    if (dragAxis == 0) {
+                        float touchSlop = 8f * dp;
+                        if (Math.abs(dx) > touchSlop || Math.abs(dy) > touchSlop) {
+                            dragAxis = Math.abs(dx) > Math.abs(dy) * 1.15f ? 1 : -1;
+                        }
+                    }
+                    if (dragAxis == 1) {
+                        if (dx < 0f) {
+                            // Left swipe reveals timestamps across all rows.
+                            swipeAllDx = Math.max(-72f * dp, dx * 0.72f);
+                            swipeRowDx = 0f;
+                            swipeRowEntry = null;
+                        } else if (dragRowEntry != null) {
+                            // Right swipe pulls only the touched row for reply.
+                            swipeAllDx = 0f;
+                            swipeRowEntry = dragRowEntry;
+                            swipeRowDx = Math.min(64f * dp, dx * 0.65f);
+                        }
+                        invalidateOverlay();
+                    }
                     return null;
                 }
                 case MotionEvent.ACTION_POINTER_DOWN:
@@ -732,9 +787,15 @@ final class DirectComposeLazyPreview {
                     if (activeTap != null) activeTap.cancel();
                     activeTap = null;
                     activeEntry = null;
+                    dragAxis = 0;
+                    dragRowEntry = null;
+                    if (swipeAllDx != 0f || swipeRowDx != 0f) host.postOnAnimation(springBack);
                     return null;
                 }
                 case MotionEvent.ACTION_UP: {
+                    dragAxis = 0;
+                    dragRowEntry = null;
+                    if (swipeAllDx != 0f || swipeRowDx != 0f) host.postOnAnimation(springBack);
                     if (activeTap == null || activeEntry == null) return null;
                     boolean opens = activeTap.up(x, y);
                     Entry tapped = activeEntry;

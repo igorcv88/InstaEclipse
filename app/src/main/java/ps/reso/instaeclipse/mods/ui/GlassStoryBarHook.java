@@ -59,18 +59,30 @@ public final class GlassStoryBarHook {
 
     /** The glass reaches the edge of its row, a good 8dp nearer to the screen's edge than the bare icons were. */
     private static final Map<View, int[]> buttonPads = new WeakHashMap<>();
+    /** Original minimum widths of toolbar_buttons_container before fixing reply pill width across stories. */
+    private static final Map<View, Integer> buttonMinWidths = new WeakHashMap<>();
 
     private static void keepSide(View v, boolean start) {
         if (!(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
+        float d = v.getResources().getDisplayMetrics().density;
         if (!start) {
-            int extra = Math.round(6 * v.getResources().getDisplayMetrics().density);
+            int extra = Math.round(6 * d);
             buttonPads.putIfAbsent(v, new int[]{v.getPaddingStart(), v.getPaddingEnd()});
             int[] pad = buttonPads.get(v);
             if (v.getPaddingStart() < pad[0] + extra || v.getPaddingEnd() < pad[1] + extra)
                 v.setPaddingRelative(pad[0] + extra, v.getPaddingTop(), pad[1] + extra, v.getPaddingBottom());
+            // Keep the reply pill width stable when switching between stories with 1, 2, or 3 buttons.
+            int minW = Math.round(132f * d);
+            if (v.getMinimumWidth() < minW) {
+                buttonMinWidths.putIfAbsent(v, v.getMinimumWidth());
+                v.setMinimumWidth(minW);
+                if (v instanceof android.widget.LinearLayout ll) {
+                    ll.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
+                }
+            }
         }
         int now = start ? lp.getMarginStart() : lp.getMarginEnd();
-        int want = Math.round(SIDE_DP * v.getResources().getDisplayMetrics().density);
+        int want = Math.round(SIDE_DP * d);
         if (now >= want) return;
         sides.put(v, now);
         if (start) lp.setMarginStart(want); else lp.setMarginEnd(want);
@@ -312,6 +324,11 @@ public final class GlassStoryBarHook {
             v.setPaddingRelative(e.getValue()[0], v.getPaddingTop(), e.getValue()[1], v.getPaddingBottom());
         }
         buttonPads.clear();
+        for (Map.Entry<View, Integer> e : buttonMinWidths.entrySet()) {
+            View v = e.getKey();
+            if (v != null) v.setMinimumWidth(e.getValue());
+        }
+        buttonMinWidths.clear();
         for (Map.Entry<View, ColorStateList> e : new ArrayList<>(originalTints.entrySet())) {
             View v = e.getKey();
             if (v != null && v.getBackgroundTintList() == null) v.setBackgroundTintList(e.getValue());

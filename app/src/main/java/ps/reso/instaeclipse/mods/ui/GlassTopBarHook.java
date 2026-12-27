@@ -29,6 +29,7 @@ import java.util.Map;
 
 import ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine;
 import ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine;
+import ps.reso.instaeclipse.mods.ui.theme.IgThemeHook;
 import ps.reso.instaeclipse.utils.feature.FeatureFlags;
 import ps.reso.instaeclipse.utils.log.ModuleLog;
 
@@ -81,8 +82,10 @@ public final class GlassTopBarHook {
     /** Called on every resume of the main activity (UIHookManager.setupHooks) and on live toggle. */
     @SuppressLint("DiscouragedApi")
     public static void watchActivity(Activity a) {
-        if (a == null || !on()) return;
+        if (a == null) return;
         try {
+            if (IgThemeHook.oledPageEnabled()) GlassChatHook.ComposeHeaderFills.install(a.getClassLoader());
+            if (!on()) return;
             if (!idsResolved) {
                 String pkg = a.getPackageName();
                 panelId = a.getResources().getIdentifier("layout_container_main_panel", "id", pkg);
@@ -96,8 +99,6 @@ public final class GlassTopBarHook {
                 PageBar.resolveIds(a.getResources(), pkg);
                 idsResolved = true;
             }
-            if (homeOn() && FeatureFlags.themeOledSurfaces)
-                GlassChatHook.ComposeHeaderFills.install(a.getClassLoader());
             View panel = panelId != 0 ? a.findViewById(panelId) : null;
             // Profiles opened over everything else (ModalActivity) have no main panel.
             View root = a.findViewById(android.R.id.content);
@@ -663,6 +664,11 @@ public final class GlassTopBarHook {
             GlassLive.register(top, this::invalidateNow);
         }
 
+        private int glassBase() {
+            return kind != PROFILE && IgThemeHook.oledPageEnabled()
+                    && IgThemeHook.darkCanvasBackground(color) ? Color.BLACK : color;
+        }
+
         boolean kindOn() { return kind == PROFILE ? profileOn() : kind == INBOX ? homeOn() : exploreOn(); }
 
         /** On every layout of the watched root: look for new bars (at most every 250 ms). */
@@ -881,7 +887,7 @@ public final class GlassTopBarHook {
         }
 
         private TopGlass glassOn(View host, View branch) {
-            TopGlass g = new TopGlass(host, branch, null, color, host.getBackground(), density, GlassConfig.Surface.TOP_BAR);
+            TopGlass g = new TopGlass(host, branch, null, glassBase(), host.getBackground(), density, GlassConfig.Surface.TOP_BAR);
             g.gate = kind == PROFILE ? GlassTopBarHook::profileOn : kind == INBOX ? GlassTopBarHook::homeOn : GlassTopBarHook::exploreOn;
             g.hideWhenNested = true;
             hosts.add(new WeakReference<>(host));
@@ -1335,7 +1341,7 @@ public final class GlassTopBarHook {
 
         boolean strip(Canvas c, View page, Rect b, int strip, float solid, View top) {
             if (stripGlass == null || stripHost.get() != page) {
-                stripGlass = new TopGlass(page, top, null, color, null, density, GlassConfig.Surface.TOP_BAR);
+                stripGlass = new TopGlass(page, top, null, glassBase(), null, density, GlassConfig.Surface.TOP_BAR);
                 stripGlass.noPage = kind == SEARCH;
                 stripGlass.gate = kind == PROFILE ? GlassTopBarHook::profileOn : GlassTopBarHook::exploreOn;
                 stripHost = new WeakReference<>(page);

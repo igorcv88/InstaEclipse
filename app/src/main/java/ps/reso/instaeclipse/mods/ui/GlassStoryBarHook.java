@@ -162,7 +162,9 @@ public final class GlassStoryBarHook {
             for (View v : originals.keySet()) {
                 if (v == null || !v.isShown()) continue;
                 Drawable bg = v.getBackground();
-                if ((bg instanceof ButtonsGlass g && g.moved()) || (bg instanceof IconsGlass ig && ig.moved())) v.invalidate();
+                if ((bg instanceof PillGlass pg && pg.moved())
+                        || (bg instanceof ButtonsGlass g && g.moved())
+                        || (bg instanceof IconsGlass ig && ig.moved())) v.invalidate();
             }
         }
 
@@ -350,6 +352,11 @@ public final class GlassStoryBarHook {
         private int effectKey;
         private long lastGeo = Long.MIN_VALUE;
         private long lastRecordMs;
+        private long settleUntilMs;
+        private int lastHostX = Integer.MIN_VALUE, lastHostY = Integer.MIN_VALUE;
+        private int lastMediaX = Integer.MIN_VALUE, lastMediaY = Integer.MIN_VALUE;
+        private int lastScrollX = Integer.MIN_VALUE, lastScrollY = Integer.MIN_VALUE;
+        private float lastMsx = Float.NaN, lastMsy = Float.NaN;
         private boolean sawVideo;
         private final int[] hostLoc = new int[2];
         private final int[] mediaLoc = new int[2];
@@ -357,7 +364,36 @@ public final class GlassStoryBarHook {
 
         void reset() {
             lastGeo = Long.MIN_VALUE;
+            lastHostX = Integer.MIN_VALUE;
+            lastHostY = Integer.MIN_VALUE;
+            lastMediaX = Integer.MIN_VALUE;
+            lastMediaY = Integer.MIN_VALUE;
+            lastScrollX = Integer.MIN_VALUE;
+            lastScrollY = Integer.MIN_VALUE;
+            lastMsx = Float.NaN;
+            lastMsy = Float.NaN;
+            settleUntilMs = SystemClock.uptimeMillis() + 600L;
             sawVideo = false;
+        }
+
+        boolean moved(View host, View media) {
+            if (host == null || media == null || !media.isShown()) return false;
+            host.getLocationInWindow(hostLoc);
+            media.getLocationInWindow(mediaLoc);
+            if (hostLoc[0] != lastHostX || hostLoc[1] != lastHostY
+                    || mediaLoc[0] != lastMediaX || mediaLoc[1] != lastMediaY
+                    || media.getScrollX() != lastScrollX || media.getScrollY() != lastScrollY
+                    || media.getScaleX() != lastMsx || media.getScaleY() != lastMsy) {
+                return true;
+            }
+            if (!sawVideo && settleUntilMs > 0L) {
+                long now = SystemClock.uptimeMillis();
+                if (now <= settleUntilMs) {
+                    return now - lastRecordMs >= PHOTO_REFRESH_MS;
+                }
+                settleUntilMs = 0L;
+            }
+            return false;
         }
 
         @android.annotation.TargetApi(31)
@@ -417,13 +453,16 @@ public final class GlassStoryBarHook {
             host.getLocationInWindow(hostLoc);
             media.getLocationInWindow(mediaLoc);
             float msx = media.getScaleX(), msy = media.getScaleY();
+            int sx = media.getScrollX(), sy = media.getScrollY();
             long geo = GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(
                     GlassLook.Pace.mix(key, w), h), hostLoc[0] + l - mediaLoc[0]), hostLoc[1] + t - mediaLoc[1]);
             geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, msx * 31f + msy), radius);
+            geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, sx), sy);
             long now = SystemClock.uptimeMillis();
             boolean hasList = blur.hasDisplayList() && clip.hasDisplayList();
             long refreshMs = sawVideo ? VIDEO_BLUR_MS : PHOTO_REFRESH_MS;
-            boolean needRecord = !hasList || moved || geo != lastGeo
+            boolean geoChanged = geo != lastGeo;
+            boolean needRecord = !hasList || moved || geoChanged
                     || (now - lastRecordMs >= refreshMs);
 
             if (needRecord) {
@@ -435,6 +474,7 @@ public final class GlassStoryBarHook {
                     rc.drawColor(0xFF101010);
                     rc.translate(m + (mediaLoc[0] - (hostLoc[0] + l)), m + (mediaLoc[1] - (hostLoc[1] + t)));
                     if (msx != 1f || msy != 1f) rc.scale(msx, msy);
+                    if (sx != 0 || sy != 0) rc.translate(-sx, -sy);
                     GlassLook.drawSkippingVideo(rc, media);
                 } finally {
                     blur.endRecording();
@@ -453,8 +493,17 @@ public final class GlassStoryBarHook {
                 } finally {
                     clip.endRecording();
                 }
+                if (geoChanged && !sawVideo) settleUntilMs = now + 450L;
                 lastGeo = geo;
                 lastRecordMs = now;
+                lastHostX = hostLoc[0];
+                lastHostY = hostLoc[1];
+                lastMediaX = mediaLoc[0];
+                lastMediaY = mediaLoc[1];
+                lastScrollX = sx;
+                lastScrollY = sy;
+                lastMsx = msx;
+                lastMsy = msy;
             }
             c.drawRenderNode(clip);
             if (sawVideo) host.postInvalidateOnAnimation();
@@ -513,6 +562,11 @@ public final class GlassStoryBarHook {
             } catch (Throwable ignored) {}
         }
 
+        boolean moved() {
+            View v = hostRef.get();
+            return v != null && backdrop.moved(v, mediaRef.get());
+        }
+
         @Override public void setAlpha(int alpha) {}
         @Override public void setColorFilter(ColorFilter cf) {}
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -532,6 +586,7 @@ public final class GlassStoryBarHook {
         private final StoryLensBackdrop[] dropBackdrops = new StoryLensBackdrop[MAX_BUTTONS];
         private final RectF rect = new RectF();
         private int count;
+        private boolean lastCapsule;
         private float drawnSig = Float.NaN;
 
         ButtonsGlass(View host, Drawable original) {
@@ -570,6 +625,7 @@ public final class GlassStoryBarHook {
                 float gap = Float.MAX_VALUE;
                 for (int i = 1; i < count; i++) gap = Math.min(gap, cx[i] - cx[i - 1]);
                 if (count > 1 && gap < d + 6f * density) {
+                    lastCapsule = true;
                     float mid = 0f;
                     for (int i = 0; i < count; i++) mid += cy[i];
                     mid /= count;
@@ -579,6 +635,7 @@ public final class GlassStoryBarHook {
                     rect.set(centre - half, mid - d / 2f, centre + half, mid + d / 2f);
                     drawGlassPiece(c, v, media, capsuleBackdrop, rect, d / 2f, density, p);
                 } else {
+                    lastCapsule = false;
                     for (int i = 0; i < count; i++) {
                         rect.set(cx[i] - d / 2f, cy[i] - d / 2f, cx[i] + d / 2f, cy[i] + d / 2f);
                         drawGlassPiece(c, v, media, dropBackdrop(i), rect, d / 2f, density, p);
@@ -612,10 +669,19 @@ public final class GlassStoryBarHook {
         /** Where the buttons are, and whether your own story's bar hides them. */
         private float sig(View v) { return locate(v) + (selfBarShown(v) ? 0.5f : 0f); }
 
-        /** True when the buttons changed since the glass was last drawn. */
+        /** True when the buttons or the story backdrop moved since the glass was last drawn. */
         boolean moved() {
             View v = host.get();
-            return v != null && sig(v) != drawnSig;
+            if (v == null) return false;
+            if (sig(v) != drawnSig) return true;
+            if (selfBarShown(v) || count == 0) return false;
+            View media = mediaRef.get();
+            if (lastCapsule) return capsuleBackdrop.moved(v, media);
+            for (int i = 0; i < count; i++) {
+                StoryLensBackdrop b = dropBackdrops[i];
+                if (b != null && b.moved(v, media)) return true;
+            }
+            return false;
         }
 
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -714,7 +780,14 @@ public final class GlassStoryBarHook {
 
         boolean moved() {
             View v = host.get();
-            return v != null && locate(v) != drawnSig;
+            if (v == null) return false;
+            if (locate(v) != drawnSig) return true;
+            View media = mediaRef.get();
+            for (int i = 0; i < count; i++) {
+                StoryLensBackdrop b = dropBackdrops[i];
+                if (b != null && b.moved(v, media)) return true;
+            }
+            return false;
         }
 
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }

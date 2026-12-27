@@ -9,11 +9,18 @@ import ps.reso.instaeclipse.BuildConfig;
 
 public class ReleaseVersionTest {
 
+    /** The release workflow counts up from 1.0.0 (102): 1.0.N has code 102 + N, and so must every build it makes. */
     @Test
-    public void versionIs1StableAboveOriginalBeta() {
-        assertEquals(BuildConfig.VERBOSE_LOG ? "1.0.0 Debug" : "1.0.0", BuildConfig.VERSION_NAME);
-        // 100 was online for a day and OTA 1 belongs to it; 101 is the tester build.
-        assertEquals(BuildConfig.VERBOSE_LOG && !BuildConfig.DEBUG ? 101 : 102, BuildConfig.VERSION_CODE);
+    public void versionNameAndCodeCountUpTogetherFrom1_0_0() {
+        java.util.regex.Matcher name = java.util.regex.Pattern.compile("1\\.0\\.(\\d+)(-(?:pr|ci)\\.\\d+)?( Debug)?")
+                .matcher(BuildConfig.VERSION_NAME);
+        assertTrue(BuildConfig.VERSION_NAME, name.matches());
+        assertEquals(BuildConfig.VERBOSE_LOG, name.group(3) != null);
+        int code = 102 + Integer.parseInt(name.group(1));
+        if (name.group(2) != null) code--; // a preview sits one below its release
+        // 100 was online for a day and OTA 1 belongs to it; the tester build is one below its release.
+        if (BuildConfig.VERBOSE_LOG && !BuildConfig.DEBUG) code--;
+        assertEquals(code, BuildConfig.VERSION_CODE);
         assertTrue("must update over the original 0.8.3 beta (code 21)", BuildConfig.VERSION_CODE > 21);
     }
 

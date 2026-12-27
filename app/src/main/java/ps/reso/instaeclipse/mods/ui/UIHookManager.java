@@ -378,6 +378,7 @@ public class UIHookManager {
                         lastResumedActivity = new java.lang.ref.WeakReference<>(activity);
                         activity.runOnUiThread(() -> {
                             try {
+                                ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.onResume(activity);
                                 setupHooks(activity);
                             } catch (Exception e) {
                                 ModuleLog.error("(InstaEclipse) modal UI error: " + e);

@@ -689,6 +689,11 @@ public final class GlassChatHook {
      * exactly where Instagram puts it. Icons, text, the avatar image and accent buttons are left
      * alone. Compose keeps the recorded drawing, so this costs nothing per frame.
      */
+    /** Installs the Compose canvas OLED fill hook when AMOLED surfaces are enabled without a custom theme. */
+    public static void ensureOledComposeHook(ClassLoader cl) {
+        ComposeHeaderFills.install(cl);
+    }
+
     static final class ComposeHeaderFills {
         private static final String ACV = "androidx.compose.ui.platform.AndroidComposeView";
         private static volatile boolean tried;
@@ -701,11 +706,12 @@ public final class GlassChatHook {
         private static Canvas inboxCanvas;
 
         private static void inboxFill(XC_MethodHook.MethodHookParam param) {
-            if (inbox == null || param.thisObject != inboxCanvas || !(param.args[4] instanceof Paint p)
+            if (inbox == null || !(param.args[4] instanceof Paint p)
                     || p.getStyle() != Paint.Style.FILL || p.getShader() != null || p.getColorFilter() != null
-                    || p.getColor() != 0xff0c1014 || (float) param.args[0] > 1f || (float) param.args[1] > 1f
-                    || (float) param.args[2] < inbox.getWidth() - 1f
-                    || (float) param.args[3] < inbox.getHeight() - 1f) return;
+                    || !ps.reso.instaeclipse.mods.ui.theme.IgThemeHook.darkCanvasBackground(p.getColor())) return;
+            float l = (float) param.args[0], t = (float) param.args[1];
+            float r = (float) param.args[2], b = (float) param.args[3];
+            if (r - l < inbox.getWidth() * 0.8f || b - t < 16f) return;
             Paint black = new Paint(p);
             black.setColor(Color.BLACK);
             param.args[4] = black;
@@ -738,16 +744,20 @@ public final class GlassChatHook {
                             inbox = null;
                             inboxCanvas = null;
                         }
-                        if (FeatureFlags.themeOledSurfaces && GlassTopBarHook.inboxListContains(v)
-                                && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()) {
+                        if (on() && isHeaderCompose(v)) {
+                            if (depth++ == 0) begin(v);
+                            param.setObjectExtra("ie_hdr", Boolean.TRUE);
+                            return;
+                        }
+                        if (FeatureFlags.themeOledSurfaces && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()
+                                && !GlassTopBarHook.isInboxHeader(v) && !isHeaderCompose(v)
+                                && v.getRootView() != null && v.getWidth() >= v.getRootView().getWidth() * 0.8f
+                                && v.getHeight() >= Math.round(40f * v.getResources().getDisplayMetrics().density)) {
                             inbox = v;
                             inboxCanvas = (Canvas) param.args[0];
                             param.setObjectExtra("ie_inbox", Boolean.TRUE);
                             return;
                         }
-                        if (!on() || !isHeaderCompose(v)) return;
-                        if (depth++ == 0) begin(v);
-                        param.setObjectExtra("ie_hdr", Boolean.TRUE);
                     }
 
                     @Override

@@ -72,6 +72,17 @@ public final class GlassTopBarHook {
         return false;
     }
 
+    /** True when {@code view} is the DM inbox header bar (or inside it), so OLED passes never break header glass. */
+    public static boolean isInboxHeader(View view) {
+        if (view == null) return false;
+        for (PageBar bar : PageBar.all.values()) {
+            if (bar.kind != PageBar.INBOX || bar.restored) continue;
+            View top = bar.topRef.get();
+            if (top != null && (view == top || inside(view, top))) return true;
+        }
+        return false;
+    }
+
     static boolean homeOn() { return FeatureFlags.glassTopBar && Build.VERSION.SDK_INT >= 31; }
 
     static boolean exploreOn() { return FeatureFlags.glassExploreBar && Build.VERSION.SDK_INT >= 31; }

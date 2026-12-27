@@ -382,33 +382,60 @@ public class IgThemeHook {
             if (depth > 48 || v.getVisibility() != View.VISIBLE || Boolean.TRUE.equals(v.getTag(R.id.tag_module_dialog_root))
                     || v instanceof android.view.SurfaceView || v instanceof android.view.TextureView
                     || v instanceof android.widget.ImageView || v.getClass().getName().startsWith("ps.reso.")) return;
+            if (ps.reso.instaeclipse.mods.ui.GlassTopBarHook.isInboxHeader(v)) return;
             int id = v.getId();
             if (id != View.NO_ID && (id == sheetOuterId || id == sheetInnerId || id == profileTabsId || id == profileBarId)) {
                 return;
             }
             android.graphics.drawable.Drawable bg = v.getBackground();
             if (bg != null && bg.getClass().getName().startsWith("ps.reso.")) return;
-            if ((v instanceof android.view.ViewGroup || v.getWidth() >= root.getWidth() * .8f)
-                    && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp && v.getBackgroundTintList() == null) {
-                if (bg instanceof android.graphics.drawable.ColorDrawable d && darkSurface(d.getColor())) {
-                    saved.put(d, d.getColor());
-                    d.mutate();
-                    d.setColor(Color.BLACK);
-                } else if (bg instanceof android.graphics.drawable.GradientDrawable g
-                        && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
-                        && g.getColor() != null && !g.isStateful() && darkSurface(g.getColor().getDefaultColor())) {
-                    saved.put(g, g.getColor().getDefaultColor());
-                    g.mutate();
-                    g.setColor(Color.BLACK);
+            boolean fullWidth = v.getWidth() >= root.getWidth() * .8f;
+            if ((v instanceof android.view.ViewGroup || fullWidth)
+                    && v.getWidth() >= 40 * dp && v.getHeight() >= 16 * dp) {
+                if (v.getBackgroundTintList() == null) {
+                    paintDarkDrawable(bg, false);
+                } else if (fullWidth && darkCanvasBackground(v.getBackgroundTintList().getDefaultColor())) {
+                    v.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.BLACK));
                 }
             }
             if (v instanceof android.view.ViewGroup group)
                 for (int i = 0; i < group.getChildCount(); i++) visit(group.getChildAt(i), depth + 1, dp);
         }
+
+        private void paintDarkDrawable(android.graphics.drawable.Drawable bg, boolean strictCanvasOnly) {
+            if (bg == null) return;
+            if (bg instanceof android.graphics.drawable.ColorDrawable d) {
+                int c = d.getColor();
+                if (strictCanvasOnly ? darkCanvasBackground(c) : darkSurface(c)) {
+                    saved.put(d, c);
+                    d.mutate();
+                    d.setColor(Color.BLACK);
+                }
+            } else if (bg instanceof android.graphics.drawable.GradientDrawable g
+                    && g.getShape() == android.graphics.drawable.GradientDrawable.RECTANGLE
+                    && g.getColor() != null && !g.isStateful()) {
+                int c = g.getColor().getDefaultColor();
+                if (strictCanvasOnly ? darkCanvasBackground(c) : darkSurface(c)) {
+                    saved.put(g, c);
+                    g.mutate();
+                    g.setColor(Color.BLACK);
+                }
+            } else if (bg instanceof android.graphics.drawable.LayerDrawable ld) {
+                for (int i = 0; i < ld.getNumberOfLayers(); i++) {
+                    if (ld.getId(i) == android.R.id.mask) continue;
+                    paintDarkDrawable(ld.getDrawable(i), true);
+                }
+            } else if (bg instanceof android.graphics.drawable.StateListDrawable) {
+                paintDarkDrawable(bg.getCurrent(), true);
+            }
+        }
     }
 
     public static void onResume(Activity activity) {
         if (activity != null && activity.getWindow() != null) {
+            if (FeatureFlags.themeOledSurfaces && !IgThemeEngine.isActive()) {
+                ps.reso.instaeclipse.mods.ui.GlassChatHook.ensureOledComposeHook(activity.getClassLoader());
+            }
             View decor = activity.getWindow().getDecorView();
             if (oledWindows.add(decor)) {
                 OledPass pass = new OledPass(decor);

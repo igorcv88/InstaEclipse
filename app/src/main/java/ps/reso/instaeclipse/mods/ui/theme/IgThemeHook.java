@@ -343,10 +343,42 @@ public class IgThemeHook {
         return high <= 30 && high - Math.min(red, Math.min(green, blue)) <= 16;
     }
 
+    public static boolean oledPageEnabled() {
+        return (!IgThemeEngine.isActive() || FeatureFlags.themeOledSurfaces) && IgThemeEngine.isNightNow();
+    }
+
+    // Resolve by ancestry because Compose rows and recycled list children often have no ID.
+    public static boolean listSurface(View view) {
+        View node = view;
+        for (int i = 0; i < 14; i++) {
+            if (node.getId() > 0) {
+                try {
+                    String id = node.getResources().getResourceEntryName(node.getId());
+                    if (id.contains("inbox") || id.contains("search") || id.contains("explore")
+                            || id.contains("notification") || id.contains("newsfeed")
+                            || id.contains("news_feed") || id.contains("likers")
+                            || id.contains("likes_list") || id.contains("activity_feed")) return true;
+                } catch (Resources.NotFoundException ignored) { /* generated ID */ }
+            }
+            if (!(node.getParent() instanceof View parent)) break;
+            node = parent;
+        }
+        return false;
+    }
+
+    public static boolean pageRect(int color, float left, float right, float height, int width, float dp) {
+        return width > 0 && left <= 1f && right >= width - 1f && height >= 24f * dp
+                && darkCanvasBackground(color);
+    }
+
     /** Stock dark mode, independent of custom palette hooks. Mutate only plain window surfaces. */
     private static final class OledPass implements android.view.ViewTreeObserver.OnGlobalLayoutListener, Runnable {
         private final View root;
         private final java.util.Map<android.graphics.drawable.Drawable, Integer> saved = new java.util.WeakHashMap<>();
+        private boolean listsOnly;
+        private static final android.content.res.ColorStateList BLACK_TINT =
+                android.content.res.ColorStateList.valueOf(Color.BLACK);
+        private final java.util.Map<View, android.content.res.ColorStateList> tints = new java.util.WeakHashMap<>();
         private boolean scheduled;
         private long last;
         private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
@@ -416,6 +448,11 @@ public class IgThemeHook {
                         && g.getColor().getDefaultColor() == Color.BLACK) g.setColor(e.getValue());
             }
             saved.clear();
+            for (var entry : tints.entrySet()) {
+                View v = entry.getKey();
+                if (v != null && v.getBackgroundTintList() == BLACK_TINT) v.setBackgroundTintList(entry.getValue());
+            }
+            tints.clear();
             for (var entry : backings.entrySet()) {
                 View page = entry.getKey();
                 if (page != null && page.getBackground() == entry.getValue()) page.setBackground(null);
@@ -572,7 +609,7 @@ public class IgThemeHook {
                     profileBarId = r.getIdentifier("profile_action_bar", "id", pkg);
                     idsLoaded = true;
                 }
-                if (!IgThemeEngine.isNightNow()) {
+                if (!IgThemeEngine.isNightNow() || (listsOnly && !oledPageEnabled())) {
                     restoreColors();
                     return;
                 }
@@ -589,7 +626,16 @@ public class IgThemeHook {
             }
             android.graphics.drawable.Drawable bg = v.getBackground();
             if (bg != null && bg.getClass().getName().startsWith("ps.reso.")) return;
-            blacken(v, dp);
+            android.content.res.ColorStateList tint = v.getBackgroundTintList();
+            boolean wide = v.getWidth() >= root.getWidth() * .8f && v.getHeight() >= 24 * dp;
+            if (wide && tint != null && !tint.isStateful() && darkCanvasBackground(tint.getDefaultColor())
+                    && oledPageEnabled() && listSurface(v)) {
+                tints.put(v, tint);
+                v.setBackgroundTintList(BLACK_TINT);
+            } else if (!listsOnly || (wide && bg instanceof android.graphics.drawable.ColorDrawable fill
+                    && darkCanvasBackground(fill.getColor()) && listSurface(v))) {
+                blacken(v, dp);
+            }
             if (v instanceof android.view.ViewGroup group)
                 for (int i = 0; i < group.getChildCount(); i++) visit(group.getChildAt(i), depth + 1, dp);
         }
@@ -603,6 +649,12 @@ public class IgThemeHook {
         if (activity == null || activity.getWindow() == null) return;
         View decor = activity.getWindow().getDecorView();
         if (!storyWindows.add(decor)) return;
+        if (activity.getClass().getName().startsWith("com.instagram.modal.")) {
+            OledPass lists = new OledPass(decor);
+            lists.listsOnly = true;
+            decor.getViewTreeObserver().addOnGlobalLayoutListener(lists);
+            decor.post(lists);
+        }
         OledPass story = new OledPass(decor);
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> story.refreshStory = true);
         decor.getViewTreeObserver().addOnPreDrawListener(story::beforeDraw);

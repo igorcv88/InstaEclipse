@@ -50,7 +50,6 @@ import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine;
 import ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine;
-import ps.reso.instaeclipse.mods.ui.theme.IgThemeHook;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.core.JitGuard;
@@ -702,15 +701,11 @@ public final class GlassChatHook {
         private static Canvas inboxCanvas;
 
         private static void inboxFill(XC_MethodHook.MethodHookParam param) {
-            if (inbox == null || !(param.args[4] instanceof Paint p)
+            if (inbox == null || param.thisObject != inboxCanvas || !(param.args[4] instanceof Paint p)
                     || p.getStyle() != Paint.Style.FILL || p.getShader() != null || p.getColorFilter() != null
-                    // Child RenderNodes record on separate canvases. Require the same
-                    // full host width for those layers, excluding thumbnails and cards.
-                    || (param.thisObject != inboxCanvas && (!(param.thisObject instanceof Canvas child)
-                            || child.getWidth() < inbox.getWidth() - 1))
-                    || !IgThemeHook.pageRect(p.getColor(), (float) param.args[0], (float) param.args[2],
-                            (float) param.args[3] - (float) param.args[1], inbox.getWidth(),
-                            inbox.getResources().getDisplayMetrics().density)) return;
+                    || p.getColor() != 0xff0c1014 || (float) param.args[0] > 1f || (float) param.args[1] > 1f
+                    || (float) param.args[2] < inbox.getWidth() - 1f
+                    || (float) param.args[3] < inbox.getHeight() - 1f) return;
             Paint black = new Paint(p);
             black.setColor(Color.BLACK);
             param.args[4] = black;
@@ -732,7 +727,7 @@ public final class GlassChatHook {
             tried = true;
             try {
                 Class<?> acv = Class.forName(ACV, false, cl);
-                XC_MethodHook listDraw = new XC_MethodHook() {
+                XposedBridge.hookMethod(acv.getDeclaredMethod("dispatchDraw", Canvas.class), new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
                         JitGuard.tick(param.method);
@@ -743,15 +738,14 @@ public final class GlassChatHook {
                             inbox = null;
                             inboxCanvas = null;
                         }
-                        if (v.getWidth() >= v.getRootView().getWidth() * .8f && IgThemeHook.oledPageEnabled()
-                                && (param.getObjectExtra("ie_outer_inbox") != null
-                                    || GlassTopBarHook.inboxListContains(v) || IgThemeHook.listSurface(v))) {
+                        if (FeatureFlags.themeOledSurfaces && GlassTopBarHook.inboxListContains(v)
+                                && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()) {
                             inbox = v;
                             inboxCanvas = (Canvas) param.args[0];
                             param.setObjectExtra("ie_inbox", Boolean.TRUE);
                             return;
                         }
-                        if (!acv.isInstance(v) || !on() || !isHeaderCompose(v)) return;
+                        if (!on() || !isHeaderCompose(v)) return;
                         if (depth++ == 0) begin(v);
                         param.setObjectExtra("ie_hdr", Boolean.TRUE);
                     }
@@ -766,14 +760,7 @@ public final class GlassChatHook {
                         if (param.getObjectExtra("ie_hdr") == null) return;
                         if (depth > 0 && --depth == 0) end();
                     }
-                };
-                XposedBridge.hookMethod(acv.getDeclaredMethod("dispatchDraw", Canvas.class), listDraw);
-                try {
-                    Class<?> recycler = Class.forName("androidx.recyclerview.widget.RecyclerView", false, cl);
-                    XposedBridge.hookMethod(recycler.getDeclaredMethod("draw", Canvas.class), listDraw);
-                } catch (Throwable unavailable) {
-                    ModuleLog.line(TAG + "RecyclerView draw unavailable: " + unavailable.getClass().getSimpleName());
-                }
+                });
                 Class<?> rc;
                 try { rc = Class.forName("android.graphics.BaseRecordingCanvas"); }
                 catch (Throwable t) { rc = Class.forName("android.graphics.RecordingCanvas"); }

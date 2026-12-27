@@ -50,6 +50,7 @@ import ps.reso.instaeclipse.compat.XC_MethodHook;
 import ps.reso.instaeclipse.compat.XposedBridge;
 import ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine;
 import ps.reso.instaeclipse.mods.ui.theme.IgThemeEngine;
+import ps.reso.instaeclipse.mods.ui.theme.IgThemeHook;
 import ps.reso.instaeclipse.utils.core.DexKitCache;
 import ps.reso.instaeclipse.utils.core.DexKitQueryCache;
 import ps.reso.instaeclipse.utils.core.JitGuard;
@@ -703,9 +704,9 @@ public final class GlassChatHook {
         private static void inboxFill(XC_MethodHook.MethodHookParam param) {
             if (inbox == null || param.thisObject != inboxCanvas || !(param.args[4] instanceof Paint p)
                     || p.getStyle() != Paint.Style.FILL || p.getShader() != null || p.getColorFilter() != null
-                    || p.getColor() != 0xff0c1014 || (float) param.args[0] > 1f || (float) param.args[1] > 1f
-                    || (float) param.args[2] < inbox.getWidth() - 1f
-                    || (float) param.args[3] < inbox.getHeight() - 1f) return;
+                    || !IgThemeHook.pageRect(p.getColor(), (float) param.args[0], (float) param.args[2],
+                            (float) param.args[3] - (float) param.args[1], inbox.getWidth(),
+                            inbox.getResources().getDisplayMetrics().density)) return;
             Paint black = new Paint(p);
             black.setColor(Color.BLACK);
             param.args[4] = black;
@@ -738,8 +739,8 @@ public final class GlassChatHook {
                             inbox = null;
                             inboxCanvas = null;
                         }
-                        if (FeatureFlags.themeOledSurfaces && GlassTopBarHook.inboxListContains(v)
-                                && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()) {
+                        if (v.getWidth() >= v.getRootView().getWidth() * .8f && IgThemeHook.oledPageEnabled()
+                                && (GlassTopBarHook.inboxListContains(v) || IgThemeHook.listSurface(v))) {
                             inbox = v;
                             inboxCanvas = (Canvas) param.args[0];
                             param.setObjectExtra("ie_inbox", Boolean.TRUE);

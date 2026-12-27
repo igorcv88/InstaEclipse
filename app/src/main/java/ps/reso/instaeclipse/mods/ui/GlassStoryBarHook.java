@@ -326,8 +326,6 @@ public final class GlassStoryBarHook {
     /** Story bar inherits the navigation bar's liquid glass settings with soft blur and subtle lens. */
     private static final float STORY_BLUR_SCALE = 0.75f;
     private static final long VIDEO_BLUR_MS = 15L;
-    private static final long PHOTO_REFRESH_MS = 120L;
-    private static final long PHOTO_IDLE_REFRESH_MS = 250L;
 
     private static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.NAV_BAR); }
 
@@ -337,6 +335,18 @@ public final class GlassStoryBarHook {
             for (int i = 0; i < group.getChildCount(); i++) {
                 View ch = group.getChildAt(i);
                 if (ch != null && ch.getVisibility() == View.VISIBLE && hasSurfaceView(ch)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when any visible view inside the story media tree was invalidated for this frame. */
+    private static boolean hasDirty(View v, int depth) {
+        if (v == null || depth > 8 || v.getVisibility() != View.VISIBLE) return false;
+        if (v.isDirty()) return true;
+        if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) {
+                if (hasDirty(g.getChildAt(i), depth + 1)) return true;
             }
         }
         return false;
@@ -368,21 +378,22 @@ public final class GlassStoryBarHook {
 
     /**
      * Live hardware backdrop + reduced blur + navigation-bar {@link GlassLens} refraction for a
-     * single story bar capsule or button drop. Samples both photos and live {@code TextureView}
-     * videos, and falls back cleanly if a {@code SurfaceView} is behind the bar.
+     * single story bar capsule or button drop. Samples both photos (synchronously on the exact
+     * frame the media tree invalidates) and live {@code TextureView} videos, and falls back
+     * cleanly if a {@code SurfaceView} is behind the bar.
      */
     private static final class StoryLensBackdrop {
         private Object clipNode, blurNode, lensShader;
         private int effectKey;
         private long lastGeo = Long.MIN_VALUE;
         private long lastRecordMs;
-        private long settleUntilMs;
         private int lastHostX = Integer.MIN_VALUE, lastHostY = Integer.MIN_VALUE;
         private int lastMediaX = Integer.MIN_VALUE, lastMediaY = Integer.MIN_VALUE;
         private int lastScrollX = Integer.MIN_VALUE, lastScrollY = Integer.MIN_VALUE;
         private int lastMediaSig;
         private float lastMsx = Float.NaN, lastMsy = Float.NaN;
         private boolean sawVideo;
+        private boolean dirtyPending;
         private final int[] hostLoc = new int[2];
         private final int[] mediaLoc = new int[2];
         private final android.graphics.Outline outline = new android.graphics.Outline();
@@ -398,8 +409,8 @@ public final class GlassStoryBarHook {
             lastMediaSig = 0;
             lastMsx = Float.NaN;
             lastMsy = Float.NaN;
-            settleUntilMs = SystemClock.uptimeMillis() + 600L;
             sawVideo = false;
+            dirtyPending = true;
         }
 
         boolean moved(View host, View media) {
@@ -409,18 +420,14 @@ public final class GlassStoryBarHook {
             if (hostLoc[0] != lastHostX || hostLoc[1] != lastHostY
                     || mediaLoc[0] != lastMediaX || mediaLoc[1] != lastMediaY
                     || media.getScrollX() != lastScrollX || media.getScrollY() != lastScrollY
-                    || media.getScaleX() != lastMsx || media.getScaleY() != lastMsy) {
+                    || media.getScaleX() != lastMsx || media.getScaleY() != lastMsy
+                    || mediaFingerprint(media, 0) != lastMediaSig) {
+                dirtyPending = true;
                 return true;
             }
-            if (mediaFingerprint(media, 0) != lastMediaSig) {
+            if (!sawVideo && hasDirty(media, 0)) {
+                dirtyPending = true;
                 return true;
-            }
-            if (!sawVideo) {
-                long now = SystemClock.uptimeMillis();
-                long interval = (settleUntilMs > 0L && now <= settleUntilMs)
-                        ? PHOTO_REFRESH_MS : PHOTO_IDLE_REFRESH_MS;
-                if (settleUntilMs > 0L && now > settleUntilMs) settleUntilMs = 0L;
-                return now - lastRecordMs >= interval;
             }
             return false;
         }
@@ -491,10 +498,9 @@ public final class GlassStoryBarHook {
             geo = GlassLook.Pace.mix(geo, mediaSig);
             long now = SystemClock.uptimeMillis();
             boolean hasList = blur.hasDisplayList() && clip.hasDisplayList();
-            long refreshMs = sawVideo ? VIDEO_BLUR_MS : PHOTO_REFRESH_MS;
             boolean geoChanged = geo != lastGeo;
-            boolean needRecord = !hasList || moved || geoChanged
-                    || (now - lastRecordMs >= refreshMs);
+            boolean needRecord = !hasList || moved || geoChanged || dirtyPending
+                    || (sawVideo && now - lastRecordMs >= VIDEO_BLUR_MS);
 
             if (needRecord) {
                 int bw = w + 2 * m, bh = h + 2 * m;
@@ -512,6 +518,7 @@ public final class GlassStoryBarHook {
                 }
                 sawVideo = GlassLook.sawTextureVideo;
                 GlassLook.sawTextureVideo = false;
+                dirtyPending = false;
 
                 clip.setPosition(l, t, l + w, t + h);
                 outline.setRoundRect(0, 0, w, h, Math.min(radius, Math.min(w, h) / 2f));
@@ -524,7 +531,6 @@ public final class GlassStoryBarHook {
                 } finally {
                     clip.endRecording();
                 }
-                if (geoChanged && !sawVideo) settleUntilMs = now + 450L;
                 lastGeo = geo;
                 lastRecordMs = now;
                 lastHostX = hostLoc[0];

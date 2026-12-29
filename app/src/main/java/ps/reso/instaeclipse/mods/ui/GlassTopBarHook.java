@@ -1560,22 +1560,76 @@ public final class GlassTopBarHook {
      */
     static final class GridViewport {
         private static final LayoutFights fights = new LayoutFights();
+        /** Grids with extra space at the top now. */
+        private static final Map<View, GridViewport> raised = new java.util.WeakHashMap<>();
+        private static boolean own, hooked;
         private WeakReference<ViewGroup> owner = new WeakReference<>(null);
         private WeakReference<View> mark = new WeakReference<>(null);
         private int padding, extra, home, markTop;
         private boolean clip, parentOpen;
         private WeakReference<View> failed = new WeakReference<>(null);
 
+        /**
+         * Instagram's profile page sets the grid's padding on every measure, with nothing at the top.
+         * Putting ours back afterwards asked for the next measure, on every frame, until one side gave
+         * up. With the extra space already in the value it sets, nothing changes and nothing is laid out.
+         */
+        private static void hook() {
+            if (hooked) return;
+            hooked = true;
+            try {
+                ps.reso.instaeclipse.compat.XposedBridge.hookMethod(
+                        View.class.getDeclaredMethod("setPadding", int.class, int.class, int.class, int.class),
+                        new ps.reso.instaeclipse.compat.XC_MethodHook() {
+                            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                                if (!raised.isEmpty() && p.thisObject instanceof ViewGroup v)
+                                    p.args[1] = paddingTop(v, (Integer) p.args[1]);
+                            }
+                        });
+            } catch (Throwable t) {
+                ModuleLog.error(TAG + "grid padding: " + t);
+            }
+        }
+
+        /** What the top padding of {@code v} becomes when someone sets {@code top}. */
+        static int paddingTop(View v, int top) {
+            // Only the main thread touches the grids; views are also made on others.
+            if (own || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) return top;
+            GridViewport g = raised.get(v);
+            // Set to what it already is: only another side of the padding was meant.
+            if (g == null || g.extra == 0 || top == v.getPaddingTop()) return top;
+            g.padding = top;
+            return top + g.extra;
+        }
+
+        private static void pad(ViewGroup grid, int top) {
+            own = true;
+            try {
+                grid.setPadding(grid.getPaddingLeft(), top, grid.getPaddingRight(), grid.getPaddingBottom());
+            } finally {
+                own = false;
+            }
+        }
+
+        /** How much of the header still shows behind the title: it goes as the first row comes up over it. */
+        static float headerLeft(View grid) {
+            GridViewport g = raised.get(grid);
+            if (g == null || g.extra <= 0 || !(grid instanceof ViewGroup v) || v.getChildCount() == 0)
+                return grid.canScrollVertically(-1) ? 0f : 1f;
+            return approach(g.extra - v.getChildAt(0).getTop() < 0 ? 0 : g.extra - v.getChildAt(0).getTop(), g.extra);
+        }
+
         void clear() {
             ViewGroup grid = owner.get();
             owner.clear();
+            if (grid != null) raised.remove(grid);
             if (grid == null || extra == 0) { extra = 0; return; }
             boolean ours = grid.getPaddingTop() == padding + extra;
             // The rows' places count from the raised top, also when the page has just laid the grid
             // out at its own top again: without this they stayed lower by all of the extra space.
             if (ours) shift(grid, -extra);
             else if (known(grid)) shift(grid, markTop - extra - mark.get().getTop());
-            if (ours) grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
+            if (ours) pad(grid, padding);
             if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
             if (grid.getTop() == home - extra) grid.setTop(home);
             if (parentOpen && grid.getParent() instanceof ViewGroup parent) parent.setClipChildren(false);
@@ -1611,6 +1665,8 @@ public final class GlassTopBarHook {
                 // Something set the grid's own padding again. The rows either kept their places in it or
                 // were pulled to its new start: both are put right from where they were last drawn.
                 if (fights.note(grid, "padding " + grid.getPaddingTop(), android.os.SystemClock.uptimeMillis()) != LayoutFights.OK) {
+                    clear();
+                    failed = new WeakReference<>(grid);
                     gridState = "padding set again and again";
                     return grid.getTop() + grid.getChildAt(0).getTop();
                 }
@@ -1645,7 +1701,9 @@ public final class GlassTopBarHook {
         private void raise(ViewGroup grid, int by) {
             padding = grid.getPaddingTop();
             shift(grid, by);
-            grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
+            pad(grid, padding + extra);
+            raised.put(grid, this);
+            hook();
         }
     }
 
@@ -1890,7 +1948,7 @@ public final class GlassTopBarHook {
                         a = Math.min(0.92f, a * veilScale);
                     }
                     a += (0.84f - a) * veil;
-                    if (profileGradient && !solidStyle) a = Math.min(a, live != null ? .04f : .38f);
+                    if (profileGradient && !solidStyle) a = Math.min(a, live == null ? .38f : insetInbox ? .04f : .16f);
                     fill.setColor((tintRgb & 0x00FFFFFF) | (Math.round(255 * Math.max(0f, Math.min(1f, a))) << 24));
                     c.drawRect(area, fill);
 
@@ -2038,9 +2096,9 @@ public final class GlassTopBarHook {
             View header = headerSource == null ? null : headerSource.get();
             // The moving profile header and the grid occupy disjoint areas.
             // Clip at the actual grid content boundary instead of crossfading.
-            // Nor behind a grid that is scrolled by itself: the header is long gone from there.
-            boolean past = source instanceof ViewGroup s && s.getTop() >= 0 && s.canScrollVertically(-1);
-            if (header != null && !past && header.isShown() && !inside(hostView, header)) {
+            // As the photos come up over it, the header fades out behind them.
+            float left = source == null ? 1f : insetInbox ? 1f : GridViewport.headerLeft(source);
+            if (header != null && left > 0f && header.isShown() && !inside(hostView, header)) {
                 int save = rc.save();
                 try {
                     if (source != null) {
@@ -2050,6 +2108,7 @@ public final class GlassTopBarHook {
                             cut += Math.max(0, grid.getChildAt(0).getTop());
                         rc.clipRect(0f, 0f, hostView.getWidth() + 2f * margin, cut);
                     }
+                    if (left < 1f) rc.saveLayerAlpha(0f, 0f, hostView.getWidth() + 2f * margin, height + 2f * margin, Math.round(255 * left));
                     header.getLocationInWindow(other);
                     rc.translate(other[0] - ox - header.getScrollX(), other[1] - oy - header.getScrollY());
                     GlassLook.drawSkippingVideo(rc, header);

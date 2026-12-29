@@ -34,12 +34,19 @@ public class ProfileHeaderTest {
     private AppBarLayout appBar;
     private RecyclerView grid;
     private View bio;
+    private boolean sets, hook = true;
 
     @Before public void profile() {
         Activity a = Robolectric.buildActivity(Activity.class).setup().get();
         a.setTheme(com.google.android.material.R.style.Theme_MaterialComponents);
         root = new FrameLayout(a);
-        page = new CoordinatorLayout(a);
+        // As Instagram's PushDynamicCoordinatorLayout: every measure sets the grid's padding again.
+        page = new CoordinatorLayout(a) {
+            @Override protected void onMeasure(int w, int h) {
+                super.onMeasure(w, h);
+                if (sets) grid.setPadding(0, 0, 0, grid.getPaddingBottom());
+            }
+        };
         appBar = new AppBarLayout(a);
         header = new FrameLayout(a);
         bio = new View(a) {
@@ -56,7 +63,11 @@ public class ProfileHeaderTest {
         appBar.addView(tabs, still);
         page.addView(appBar, new CoordinatorLayout.LayoutParams(-1, -2));
         pager = new FrameLayout(a);
-        grid = new RecyclerView(a);
+        grid = new RecyclerView(a) {
+            @Override public void setPadding(int l, int t, int r, int b) {      // stands in for the hook
+                super.setPadding(l, hook ? GlassTopBarHook.GridViewport.paddingTop(this, t) : t, r, b);
+            }
+        };
         grid.setLayoutManager(new GridLayoutManager(a, 3));
         grid.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup p, int type) {
@@ -158,8 +169,10 @@ public class ProfileHeaderTest {
             int y = rowY(row);
             GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
             v.update(grid, 350);
+            hook = false;
             grid.setPadding(0, 0, 0, 48);
             lay();
+            hook = true;
             v.update(grid, 350);
             assertEquals("scrolled " + scroll, -350, grid.getTop());
             assertEquals("scrolled " + scroll, y, rowY(row));
@@ -167,6 +180,64 @@ public class ProfileHeaderTest {
             lay();
             assertEquals("put back, scrolled " + scroll, y, rowY(row));
         }
+    }
+
+    @Test public void theGridStaysRaisedThoughEveryMeasureSetsItsPadding() {
+        sets = true;
+        grid.scrollBy(0, 1300);
+        View row = grid.getChildAt(1);
+        int y = rowY(row);
+        GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+        v.update(grid, 350);
+        for (int frame = 0; frame < 40; frame++) {
+            page.requestLayout();
+            lay();
+            assertEquals("frame " + frame, 350, grid.getPaddingTop());
+            v.update(grid, 350);
+            assertEquals("frame " + frame, -350, grid.getTop());
+            assertEquals("frame " + frame, y, rowY(row));
+        }
+        grid.setPadding(0, grid.getPaddingTop(), 0, 48);
+        assertEquals("only the foot was meant", 350, grid.getPaddingTop());
+        v.clear();
+        lay();
+        assertEquals(0, grid.getPaddingTop());
+        assertEquals(y, rowY(row));
+    }
+
+    /** What happened on the phone, should the hook ever miss: it gives up, but nothing may jump. */
+    @Test public void givingUpDoesNotMoveTheRows() {
+        sets = true;
+        hook = false;
+        grid.scrollBy(0, 1300);
+        View row = grid.getChildAt(1);
+        int y = rowY(row);
+        GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+        for (int frame = 0; frame < 20; frame++) {
+            v.update(grid, 350);
+            assertEquals("frame " + frame, y, rowY(row));
+            page.requestLayout();
+            lay();
+        }
+        v.update(grid, 350);
+        assertEquals("gave up", 0, grid.getTop());
+        assertEquals(y, rowY(row));
+    }
+
+    @Test public void theHeaderFadesAsTheFirstRowComesUp() {
+        GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+        v.update(grid, 350);
+        assertEquals(1f, GlassTopBarHook.GridViewport.headerLeft(grid), 0f);
+        float last = 1f;
+        for (int i = 0; i < 35; i++) {
+            grid.scrollBy(0, 10);
+            float now = GlassTopBarHook.GridViewport.headerLeft(grid);
+            assertTrue("no step at " + i + ": " + last + " to " + now, now <= last && last - now < .06f);
+            last = now;
+        }
+        assertEquals(0f, last, 0f);
+        grid.scrollBy(0, 2000);
+        assertEquals("not again at every row", 0f, GlassTopBarHook.GridViewport.headerLeft(grid), 0f);
     }
 
     /** The jump in the recording: every row lower by exactly the extra space. */

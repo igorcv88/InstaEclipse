@@ -277,6 +277,7 @@ All installs have their own `try/catch`, report through `FeatureStatusTracker` (
 | profile/CopyProfileUsernameHook | CopyProfileUsername | kept class `com.instagram.profile.actionbar.ProfileActionBar`, its one IgTextView title | none needed | none | yes | yes |
 | media/ExternalDownloader + PostLinks | ExternalDownloader | post menu carrier MediaOption `SHOP_LANE_DEBUG`, Reels sheet row | system chooser | via PostDownloadContextMenuHook | yes | yes |
 | ui/StoryTrayHook (ring size) | StoryRingSize | existing tray scale; percent = size / measured avatar | none | DQC | yes | yes |
+| ui/MidFeedStoryTrayHook | (none, always on) | strings "missing_container_view" (View, View, String, int) and "Midfeed StoriesTray is not enabled" (Runnable.run) | none, log and report line only | DQC | not checked | X.04pX.A0W, X.0Doo.run |
 | feed/StoryTrayFilterHook | StoryTrayFilter | `ReelStore.maybeAddNewTrayReelResponseItemIntfs` merge + every tray read in StoryTrayOrderHook | reel type enum toString / user is_verified | DKC + DQC | X.04qd.A0M | X.04sg.A0H |
 | ui/StoryFollowButtonHook | HideStoryFollowButton | story view component base bind using `StoryLegacyViewComponent.`, component named `StoryFollowButtonViewComponent` | instance-method rehide | DKC + DQC | X.04WX | X.028G |
 | ui/ReelsFollowButtonHook | HideReelsFollowButton, reelsHideFollow | kept `FollowButtonBase` ctors, hidden under a `clips_*` ancestor | none needed | none | yes | yes |

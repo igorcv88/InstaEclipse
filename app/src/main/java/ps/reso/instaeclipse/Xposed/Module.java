@@ -1659,6 +1659,13 @@ public class Module {
                         ModuleLog.error("(InstaEclipse | StoryTray): ❌ Failed to hook");
                     }
 
+                    // The story tray stays at the top of the feed, never over the posts
+                    try {
+                        if (!skip("MidFeedStoryTrayHook")) ps.reso.instaeclipse.mods.ui.MidFeedStoryTrayHook.install(dexKitBridge, hostClassLoader);
+                    } catch (Throwable t) {
+                        ModuleLog.error("(InstaEclipse | MidFeedTray): ❌ Failed to hook: " + t);
+                    }
+
                     // Characters design on the DM chats list's story rings (Compose borders)
                     try {
                         if (!skip("StoryRingHook")) ps.reso.instaeclipse.mods.extras.StoryRingHook.installBorder(dexKitBridge, hostClassLoader);
@@ -1886,6 +1893,7 @@ public class Module {
         if (guardState.isEmpty()) out.append("(no quarantine, safe mode off)\n");
         for (String line : guardState) out.append(line).append('\n');
         out.append("\nDOWNLOAD BUTTONS\n").append(ps.reso.instaeclipse.mods.media.PostReelDownloadButtons.status()).append('\n')
+                .append("mid-feed story tray blocked: ").append(ps.reso.instaeclipse.mods.ui.MidFeedStoryTrayHook.status()).append('\n')
                 .append("full-screen stories: ").append(ps.reso.instaeclipse.mods.media.FullScreenStoryHook.status()).append('\n');
         out.append("\nGLASS SURFACES\n").append(ps.reso.instaeclipse.mods.ui.GlassReport.format());
         out.append("\nOFFLINE HISTORY\n").append(ps.reso.instaeclipse.library.android.DirectNativeHistory.status()).append('\n');

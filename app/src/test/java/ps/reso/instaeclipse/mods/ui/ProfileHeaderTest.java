@@ -140,7 +140,7 @@ public class ProfileHeaderTest {
         assertTrue("the bio is still in view", appBar.getBottom() > tabs);
     }
 
-    private int rowY(View row) { return grid.getTop() + row.getTop(); }
+    private int rowY(View row) { return ((View) row.getParent()).getTop() + row.getTop(); }
 
     @Test public void theGridReachesUnderTheTitleWithoutMovingItsRows() {
         for (int scroll : new int[]{0, 70, 1300}) {
@@ -222,6 +222,68 @@ public class ProfileHeaderTest {
         v.update(grid, 350);
         assertEquals("gave up", 0, grid.getTop());
         assertEquals(y, rowY(row));
+    }
+
+    /** Swiping to another tab: both grids reach up behind the header, and changing places moves nothing. */
+    @Test public void bothGridsStayRaisedThroughASwipe() {
+        RecyclerView other = new RecyclerView(root.getContext());
+        other.setLayoutManager(new GridLayoutManager(root.getContext(), 3));
+        other.setAdapter(grid.getAdapter());
+        FrameLayout second = new FrameLayout(root.getContext());
+        second.addView(other, new FrameLayout.LayoutParams(-1, -1));
+        pager.addView(second, new FrameLayout.LayoutParams(-1, -1));
+        lay();
+        grid.scrollBy(0, 1300);
+        other.scrollBy(0, 700);
+        View a = grid.getChildAt(1), b = other.getChildAt(1);
+        int ay = rowY(a), by = rowY(b);
+        GlassTopBarHook.GridPair pair = new GlassTopBarHook.GridPair();
+        View[][] swipe = {{grid, null}, {grid, other}, {other, grid}, {other, grid}, {grid, other}, {other, grid}};
+        for (View[] at : swipe) {
+            pair.update(at[0], at[1], 350);
+            assertEquals(-350, at[0].getTop());
+            if (at[1] != null) assertEquals(-350, at[1].getTop());
+            assertEquals(ay, rowY(a));
+            assertEquals(by, rowY(b));
+        }
+        pair.update(other, null, 350);
+        lay();
+        pair.update(other, null, 350); // as before every frame
+        assertEquals("out of view again", 0, grid.getPaddingTop());
+        assertEquals(0, grid.getTop());
+        assertEquals(ay, rowY(a));
+        assertEquals(-350, other.getTop());
+        assertEquals(by, rowY(b));
+    }
+
+    @Test public void theHeaderIsBlendedBetweenTwoTabs() {
+        assertEquals("both far down", 0f, GlassTopBarHook.headerLeft(.5f, 0f, .5f, 0f), 0f);
+        assertEquals("a new tab at its start", .5f, GlassTopBarHook.headerLeft(.5f, 0f, .5f, 1f), 0f);
+        assertEquals("changing places is no step", GlassTopBarHook.headerLeft(.5f, 0f, .5f, 1f),
+                GlassTopBarHook.headerLeft(.5f, 1f, .5f, 0f), 0f);
+        assertEquals("a tab without a grid", .7f, GlassTopBarHook.headerLeft(.3f, 0f, 0f, 1f), .001f);
+    }
+
+    /** Coming back from a post: the new bar is found in its first layout, but not before its page. */
+    @Test public void aProfileThatComesBackIsFoundAtOnce() {
+        Activity a = (Activity) root.getContext();
+        FrameLayout under = new FrameLayout(a), over = new FrameLayout(a);
+        View old = new View(a), bar = new View(a), appBar = new View(a);
+        old.setId(11);
+        bar.setId(11);
+        appBar.setId(12);
+        under.addView(old, new FrameLayout.LayoutParams(-1, 127));
+        over.addView(bar, new FrameLayout.LayoutParams(-1, 127));
+        root.addView(under);
+        root.addView(over);
+        java.util.Set<View> known = java.util.Set.of(old);
+        assertEquals("not laid out", null, GlassTopBarHook.PageBar.newProfile(root, 11, 12, known, 0));
+        lay();
+        assertEquals("no page yet", null, GlassTopBarHook.PageBar.newProfile(root, 11, 12, known, 0));
+        over.addView(appBar, new FrameLayout.LayoutParams(-1, 400));
+        lay();
+        assertEquals(bar, GlassTopBarHook.PageBar.newProfile(root, 11, 12, known, 0));
+        assertEquals("once", null, GlassTopBarHook.PageBar.newProfile(root, 11, 12, java.util.Set.of(old, bar), 0));
     }
 
     @Test public void theHeaderFadesAsTheFirstRowComesUp() {

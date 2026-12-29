@@ -193,7 +193,7 @@ public final class GlassTopBarHook {
     private static String clock = "not drawn yet";
 
     /** For the report: whether the last bar with a soft end reached the top of the screen. */
-    static String clock() { return clock; }
+    static String clock() { return clock + ", grid " + gridState; }
 
     /** What a bar's glass covers beyond the bar: the clock above it, a soft end below. */
     static void reach(TopGlass g, View carrier, View frame, float scrolled, float underDp) {
@@ -218,11 +218,19 @@ public final class GlassTopBarHook {
         return Math.round(dp * d * Math.max(0f, Math.min(1f, scrolled / (24 * d))));
     }
 
+    /** Views that no longer clip at their padding, with the set of whoever asked for it. */
+    private static final Map<ViewGroup, Object> unpadded = new java.util.WeakHashMap<>();
+
     static void open(java.util.Set<ViewGroup> opened, View from, View last) {
         for (Object q = from.getParent(); q instanceof ViewGroup v; q = v.getParent()) {
             if (v.getClipChildren()) {
                 v.setClipChildren(false);
                 opened.add(v);
+            }
+            // Room kept for the clock clips there too, whatever the children may do.
+            if (v.getPaddingTop() > 0 && v.getClipToPadding()) {
+                v.setClipToPadding(false);
+                unpadded.put(v, opened);
             }
             if (v == last) return;
         }
@@ -231,6 +239,12 @@ public final class GlassTopBarHook {
     static void close(java.util.Set<ViewGroup> opened) {
         for (ViewGroup v : new java.util.ArrayList<>(opened)) if (v != null) v.setClipChildren(true);
         opened.clear();
+        for (Map.Entry<ViewGroup, Object> e : new java.util.ArrayList<>(unpadded.entrySet())) {
+            ViewGroup v = e.getKey();
+            if (v == null || e.getValue() != opened) continue;
+            v.setClipToPadding(true);
+            unpadded.remove(v);
+        }
     }
 
     static float approach(float gap, int height) {
@@ -1018,7 +1032,7 @@ public final class GlassTopBarHook {
             };
             top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override public void onViewAttachedToWindow(View view) { listen(view, true); }
-                @Override public void onViewDetachedFromWindow(View view) { listen(view, false); }
+                @Override public void onViewDetachedFromWindow(View view) { listen(view, false); clockBack(); }
             });
             if (top.isAttachedToWindow()) listen(top, true);
         }
@@ -1253,9 +1267,27 @@ public final class GlassTopBarHook {
                 host.getLocationInWindow(at);
                 g.over = clockReach(at[1], density);
                 if (g.over > 0 || g.under > 0) open(g.opened, host, host.getRootView());
+                if (g.over > 0 && top.isShown()) seeThroughClock(top); else clockBack();
             }
             g.fadeFraction = TopGlass.SOFT_END * (g.edgeSource != null && g.edgeSource.get() != null ? joinFade : 1f);
             g.backdropOwnRect = false;
+        }
+
+        private WeakReference<android.view.Window> clockWindow = new WeakReference<>(null);
+
+        /** A profile in a window of its own has the system's plain strip behind the clock, over the glass. */
+        private void seeThroughClock(View top) {
+            if (clockWindow.get() != null) return;
+            Activity a = GlassChatHook.activityOf(top.getContext());
+            if (a == null || a.getWindow() == null) return;
+            clockWindow = new WeakReference<>(a.getWindow());
+            EdgeToEdgeHook.glassClock(a.getWindow(), this, true);
+        }
+
+        private void clockBack() {
+            android.view.Window w = clockWindow.get();
+            clockWindow.clear();
+            if (w != null) EdgeToEdgeHook.glassClock(w, this, false);
         }
 
         private void clearNestedFills(View v, int minWidth, int depth) {
@@ -1438,6 +1470,7 @@ public final class GlassTopBarHook {
             removeTail();
             restoreGlyphs();
             viewport.clear();
+            clockBack();
             View top = topRef.get();
             restorePill();
             try {
@@ -1516,70 +1549,103 @@ public final class GlassTopBarHook {
         return childTop - extra;
     }
 
-    // Keep the bottom and the first item's resting position fixed. The extra
-    // space belongs to the RecyclerView so it handles recycling in both directions.
-    // Its parent still clips the real list to the original touch viewport.
+    static String gridState = "not set up yet";
+
+    /**
+     * Lets the grid reach up behind the tabs and the title, with its rows and its foot where they were.
+     * The extra space belongs to the RecyclerView, so it handles recycling in both directions. Its
+     * parent still clips what is drawn to the original viewport; the glass draws the grid by itself.
+     *
+     * <p>Rows are moved, never scrolled: a scroll would reach Instagram's own listeners.
+     */
     static final class GridViewport {
+        private static final LayoutFights fights = new LayoutFights();
         private WeakReference<ViewGroup> owner = new WeakReference<>(null);
-        private int padding, extra;
-        private boolean clip;
+        private WeakReference<View> mark = new WeakReference<>(null);
+        private int padding, extra, home, markTop;
+        private boolean clip, parentOpen;
+        private WeakReference<View> failed = new WeakReference<>(null);
 
         void clear() {
             ViewGroup grid = owner.get();
             owner.clear();
-            if (grid == null) return;
-            View row = grid.getChildAt(0);
-            int y = row == null ? 0 : grid.getTop() + row.getTop();
-            if (grid.getPaddingTop() == padding + extra)
-                grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
+            if (grid == null || extra == 0) { extra = 0; return; }
+            boolean ours = grid.getPaddingTop() == padding + extra;
+            // The rows' places count from the raised top, also when the page has just laid the grid
+            // out at its own top again: without this they stayed lower by all of the extra space.
+            if (ours) shift(grid, -extra);
+            else if (known(grid)) shift(grid, markTop - extra - mark.get().getTop());
+            if (ours) grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
             if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
-            boolean moved = extra != 0 && grid.getTop() == -extra;
-            if (moved) grid.setTop(0);
-            // The rows keep their place inside the grid, whose top has just come down.
-            if (moved && !grid.isInLayout()) settle(grid, row, y);
+            if (grid.getTop() == home - extra) grid.setTop(home);
+            if (parentOpen && grid.getParent() instanceof ViewGroup parent) parent.setClipChildren(false);
             grid.requestLayout();
+            parentOpen = false;
             extra = 0;
+            mark.clear();
+            gridState = "put back";
         }
 
-        /** Scrolls the grid so that {@code row} is drawn where it was before the grid changed its top. */
-        private static void settle(ViewGroup grid, View row, int y) {
-            if (row == null || row.getParent() != grid) return;
-            int off = grid.getTop() + row.getTop() - y;
-            if (off != 0) grid.scrollBy(0, off);
+        private boolean known(ViewGroup grid) {
+            View row = mark.get();
+            return row != null && row.getParent() == grid;
+        }
+
+        private static void shift(ViewGroup grid, int by) {
+            if (by != 0) for (int i = 0, n = grid.getChildCount(); i < n; i++) grid.getChildAt(i).offsetTopAndBottom(by);
         }
 
         int update(View v, int reach) {
             if (!(v instanceof ViewGroup grid) || !(grid.getParent() instanceof ViewGroup parent)
                     || !grid.isLaidOut() || grid.getWidth() <= 0 || grid.getChildCount() == 0) return 0;
-            View row = null;
-            int y = 0;
             if (owner.get() != grid || reach != extra) {
                 clear();
+                if (reach <= 0 || failed.get() == grid) return grid.getTop() + grid.getChildAt(0).getTop();
                 // Also in the middle of the grid: a profile you come back to is already scrolled.
-                if (reach <= 0 || grid.getTop() != 0 || grid.getBottom() != parent.getHeight()
-                        || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
                 owner = new WeakReference<>(grid);
-                row = grid.getChildAt(0);
-                y = row.getTop();
                 extra = reach;
-                padding = grid.getPaddingTop();
+                home = grid.getTop();
                 clip = grid.getClipToPadding();
-                grid.setClipToPadding(false);
-                grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
+                raise(grid, extra);
+            } else if (grid.getPaddingTop() != padding + extra) {
+                // Something set the grid's own padding again. The rows either kept their places in it or
+                // were pulled to its new start: both are put right from where they were last drawn.
+                if (fights.note(grid, "padding " + grid.getPaddingTop(), android.os.SystemClock.uptimeMillis()) != LayoutFights.OK) {
+                    gridState = "padding set again and again";
+                    return grid.getTop() + grid.getChildAt(0).getTop();
+                }
+                raise(grid, known(grid) ? markTop - mark.get().getTop() : 0);
             }
-            if (grid.getTop() == 0 && grid.getPaddingTop() == padding + extra && !grid.isInLayout()) {
-                int left = grid.getLeft(), right = grid.getRight(), bottom = grid.getBottom();
+            if (!parent.getClipChildren()) {
+                parentOpen = true;
+                parent.setClipChildren(true);
+            }
+            if (grid.getClipToPadding()) grid.setClipToPadding(false);
+            if (grid.getTop() != home - extra && !grid.isInLayout()) {
+                home = grid.getTop();
+                int left = grid.getLeft(), right = grid.getRight(), bottom = grid.getBottom(), top = viewportY(home, extra);
                 try {
                     grid.measure(View.MeasureSpec.makeMeasureSpec(right - left, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(bottom + extra, View.MeasureSpec.EXACTLY));
-                    grid.layout(left, viewportY(0, extra), right, bottom);
-                    settle(grid, row, y);
+                            View.MeasureSpec.makeMeasureSpec(bottom - top, View.MeasureSpec.EXACTLY));
+                    grid.layout(left, top, right, bottom);
                 } catch (RuntimeException failure) {
                     clear();
+                    failed = new WeakReference<>(grid);
+                    gridState = "failed: " + failure;
                     throw failure;
                 }
             }
-            return grid.getChildCount() == 0 ? 0 : grid.getChildAt(0).getTop() + grid.getTop();
+            View first = grid.getChildCount() == 0 ? null : grid.getChildAt(0);
+            mark = new WeakReference<>(first);
+            markTop = first == null ? 0 : first.getTop();
+            gridState = "reaches " + extra + " px up, drawn from " + grid.getTop() + ", first row " + markTop;
+            return first == null ? 0 : markTop + grid.getTop();
+        }
+
+        private void raise(ViewGroup grid, int by) {
+            padding = grid.getPaddingTop();
+            shift(grid, by);
+            grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
         }
     }
 
@@ -1972,7 +2038,9 @@ public final class GlassTopBarHook {
             View header = headerSource == null ? null : headerSource.get();
             // The moving profile header and the grid occupy disjoint areas.
             // Clip at the actual grid content boundary instead of crossfading.
-            if (header != null && header.isShown() && !inside(hostView, header)) {
+            // Nor behind a grid that is scrolled by itself: the header is long gone from there.
+            boolean past = source instanceof ViewGroup s && s.getTop() >= 0 && s.canScrollVertically(-1);
+            if (header != null && !past && header.isShown() && !inside(hostView, header)) {
                 int save = rc.save();
                 try {
                     if (source != null) {

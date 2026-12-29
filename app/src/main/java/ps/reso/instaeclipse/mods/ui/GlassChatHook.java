@@ -1062,7 +1062,7 @@ public final class GlassChatHook {
         return GlassLook.luminance(c) < 0.5f;
     }
 
-    private static Activity activityOf(Context ctx) {
+    static Activity activityOf(Context ctx) {
         while (ctx instanceof ContextWrapper w) {
             if (ctx instanceof Activity a) return a;
             ctx = w.getBaseContext();

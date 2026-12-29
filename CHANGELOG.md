@@ -46,7 +46,8 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
   top that grows as the sheet goes up.
 - **Profiles**: on your own profile the tabs stop under the title and share its glass, as on other profiles. Coming back from a post,
   the tabs stay under the title instead of dropping and showing the highlights in the middle of the grid. Opening a post no longer
-  leaves the profile showing behind the clock.
+  leaves the profile showing behind the clock. The photos now pass blurred behind the tabs, the title
+  and the clock in the middle of the grid too, and the grid keeps its place when you come back.
 - **DM inbox**: equal space between the header, the search bar, the notes and the list, with glass on Home.
 - **Download buttons**: in stories the button is at the top, left of the menu, also on your own; in Reels it is between Save and the
   menu; on posts it also works with the two other ways Instagram 460 builds the action bar. The report says where each one went.

@@ -151,6 +151,93 @@ public class ProfileHeaderTest {
         }
     }
 
+    @Test public void theGridStaysRaisedWhenItsPaddingIsSetAgain() {
+        for (int scroll : new int[]{0, 70, 1300}) {
+            grid.scrollBy(0, scroll - grid.computeVerticalScrollOffset());
+            View row = grid.getChildAt(1);
+            int y = rowY(row);
+            GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+            v.update(grid, 350);
+            grid.setPadding(0, 0, 0, 48);
+            lay();
+            v.update(grid, 350);
+            assertEquals("scrolled " + scroll, -350, grid.getTop());
+            assertEquals("scrolled " + scroll, y, rowY(row));
+            v.clear();
+            lay();
+            assertEquals("put back, scrolled " + scroll, y, rowY(row));
+        }
+    }
+
+    /** The jump in the recording: every row lower by exactly the extra space. */
+    @Test public void rowsStayWhenTheReachChangesRightAfterALayout() {
+        grid.scrollBy(0, 1300);
+        View row = grid.getChildAt(1);
+        int y = rowY(row);
+        GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+        v.update(grid, 350);
+        grid.requestLayout();
+        lay();
+        assertEquals("the page put it back", 0, grid.getTop());
+        v.update(grid, 332);
+        assertEquals(-332, grid.getTop());
+        assertEquals(y, rowY(row));
+        grid.requestLayout();
+        lay();
+        v.clear();
+        lay();
+        assertEquals(y, rowY(row));
+    }
+
+    @Test public void theGridIsRaisedInAnyParentWithoutScrollEvents() {
+        pager.setClipChildren(false);
+        pager.setPadding(0, 20, 0, 60);
+        lay();
+        grid.scrollBy(0, 1300);
+        View row = grid.getChildAt(1);
+        int y = rowY(row);
+        int[] scrolls = {0};
+        grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView r, int dx, int dy) { if (dy != 0) scrolls[0]++; }
+        });
+        GlassTopBarHook.GridViewport v = new GlassTopBarHook.GridViewport();
+        v.update(grid, 350);
+        assertEquals(20 - 350, grid.getTop());
+        assertEquals(y, rowY(row));
+        assertTrue("rows fill the part behind the title", grid.getChildAt(0).getTop() <= 0);
+        assertTrue("nothing sharp over the tabs", pager.getClipChildren());
+        v.clear();
+        lay();
+        assertEquals(y, rowY(row));
+        assertFalse("as Instagram had it", pager.getClipChildren());
+        assertEquals(0, scrolls[0]);
+    }
+
+    @Test public void roomKeptForTheClockDoesNotClipTheGlass() {
+        root.setPadding(0, 96, 0, 0);
+        java.util.Set<ViewGroup> opened = new java.util.HashSet<>();
+        GlassTopBarHook.open(opened, appBar, root);
+        assertFalse(root.getClipToPadding());
+        assertFalse(root.getClipChildren());
+        GlassTopBarHook.close(opened);
+        assertTrue(root.getClipToPadding());
+        assertTrue(root.getClipChildren());
+    }
+
+    @Test public void theClockStripOfAWindowOfItsOwnIsPutBack() {
+        android.view.Window w = ((Activity) root.getContext()).getWindow();
+        w.setStatusBarColor(Color.RED);
+        Object one = new Object(), two = new Object();
+        EdgeToEdgeHook.glassClock(w, one, true);
+        EdgeToEdgeHook.glassClock(w, two, true);
+        assertEquals(Color.TRANSPARENT, w.getStatusBarColor());
+        EdgeToEdgeHook.glassClock(w, one, false);
+        assertEquals("one profile over another", Color.TRANSPARENT, w.getStatusBarColor());
+        EdgeToEdgeHook.glassClock(w, two, false);
+        assertEquals(Color.RED, w.getStatusBarColor());
+        assertFalse(EdgeToEdgeHook.owns(w));
+    }
+
     @Test public void onlyAnOpaqueSharedBarCoversTheTitle() {
         int id = View.generateViewId();
         View title = new View(root.getContext());

@@ -244,6 +244,42 @@ public final class GlassTopBarHook {
         return sourceY - originY - scrollY;
     }
 
+    /**
+     * Opening a post, Instagram shows the shared title bar over the profile's at once, while the page
+     * itself still slides in below it.
+     */
+    static boolean covered(View top, int sharedBarId) {
+        if (sharedBarId == 0) return false;
+        int[] at = new int[2];
+        top.getLocationInWindow(at);
+        int y = at[1];
+        for (View v = top; v.getParent() instanceof ViewGroup p; v = p) {
+            int own = p.indexOfChild(v);
+            for (int i = 0, n = p.getChildCount(); i < n; i++) {
+                View s = p.getChildAt(i);
+                if (i == own || s.getVisibility() != View.VISIBLE || (i > own ? s.getZ() < v.getZ() : s.getZ() <= v.getZ())) continue;
+                View bar = s.findViewById(sharedBarId);
+                if (bar == null || !bar.isShown() || bar.getAlpha() < .99f || bar.getWidth() < .9f * top.getWidth()
+                        || bar.getHeight() < top.getHeight() / 2) continue;
+                bar.getLocationInWindow(at);
+                if (at[1] <= y + top.getHeight() / 4 && at[1] + bar.getHeight() >= y + top.getHeight() * 3 / 4
+                        && opaque(bar, top.getWidth(), 0)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code v} or a view as wide inside it hides what lies behind: an empty container does not count. */
+    private static boolean opaque(View v, int width, int depth) {
+        if (v.getVisibility() != View.VISIBLE || v.getAlpha() < .99f || v.getWidth() < .9f * width) return false;
+        Drawable bg = v.getBackground();
+        if (bg != null && (Color.alpha(fillColor(bg)) == 255 || bg.getOpacity() == PixelFormat.OPAQUE)) return true;
+        if (depth < 4 && v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) if (opaque(g.getChildAt(i), width, depth + 1)) return true;
+        }
+        return false;
+    }
+
     static boolean inside(View v, View parent) {
         for (Object p = v.getParent(); p instanceof View q; p = q.getParent()) if (q == parent) return true;
         return false;
@@ -1146,9 +1182,9 @@ public final class GlassTopBarHook {
                         pane.backdropOwnRect = true;
                         pane.profileGradient = true;
                     }
-                    // In the offset profile layout, the grid begins below the pinned tabs.
-                    // The regular full-bleed profile still uses normal sibling sampling.
-                    if (appBar.getParent() instanceof View coordinator && coordinator.getTop() > 0
+                    // The grid begins below the pinned tabs, whether the page starts below the title or
+                    // behind the clock (your own profile): title and tabs sample it as one piece.
+                    if (appBar.getParent() instanceof View coordinator
                             && tabs.getBackground() instanceof TopGlass pane) {
                         tabs.getLocationInWindow(at);
                         int left = at[0];
@@ -1204,6 +1240,11 @@ public final class GlassTopBarHook {
             }
             if (host == null) return;
             TopGlass g = glasses.get(0);
+            boolean covered = covered(top, searchBarId);
+            if (covered != g.covered) {
+                g.covered = covered;
+                host.invalidate();
+            }
             View branch = g.pageBranch == null ? null : g.pageBranch.get();
             reach(g, host, branch != null && branch.getParent() instanceof View page ? page : frame, scrolled, 10);
             GlassProbe.record("profile", host, appBar);
@@ -1478,7 +1519,7 @@ public final class GlassTopBarHook {
     // Keep the bottom and the first item's resting position fixed. The extra
     // space belongs to the RecyclerView so it handles recycling in both directions.
     // Its parent still clips the real list to the original touch viewport.
-    private static final class GridViewport {
+    static final class GridViewport {
         private WeakReference<ViewGroup> owner = new WeakReference<>(null);
         private int padding, extra;
         private boolean clip;
@@ -1487,22 +1528,39 @@ public final class GlassTopBarHook {
             ViewGroup grid = owner.get();
             owner.clear();
             if (grid == null) return;
+            View row = grid.getChildAt(0);
+            int y = row == null ? 0 : grid.getTop() + row.getTop();
             if (grid.getPaddingTop() == padding + extra)
                 grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
             if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
-            if (grid.getTop() == -extra) grid.setTop(0);
+            boolean moved = extra != 0 && grid.getTop() == -extra;
+            if (moved) grid.setTop(0);
+            // The rows keep their place inside the grid, whose top has just come down.
+            if (moved && !grid.isInLayout()) settle(grid, row, y);
             grid.requestLayout();
             extra = 0;
+        }
+
+        /** Scrolls the grid so that {@code row} is drawn where it was before the grid changed its top. */
+        private static void settle(ViewGroup grid, View row, int y) {
+            if (row == null || row.getParent() != grid) return;
+            int off = grid.getTop() + row.getTop() - y;
+            if (off != 0) grid.scrollBy(0, off);
         }
 
         int update(View v, int reach) {
             if (!(v instanceof ViewGroup grid) || !(grid.getParent() instanceof ViewGroup parent)
                     || !grid.isLaidOut() || grid.getWidth() <= 0 || grid.getChildCount() == 0) return 0;
+            View row = null;
+            int y = 0;
             if (owner.get() != grid || reach != extra) {
                 clear();
+                // Also in the middle of the grid: a profile you come back to is already scrolled.
                 if (reach <= 0 || grid.getTop() != 0 || grid.getBottom() != parent.getHeight()
-                        || grid.canScrollVertically(-1) || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
+                        || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
                 owner = new WeakReference<>(grid);
+                row = grid.getChildAt(0);
+                y = row.getTop();
                 extra = reach;
                 padding = grid.getPaddingTop();
                 clip = grid.getClipToPadding();
@@ -1515,6 +1573,7 @@ public final class GlassTopBarHook {
                     grid.measure(View.MeasureSpec.makeMeasureSpec(right - left, View.MeasureSpec.EXACTLY),
                             View.MeasureSpec.makeMeasureSpec(bottom + extra, View.MeasureSpec.EXACTLY));
                     grid.layout(left, viewportY(0, extra), right, bottom);
+                    settle(grid, row, y);
                 } catch (RuntimeException failure) {
                     clear();
                     throw failure;
@@ -1592,6 +1651,8 @@ public final class GlassTopBarHook {
         /** Optional cap on veil opacity (0..1); below 0 uses the resolved config directly. */
         float veilScale = 1f;
         boolean profileGradient, insetInbox;
+        /** Another page's title already lies over the bar: only the plain page colour is left behind the clock. */
+        boolean covered;
         LiveViewport live;
         float fadeFraction = 0.42f;
         /** The lower edge bends what passes under it; off where the bar fades into the page. */
@@ -1674,6 +1735,12 @@ public final class GlassTopBarHook {
                 for (View q = r; q != null && q != v; q = q.getParent() instanceof View p ? p : null)
                     rowAlpha *= q.getVisibility() == View.VISIBLE ? q.getAlpha() : 0f;
                 if (rowAlpha <= 0f) return;
+            }
+            if (covered) {
+                fill.setColor(themed(color) | 0xFF000000);
+                c.drawRect(b.left, b.top - over, b.right, b.bottom, fill);
+                coversClock = over > 0;
+                return;
             }
             glassRect.top -= over;
             if (GlassConfig.resolve(surface).style != GlassConfig.Style.SOLID) glassRect.bottom += under;

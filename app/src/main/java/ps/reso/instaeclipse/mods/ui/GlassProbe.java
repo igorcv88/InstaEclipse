@@ -32,6 +32,12 @@ public final class GlassProbe {
             texture.getTransform(new android.graphics.Matrix()).getValues(values);
             surface = " textureY=" + values[5] + " textureScale=" + values[4];
         }
+        if (v.getClipToOutline() && v.getOutlineProvider() != null) {
+            android.graphics.Outline o = new android.graphics.Outline();
+            v.getOutlineProvider().getOutline(v, o);
+            android.graphics.Rect r = new android.graphics.Rect();
+            surface += o.getRect(r) ? " outline=" + r.toShortString() + " r=" + o.getRadius() : " outline=path";
+        }
         return GlassTopBarHook.name(v) + " xy=" + xy[0] + "," + xy[1]
                 + " wh=" + v.getWidth() + "," + v.getHeight() + " top=" + v.getTop()
                 + " ty=" + v.getTranslationY() + " sy=" + v.getScaleY() + " z=" + v.getZ()

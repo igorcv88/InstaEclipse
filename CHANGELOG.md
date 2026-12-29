@@ -42,6 +42,8 @@ This fork's version of upstream 1.0.0. The section below is upstream's own list;
 - **The ghost on the Direct button** of the navigation bar is gone.
 - **Stories stay at the top of the feed**: Instagram no longer lays the story tray over the posts, under the top bar, when you come
   back to a scrolled feed or tap Home.
+- **Reels behind Comments and Save**: the rounded cut Instagram makes for its small preview no longer leaves a black band at the
+  top that grows as the sheet goes up.
 - **DM inbox**: equal space between the header, the search bar, the notes and the list, with glass on Home.
 - **Download buttons**: in stories the button is at the top, left of the menu, also on your own; in Reels it is between Save and the
   menu; on posts it also works with the two other ways Instagram 460 builds the action bar. The report says where each one went.

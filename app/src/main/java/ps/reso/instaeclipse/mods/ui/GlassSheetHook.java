@@ -330,9 +330,13 @@ public final class GlassSheetHook {
                     break;
                 }
             }
-            if (player == null || player.getWidth() < clips.getWidth() * .95f) { releaseEdge(); return; }
-            GlassProbe.record("reel", player, video);
-            checkLayers((android.view.TextureView) player);
+            if (player == null || player.getWidth() < clips.getWidth() * .95f) {
+                releaseEdge();
+                player = video;   // a SurfaceView player: its container can still be cropped
+            } else {
+                GlassProbe.record("reel", player, video);
+                checkLayers((android.view.TextureView) player);
+            }
             for (View layer = player; layer != null && layer != clips;
                     layer = layer.getParent() instanceof View q ? q : null) {
                 if (!layer.getClipBounds(bounds) || layer.getWidth() < clips.getWidth() * .95f) continue;
@@ -349,7 +353,41 @@ public final class GlassSheetHook {
             return now.top == 0 && now.left == old.left && now.right == old.right && now.bottom == old.bottom;
         }
 
+        final Map<View, android.view.ViewOutlineProvider> openedOutlines = new WeakHashMap<>();
+
+        /**
+         * Instagram rounds the reduced Reel with an outline sized for that reduction (radius and inset
+         * divided by the scale). At full size the same outline cuts a band off the top that grows with
+         * the sheet, so it must not clip while the reduction is undone.
+         */
+        void openOutlines(View decor) {
+            if (video instanceof ViewGroup box) {
+                for (int i = 0; i < box.getChildCount(); i++) openOutline(box.getChildAt(i));
+            }
+            for (View v = video; v != null && v != decor; v = v.getParent() instanceof View q ? q : null) {
+                openOutline(v);
+                if (v.getId() == rootClipsId || (v == clips && rootClipsId == 0)) break;
+            }
+        }
+
+        private void openOutline(View v) {
+            if (!clipsPreview(v, clips.getWidth(), clips.getHeight())) return;
+            GlassProbe.record("reelOutline", v, clips);
+            openedOutlines.put(v, v.getOutlineProvider());
+            v.setClipToOutline(false);
+        }
+
+        void restoreOutlines() {
+            for (Map.Entry<View, android.view.ViewOutlineProvider> e : openedOutlines.entrySet()) {
+                View v = e.getKey();
+                // Another provider means Instagram has already finished with this one.
+                if (v != null && v.getOutlineProvider() == e.getValue()) v.setClipToOutline(true);
+            }
+            openedOutlines.clear();
+        }
+
         void resetFill() {
+            restoreOutlines();
             releaseEdge();
             releaseTexture();
             releaseDimmer();
@@ -437,7 +475,8 @@ public final class GlassSheetHook {
                 if (video.getId() == clipsVideoId) {
                     for (View v = video.getParent() instanceof View q ? q : null;
                          v != null && v != decor; v = v.getParent() instanceof View q ? q : null) {
-                        if (v.getWidth() >= clips.getWidth() * .95f && v.getHeight() >= clips.getHeight() * .9f
+                        // A 9:16 page is about 86% of a tall pager.
+                        if (v.getWidth() >= clips.getWidth() * .95f && v.getHeight() >= clips.getHeight() * .65f
                                 && v.getTranslationY() > 0 && v.getTranslationY() < clips.getHeight() * .4f
                                 && Math.abs(v.getTranslationX()) < 1 && v.getScaleY() == 1f) {
                             displaced.put(v, v.getTranslationY());
@@ -446,6 +485,7 @@ public final class GlassSheetHook {
                         if (v == clips) break;
                     }
                 }
+                openOutlines(decor);
                 alignPreview();
                 checkPlayerCrop();
                 GlassProbe.record("reel", video, clips);
@@ -487,6 +527,11 @@ public final class GlassSheetHook {
 
     static boolean previewCrop(int top, int visibleHeight, int height) {
         return height > 0 && top > 0 && top <= height * .32f && visibleHeight >= height * .65f;
+    }
+
+    /** Whether {@code v} is a page-sized layer that cuts the Reel to its outline. */
+    static boolean clipsPreview(View v, int width, int height) {
+        return v.getClipToOutline() && width > 0 && v.getWidth() >= width * .95f && v.getHeight() >= height * .65f;
     }
 
     static int previewShift(int top, int height, int pager, int exposed) {

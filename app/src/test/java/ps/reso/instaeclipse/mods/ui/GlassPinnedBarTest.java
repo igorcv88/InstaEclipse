@@ -53,6 +53,15 @@ public class GlassPinnedBarTest {
         assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
     }
 
+    @Test public void onlyPageSizedLayersLoseTheirOutline() {
+        outer.layout(0, 0, 1440, 2560);
+        assertFalse("does not clip", GlassSheetHook.clipsPreview(outer, 1440, 2992));
+        outer.setClipToOutline(true);
+        assertTrue("a 9:16 page in a tall pager", GlassSheetHook.clipsPreview(outer, 1440, 2992));
+        outer.layout(0, 0, 120, 120);
+        assertFalse("an avatar stays round", GlassSheetHook.clipsPreview(outer, 1440, 2992));
+    }
+
     @Test public void previewExcludesSmallAndNonUniformLayers() {
         outer.layout(0, 0, 600, 700);
         outer.setScaleX(.6f);

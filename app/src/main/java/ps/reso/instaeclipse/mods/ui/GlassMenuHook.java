@@ -4,6 +4,9 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.BlendModeColorFilter;
 import android.graphics.Canvas;
+import android.graphics.Bitmap;
+import android.graphics.drawable.BitmapDrawable;
+import android.widget.ImageView;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Outline;
@@ -70,7 +73,19 @@ public final class GlassMenuHook {
     private static long commentMenuUntil;
 
     public static void commentMenuOpening() {
-        if (on()) commentMenuUntil = android.os.SystemClock.uptimeMillis() + 600;
+        if (!on() || android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) return;
+        commentMenuUntil = android.os.SystemClock.uptimeMillis() + 850;
+        for (View decor : new java.util.ArrayList<>(watchedDecor)) {
+            if (decor == null || !decor.isShown()) continue;
+            // Some IGDS overlays never move focus off the activity.
+            Runnable inspect = () -> {
+                if (!on() || !decor.isShown() || !decor.isAttachedToWindow()) return;
+                inspectPopups(decor);
+                try { styleInWindowContextMenu(decor); } catch (RuntimeException ignored) {}
+            };
+            decor.postDelayed(inspect, 80);
+            decor.postDelayed(inspect, 340);
+        }
     }
 
     /** Called on every resume of the main activity (UIHookManager.setupHooks) and on live toggle. */
@@ -119,10 +134,16 @@ public final class GlassMenuHook {
     private static void profileWindow(View decor, View root) {
         if (decor == root || !on() || !decor.isShown() || !root.isAttachedToWindow() || !root.isShown()
                 || popupRoots.contains(root) || !(root.getLayoutParams() instanceof WindowManager.LayoutParams lp)
-                || lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
-                && lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
-                || lp.token == null || !lp.token.equals(decor.getWindowToken())
                 || IgColorRemapEngine.isModuleUiView(root)) return;
+        if (android.os.SystemClock.uptimeMillis() <= commentMenuUntil
+                && root.getWidth() >= decor.getWidth() * .9f
+                && decor.getWindowToken() != null && decor.getWindowToken().equals(root.getApplicationWindowToken())) {
+            styleCommentPopup(decor, root);
+            return;
+        }
+        if (lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_PANEL
+                && lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
+                || lp.token == null || !lp.token.equals(decor.getWindowToken())) return;
         if (root.getWidth() >= decor.getWidth() * .9f) {
             styleCommentPopup(decor, root);
             return;
@@ -157,9 +178,9 @@ public final class GlassMenuHook {
         menu.getLocationOnScreen(loc);
         Rect bounds = new Rect(loc[0], loc[1], loc[0] + menu.getWidth(), loc[1] + menu.getHeight());
         View row = findCard(root, null, root.getWidth(), dp, bounds, 0);
-        if (row == null) return;
-        stylePopupCard(decor, row, menu);
-        stylePopupCard(decor, menu, row);
+        if (row == null && item == null) return;
+        stylePopupCard(decor, menu, row == null ? root : row);
+        if (row != null) stylePopupCard(decor, row, menu);
     }
 
     static boolean adjacent(int top, int bottom, int menuTop, int menuBottom, float dp) {
@@ -169,13 +190,19 @@ public final class GlassMenuHook {
 
     private static View findCard(View v, View item, int width, float dp, Rect menu, int depth) {
         if (depth > 14 || v.getVisibility() != View.VISIBLE || v.getWidth() < width * .2f
-                || v.getHeight() < 32 * dp || v instanceof android.widget.ImageView) return null;
+                || v.getHeight() < 28 * dp) return null;
+        if (v instanceof ImageView && menu == null) return null;
         boolean candidate = menu == null
                 ? v.getWidth() < width * .86f && v.getHeight() >= 72 * dp
                     && (item == null || GlassTopBarHook.inside(item, v))
                 : v.getWidth() >= width * .86f;
         Drawable bg = v.getBackground();
-        if (candidate && bg != null && !(bg instanceof android.graphics.drawable.BitmapDrawable)) {
+        if (candidate && menu != null && (v instanceof ImageView || bg instanceof BitmapDrawable)) {
+            int[] pos = new int[2];
+            v.getLocationOnScreen(pos);
+            if (adjacent(pos[1], pos[1] + v.getHeight(), menu.top, menu.bottom, dp)) return v;
+        }
+        if (candidate && bg != null && !(bg instanceof BitmapDrawable)) {
             int color = fillColor(bg);
             if (color == 0 && !(bg instanceof MenuGlass)) color = sampleColor(bg, v.getWidth(), v.getHeight());
             int hi = Math.max(Color.red(color), Math.max(Color.green(color), Color.blue(color)));
@@ -187,6 +214,8 @@ public final class GlassMenuHook {
                 if (adjacent(pos[1], pos[1] + v.getHeight(), menu.top, menu.bottom, dp)) return v;
             }
         }
+        if (candidate && menu == null && item != null && v.getHeight() > item.getHeight()
+                && v instanceof ViewGroup && v.getWidth() >= item.getWidth()) return v;
         if (v instanceof ViewGroup g) {
             for (int i = g.getChildCount() - 1; i >= 0; i--) {
                 View found = findCard(g.getChildAt(i), item, width, dp, menu, depth + 1);
@@ -194,6 +223,61 @@ public final class GlassMenuHook {
             }
         }
         return null;
+    }
+
+    // The lifted comment may be a flat snapshot. Only key out a dominant
+    // neutral fill on a private copy. Leave the host's bitmap untouched.
+    static int neutralFill(int[] pixels) {
+        int candidate = 0, votes = 0;
+        for (int pixel : pixels) {
+            if (votes == 0) candidate = pixel;
+            votes += candidate == pixel ? 1 : -1;
+        }
+        int r = (candidate >>> 16) & 255, g = (candidate >>> 8) & 255, b = candidate & 255;
+        if ((candidate >>> 24) < 230 || Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) > 32)
+            return 0;
+        int matches = 0;
+        for (int pixel : pixels) if (pixel == candidate) matches++;
+        return matches > pixels.length / 2 ? candidate : 0;
+    }
+
+    private static BitmapDrawable cutout(BitmapDrawable source, View host) {
+        Bitmap bitmap = source.getBitmap();
+        if (bitmap == null || bitmap.isRecycled() || (long) bitmap.getWidth() * bitmap.getHeight() > 2000000L)
+            return null;
+        int w = bitmap.getWidth(), h = bitmap.getHeight();
+        Bitmap copy = bitmap.copy(Bitmap.Config.ARGB_8888, true);
+        if (copy == null) return null;
+        int[] pixels = new int[w * h];
+        copy.getPixels(pixels, 0, w, 0, 0, w, h);
+        int fill = neutralFill(pixels);
+        if (fill == 0) {
+            copy.recycle();
+            return null;
+        }
+        for (int i = 0; i < pixels.length; i++) if (pixels[i] == fill) pixels[i] = 0;
+        copy.setHasAlpha(true);
+        copy.setPixels(pixels, 0, w, 0, 0, w, h);
+        return new BitmapDrawable(host.getResources(), copy);
+    }
+
+    private static void clearSelectionImage(View v, int width, int depth) {
+        if (depth > 6 || v.getWidth() < width * .86f || !v.isShown()) return;
+        if (v instanceof ImageView image && image.getDrawable() instanceof BitmapDrawable original) {
+            BitmapDrawable replacement = cutout(original, image);
+            if (replacement == null) return;
+            image.setImageDrawable(replacement);
+            image.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {}
+                @Override public void onViewDetachedFromWindow(View view) {
+                    image.removeOnAttachStateChangeListener(this);
+                    if (image.getDrawable() == replacement) image.setImageDrawable(original);
+                }
+            });
+        } else if (v instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++)
+                clearSelectionImage(group.getChildAt(i), width, depth + 1);
+        }
     }
 
     private static void stylePopupCard(View decor, View root, View bar) {
@@ -204,6 +288,11 @@ public final class GlassMenuHook {
         if (Color.alpha(color) < 200) color = 0xff20252b;
         float radius = root == root.getRootView() ? 16f * density : radiusOf(original, root, density);
         MenuGlass glass = new MenuGlass(color, radius, original, density);
+        if (original instanceof BitmapDrawable snapshot) {
+            glass.selection = cutout(snapshot, root);
+            if (glass.selection == null) return;
+        }
+        if (root != root.getRootView() && root.getWidth() >= decor.getWidth() * .86f) clearSelectionImage(root, root.getWidth(), 0);
         Map<View,Drawable> fills = new WeakHashMap<>();
         popupRoots.add(root);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -219,7 +308,8 @@ public final class GlassMenuHook {
             }
         });
         View content = decor.findViewById(android.R.id.content);
-        if (content != null) glass.profileSource(root, content);
+        if (content != null && decor != root.getRootView()) glass.profileSource(root, content);
+        else if (decor == root.getRootView()) localGlass(glass, root, decor, color, density);
         root.setBackground(glass);
         clearPopupFills(root, root.getWidth(), fills, 0);
         GlassProbe.record("menu", root, bar);
@@ -266,7 +356,11 @@ public final class GlassMenuHook {
         for (View v = item.getParent() instanceof View p ? p : null; v != null && v != decor;
              v = v.getParent() instanceof View p ? p : null) {
             if (v.getWidth() >= decorW * 0.90f || v.getHeight() >= decorH * 0.85f) break;
-            if (v.getBackground() instanceof MenuGlass) return;
+            if (v.getBackground() instanceof MenuGlass) {
+                if (android.os.SystemClock.uptimeMillis() <= commentMenuUntil)
+                    styleAdjacentSelection(decor, v, v.getResources().getDisplayMetrics().density);
+                return;
+            }
             if (v.getHeight() > item.getHeight() && v.getWidth() >= item.getWidth()) fallback = v;
             if (v.getBackground() != null) card = v;
         }
@@ -278,6 +372,31 @@ public final class GlassMenuHook {
         if (color == 0 && orig != null) color = sampleColor(orig, Math.max(64, card.getWidth()), Math.max(64, card.getHeight()));
         if (Color.alpha(color) == 0) color = 0xFF262626;
         MenuGlass g = new MenuGlass(color, radiusOf(orig, card, density), orig, density);
+        if (android.os.SystemClock.uptimeMillis() <= commentMenuUntil) {
+            styleAdjacentSelection(decor, card, density);
+        }
+        localGlass(g, card, decor, color, density);
+        card.setBackground(g);
+        if (card.getOutlineProvider() == ViewOutlineProvider.BACKGROUND) card.setClipToOutline(true);
+        clearInner(card, color, card.getWidth(), 0);
+    }
+
+    private static void styleAdjacentSelection(View decor, View card, float density) {
+        int[] xy = new int[2];
+        card.getLocationOnScreen(xy);
+        Rect area = new Rect(xy[0], xy[1], xy[0] + card.getWidth(), xy[1] + card.getHeight());
+        for (View v = card; v.getParent() instanceof ViewGroup parent && parent != decor; v = parent) {
+            if (parent.getWidth() < decor.getWidth() * .86f) continue;
+            View row = findCard(parent, null, decor.getWidth(), density, area, 0);
+            if (row != null) {
+                stylePopupCard(decor, row, card);
+                return;
+            }
+            if (parent.getHeight() > decor.getHeight() * .8f) return;
+        }
+    }
+
+    private static void localGlass(MenuGlass g, View card, View decor, int color, float density) {
         View branch = card;
         while (branch.getParent() instanceof ViewGroup parent && parent != decor
                 && parent.indexOfChild(branch) == 0) branch = parent;
@@ -287,10 +406,7 @@ public final class GlassMenuHook {
             g.local.hideWhenNested = true;
             g.local.fadeFraction = 0f;
         }
-        card.setBackground(g);
         GlassProbe.record("menu", card, branch);
-        if (card.getOutlineProvider() == ViewOutlineProvider.BACKGROUND) card.setClipToOutline(true);
-        clearInner(card, color, card.getWidth(), 0);
     }
 
     private static void inspectShown(View shown) {
@@ -613,7 +729,7 @@ public final class GlassMenuHook {
         private final Drawable original;
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
-        Drawable blur;
+        Drawable blur, selection;
         private boolean blurEnabled;
         private GlassTopBarHook.TopGlass local;
         private GlassSheetHook.SheetGlass profile;
@@ -661,6 +777,7 @@ public final class GlassMenuHook {
             if (original != null) original.setBounds(b);
             if (local != null) local.setBounds(b);
             if (profile != null) profile.setBounds(b);
+            if (selection != null) selection.setBounds(b);
             if (blur != null) blur.setBounds(b);
         }
 
@@ -686,6 +803,7 @@ public final class GlassMenuHook {
             try {
                 if (profile != null) {
                     profile.draw(c);
+                    if (selection != null) selection.draw(c);
                     return;
                 }
                 int base = color;
@@ -726,6 +844,7 @@ public final class GlassMenuHook {
                 c.drawRoundRect(rect, radius, radius, fill);
                 if (p.glassGlow > 0 && !solid) GlassLook.glow(c, rect, Math.max(radius, 1f), density, dark, p);
                 if (p.edgeHighlight > 0) GlassLook.rim(c, rect, Math.max(radius, 1f), density, dark, p);
+                if (selection != null) selection.draw(c);
             } catch (Throwable t) {
                 blur = null;
                 if (original != null) original.draw(c);

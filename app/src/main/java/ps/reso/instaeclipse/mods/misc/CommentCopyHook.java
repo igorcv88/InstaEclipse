@@ -552,6 +552,15 @@ public class CommentCopyHook {
             return;
         }
 
+        // Glass needs the selection signal even when the copy-row mapper changed.
+        XposedBridge.hookMethod(builder, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
+                ps.reso.instaeclipse.mods.ui.GlassMenuHook.commentMenuOpening();
+                menuFragment = new java.lang.ref.WeakReference<>(p.args[0]);
+                menuComment = new java.lang.ref.WeakReference<>(p.args[1]);
+            }
+        });
+
         java.lang.reflect.Method mapper = DexKitCache.isCacheValid() ? DexKitCache.loadMethod(CACHE_MENU_MAPPER, cl) : null;
         if (mapper == null) {
             if (bridge == null) return;
@@ -575,13 +584,6 @@ public class CommentCopyHook {
             DexKitCache.saveMethod(CACHE_MENU_MAPPER, mapper);
         }
 
-        XposedBridge.hookMethod(builder, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
-                ps.reso.instaeclipse.mods.ui.GlassMenuHook.commentMenuOpening();
-                menuFragment = new java.lang.ref.WeakReference<>(p.args[0]);
-                menuComment = new java.lang.ref.WeakReference<>(p.args[1]);
-            }
-        });
         XposedBridge.hookMethod(mapper, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
                 try {

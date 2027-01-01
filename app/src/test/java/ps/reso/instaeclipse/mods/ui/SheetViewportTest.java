@@ -5,6 +5,14 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void onlyLiftNeutralSelectionBackgrounds() {
+        int grey = 0xff262626, icon = 0xffff4250, text = 0xffeeeeee;
+        assertEquals(grey, GlassMenuHook.neutralFill(new int[]{text, grey, icon, grey, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{icon, icon, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{text, grey, icon, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{0, 0, grey}));
+    }
+
     @Test public void commentPopupCanBeAboveOrBelowSelection() {
         assertEquals(true, GlassMenuHook.adjacent(856, 956, 974, 1234, 2f));
         assertEquals(true, GlassMenuHook.adjacent(856, 956, 570, 838, 2f));
@@ -18,10 +26,11 @@ public class SheetViewportTest {
         assertEquals(66f, GlassStoryBarHook.capsuleHalf(80f, 52f, 40f), 0f);
     }
 
-    @Test public void restoredProfileClosesOnlyASmallScrolledGap() {
-        assertEquals(true, GlassTopBarHook.restoredGap(65, 87, true));
-        assertEquals(false, GlassTopBarHook.restoredGap(65, 87, false));
-        assertEquals(false, GlassTopBarHook.restoredGap(150, 87, true));
+    @Test public void restoreOnlyAnInsetThatInstagramRemoved() {
+        assertEquals(true, GlassTopBarHook.lostInset(8, 8, 441));
+        assertEquals(false, GlassTopBarHook.lostInset(449, 8, 441));
+        assertEquals(false, GlassTopBarHook.lostInset(20, 8, 441));
+        assertEquals(false, GlassTopBarHook.lostInset(8, 8, 0));
     }
 
     @Test public void reelOffsetsExcludeSmallControlsAndAdjacentPages() {

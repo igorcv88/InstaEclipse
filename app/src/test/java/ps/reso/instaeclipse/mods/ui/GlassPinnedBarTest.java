@@ -57,33 +57,6 @@ public class GlassPinnedBarTest {
         assertTrue(menus.isEmpty());
     }
 
-    @Test public void onlyCenteredReelInsetsAreFilled() {
-        assertEquals(2992f / 2560f, GlassSheetHook.previewFill(216, 2560, 2992), .0001f);
-        assertEquals(1f, GlassSheetHook.previewFill(0, 2560, 2992), 0f);
-        assertEquals(1f, GlassSheetHook.previewFill(900, 1192, 2992), 0f);
-    }
-
-    @Test public void reelCommentsLeaveTheFullSizeLayerBehindTheSheet() {
-        outer.layout(0, 0, 1440, 3120);
-        outer.setScaleX(.66f);
-        outer.setScaleY(.66f);
-        outer.setTranslationY(-480f);
-        assertTrue(GlassSheetHook.expandPreview(outer, 1440, 3120));
-        assertEquals(1f, outer.getScaleX(), 0f);
-        assertEquals(1f, outer.getScaleY(), 0f);
-        assertEquals(0f, outer.getTranslationY(), 0f);
-        assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
-    }
-
-    @Test public void onlyPageSizedLayersLoseTheirOutline() {
-        outer.layout(0, 0, 1440, 2560);
-        assertFalse("does not clip", GlassSheetHook.clipsPreview(outer, 1440, 2992));
-        outer.setClipToOutline(true);
-        assertTrue("a 9:16 page in a tall pager", GlassSheetHook.clipsPreview(outer, 1440, 2992));
-        outer.layout(0, 0, 120, 120);
-        assertFalse("an avatar stays round", GlassSheetHook.clipsPreview(outer, 1440, 2992));
-    }
-
     @Test public void commentFallbackPreservesChildClicksAndReleasesOnClose() {
         GlassSheetHook.CommentOverlay overlay = new GlassSheetHook.CommentOverlay(bar, true);
         bar.layout(0, 0, 400, 600);
@@ -123,6 +96,33 @@ public class GlassPinnedBarTest {
         assertEquals(1f, outer.getScaleX(), 0f);
         assertEquals(1f, outer.getScaleY(), 0f);
         assertEquals(0f, outer.getTranslationY(), 0f);
+    }
+
+    @Test public void onlyCenteredReelInsetsAreFilled() {
+        assertEquals(2992f / 2560f, GlassSheetHook.previewFill(216, 2560, 2992), .0001f);
+        assertEquals(1f, GlassSheetHook.previewFill(0, 2560, 2992), 0f);
+        assertEquals(1f, GlassSheetHook.previewFill(900, 1192, 2992), 0f);
+    }
+
+    @Test public void reelCommentsLeaveTheFullSizeLayerBehindTheSheet() {
+        outer.layout(0, 0, 1440, 3120);
+        outer.setScaleX(.66f);
+        outer.setScaleY(.66f);
+        outer.setTranslationY(-480f);
+        assertTrue(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        assertEquals(1f, outer.getScaleX(), 0f);
+        assertEquals(1f, outer.getScaleY(), 0f);
+        assertEquals(0f, outer.getTranslationY(), 0f);
+        assertFalse(GlassSheetHook.expandPreview(outer, 1440, 3120));
+    }
+
+    @Test public void onlyPageSizedLayersLoseTheirOutline() {
+        outer.layout(0, 0, 1440, 2560);
+        assertFalse("does not clip", GlassSheetHook.clipsPreview(outer, 1440, 2992));
+        outer.setClipToOutline(true);
+        assertTrue("a 9:16 page in a tall pager", GlassSheetHook.clipsPreview(outer, 1440, 2992));
+        outer.layout(0, 0, 120, 120);
+        assertFalse("an avatar stays round", GlassSheetHook.clipsPreview(outer, 1440, 2992));
     }
 
     @Test public void previewExcludesSmallAndNonUniformLayers() {
@@ -173,55 +173,11 @@ public class GlassPinnedBarTest {
         assertEquals(0.2f, icon.getAlpha(), 0.001f);
     }
 
-    @Test public void profileSamplingNeverRelayoutsTheGridOrMovesItsRows() {
-        frame.layout(0, 0, 709, 1200);
-        frame.setClipChildren(false);
-        outer.layout(0, 16, 709, 1190);
-        outer.setPadding(0, 8, 0, 0);
-        GlassTopBarHook.GridViewport rows = new GlassTopBarHook.GridViewport();
-        for (int y : new int[]{8, -75, -225, -140, 8}) {
-            bar.layout(0, y, 709, y + 300);
-            assertEquals(y, rows.update(outer, 220));
-            assertEquals(Math.max(-220, Math.min(0, y)), rows.start(outer));
-            assertEquals(y, bar.getTop());
-            assertEquals(16, outer.getTop());
-            assertEquals(1190, outer.getBottom());
-            assertEquals(8, outer.getPaddingTop());
-            assertTrue(outer.getClipToPadding());
-            assertFalse(frame.getClipChildren());
-            org.junit.Assert.assertNull(outer.getClipBounds());
-        }
-        rows.clear();
-        assertEquals(0, rows.start(outer));
-    }
-
-    @Test public void samplingUsesTheLeadingRowEvenAfterChildReordering() {
-        outer.layout(0, 0, 709, 1200);
-        bar.layout(0, 225, 709, 525);
-        View first = new View(frame.getContext());
-        outer.addView(first);
-        first.layout(0, -75, 709, 225);
-        GlassTopBarHook.GridViewport rows = new GlassTopBarHook.GridViewport();
-        assertEquals(-75, rows.update(outer, 220));
-        assertEquals(-75, rows.start(outer));
-        assertEquals(0, rows.start(frame));
-        outer.removeView(first);
-        assertEquals(225, rows.update(outer, 220));
-        assertEquals(0, rows.start(outer));
-    }
-
-    @Test public void fullBleedTabsIncludeTheStatusStripOnce() {
-        assertEquals(152, GlassPinnedBar.keep(-9, 143, 81, 900, 62));
-        assertEquals(143, GlassPinnedBar.keep(0, 143, 81, 900, 62));
-        assertEquals(0, GlassPinnedBar.keep(143, 143, 81, 900, 62));
-        assertEquals(0, GlassPinnedBar.keep(-400, 143, 81, 900, 62));
-    }
-
     @Test public void tabsStopUnderTheBar() {
-        assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 900));
-        assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 900));
-        assertEquals("not laid out as thought", 0, GlassPinnedBar.keep(-400, 226, 130, 900));
-        assertEquals(60, GlassPinnedBar.keep(96, 226, 130, 60));
+        assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 130, 900));
+        assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 130, 900));
+        assertEquals("not laid out as thought", 0, GlassPinnedBar.keep(-400, 226, 130, 130, 900));
+        assertEquals(60, GlassPinnedBar.keep(96, 226, 130, 130, 60));
     }
 
     @Test public void theGlassReachesTheTopOnlyWhereThePageDoes() {

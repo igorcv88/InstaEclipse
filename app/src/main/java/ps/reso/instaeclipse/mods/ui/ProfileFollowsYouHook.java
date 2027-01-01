@@ -95,7 +95,12 @@ public class ProfileFollowsYouHook {
                             lastFragment = new java.lang.ref.WeakReference<>(frag);
                             View root;
                             try { root = (View) frag.getClass().getMethod("getView").invoke(frag); } catch (Throwable t) { return; }
-                            if (root != null) root.postDelayed(() -> apply(frag, null), 700);
+                            if (root == null) return;
+                            // Coming back from a post, Instagram builds the header anew and restores how far it was
+                            // scrolled as a share of its height: the line has to be there by then.
+                            early(frag);
+                            root.post(() -> early(frag));
+                            root.postDelayed(() -> apply(frag, null), 700);
                             return;
                         }
                     }
@@ -144,6 +149,29 @@ public class ProfileFollowsYouHook {
         apply(frag, known, false);
     }
 
+    /** Only the line below the bio, only when all is known already; the later passes do the rest. */
+    private static void early(Object frag) {
+        try {
+            View root = (View) frag.getClass().getMethod("getView").invoke(frag);
+            if (root == null) return;
+            Object shown = viewedUser(frag);
+            if (shown == null || ProfileSpoofHook.isOwnOrCopied(shown) || ProfileSpoofHook.spoofedProfileInFront(root)) return;
+            Boolean followsMe = followedBy(frag);
+            if (followsMe == null) followsMe = cachedResult(frag);
+            if (followsMe == null) return;
+            boolean iFollow = Boolean.TRUE.equals(following(frag));
+            placeLine(root, words(root.getContext(), followsMe, iFollow), followsMe, iFollow);
+        } catch (Throwable t) {
+            ModuleLog.errorOnce(TAG + "⚠️ early: " + t);
+        }
+    }
+
+    private static String words(Context ctx, boolean followsMe, boolean iFollow) {
+        return I18n.t(ctx, iFollow
+                ? (followsMe ? R.string.ig_profile_follow_each_other : R.string.ig_profile_you_follow_them)
+                : (followsMe ? R.string.ig_profile_follows_you : R.string.ig_profile_not_following_you));
+    }
+
     private static void apply(Object frag, Boolean known, boolean allowName) {
         try {
             View root = (View) frag.getClass().getMethod("getView").invoke(frag);
@@ -170,9 +198,7 @@ public class ProfileFollowsYouHook {
             }
             Boolean iFollow = following(frag);
             Context ctx = root.getContext();
-            final String text = I18n.t(ctx, Boolean.TRUE.equals(iFollow)
-                    ? (followsMe ? R.string.ig_profile_follow_each_other : R.string.ig_profile_you_follow_them)
-                    : (followsMe ? R.string.ig_profile_follows_you : R.string.ig_profile_not_following_you));
+            final String text = words(ctx, followsMe, Boolean.TRUE.equals(iFollow));
             final int color = followsMe ? 0xFF34C759 : Boolean.TRUE.equals(iFollow) ? 0xFFF28B82 : 0xFFFF453A;
             // The name is often bound before the biography. Do not paint there while it loads.
             if (placeLine(root, text, followsMe, Boolean.TRUE.equals(iFollow))) return;
@@ -325,6 +351,7 @@ public class ProfileFollowsYouHook {
             line.getLayoutParams().height = h;
             line.requestLayout();
         }
+        GlassPinnedBar.holdTabs(bio);
         bio.setPaddingRelative(bio.getPaddingStart(), bio.getPaddingTop(), bio.getPaddingEnd(), st[0] + h);
     }
 

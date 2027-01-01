@@ -99,8 +99,7 @@ final class GlassPinnedBar {
             parent.getLocationInWindow(a);
             bar.getLocationInWindow(b);
             int end = a[1] + parent.getPaddingTop() + lp.topMargin + at.top - whole;
-            int keep = keep(end, b[1] + bar.getHeight(), bar.getHeight(), whole,
-                    GlassTopBarHook.clockReach(b[1], bar.getResources().getDisplayMetrics().density));
+            int keep = keep(end, b[1] + bar.getHeight(), bar.getHeight(), tabs.getHeight(), whole);
             Integer was = kept.get(appBar);
             if (keep == (was == null ? 0 : was)) return;
             int n = changes.merge(appBar, 1, Integer::sum);
@@ -113,16 +112,76 @@ final class GlassPinnedBar {
         }
     }
 
-    /** How much of the range to keep back; 0 when the tabs end clear of the bar or somewhere else entirely. */
-    static int keep(int tabsEnd, int barEnd, int barHeight, int range) {
-        return keep(tabsEnd, barEnd, barHeight, range, 0);
+    /**
+     * How much of the range to keep back; 0 when the tabs end clear of the bar or somewhere else entirely.
+     * On your own profile Instagram can scroll the tabs away with the header: they then end their own
+     * height above the bar.
+     */
+    static int keep(int tabsEnd, int barEnd, int barHeight, int tabsHeight, int range) {
+        int under = barEnd - tabsEnd;
+        return under <= 0 || under > barHeight * 5 / 4 + tabsHeight ? 0 : Math.min(under, range);
     }
 
-    // A full-bleed page can collapse all the way into the status strip. Include
-    // that measured strip in the sanity bound, never in the actual delta.
-    static int keep(int tabsEnd, int barEnd, int barHeight, int range, int status) {
-        int under = barEnd - tabsEnd;
-        return under <= 0 || under > barHeight * 5 / 4 + status ? 0 : Math.min(under, range);
+    // ------------------------------------------------------------------ a header that grows
+
+    /**
+     * Something of ours is about to make the header of a scrolled profile taller. Instagram keeps the
+     * header's offset, so the tabs would drop by that much and the end of the header would show again.
+     * Once laid out, the header is scrolled on by as much. Not when the change is in view.
+     */
+    static void holdTabs(View inHeader) {
+        if (!inHeader.isLaidOut() || !inHeader.isAttachedToWindow()) return;
+        View bar = appBarOf(inHeader);
+        if (bar == null || !(bar.getParent() instanceof ViewGroup page) || bar.getHeight() == 0) return;
+        int[] at = new int[2];
+        inHeader.getLocationInWindow(at);
+        int foot = at[1] + inHeader.getHeight();
+        page.getLocationInWindow(at);
+        if (scrolled(bar, page) <= 0 || foot > at[1] + page.getPaddingTop() + bar.getPaddingTop()) return;
+        int before = bar.getBottom();
+        android.view.ViewTreeObserver.OnGlobalLayoutListener[] once = new android.view.ViewTreeObserver.OnGlobalLayoutListener[1];
+        once[0] = () -> {
+            bar.getViewTreeObserver().removeOnGlobalLayoutListener(once[0]);
+            int dropped = bar.getBottom() - before;
+            if (dropped > 0 && bar.isAttachedToWindow() && bar.getParent() == page) scrollOn(page, dropped);
+        };
+        bar.getViewTreeObserver().addOnGlobalLayoutListener(once[0]);
+    }
+
+    private static View appBarOf(View v) {
+        for (Object p = v.getParent(); p instanceof View q; p = q.getParent()) if (isAppBar(q)) return q;
+        return null;
+    }
+
+    /** How far the header is scrolled up from where it rests. */
+    static int scrolled(View appBar, ViewGroup page) {
+        int rest = page.getPaddingTop() + (appBar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp ? lp.topMargin : 0);
+        return rest - appBar.getTop();
+    }
+
+    /** Through the page's own nested scrolling, so the grid and Instagram's listeners follow. */
+    private static void scrollOn(ViewGroup page, int by) {
+        try {
+            View target = null;
+            for (int i = page.getChildCount() - 1; i >= 0 && target == null; i--) {
+                View c = page.getChildAt(i);
+                if (c.getVisibility() == View.VISIBLE && c.getHeight() > page.getHeight() / 3 && !isAppBar(c)) target = c;
+            }
+            if (target == null) return;
+            // A finger on the page has already started one: leave its start and end alone.
+            boolean own = page.getNestedScrollAxes() == View.SCROLL_AXIS_NONE;
+            if (own && !page.onStartNestedScroll(target, target, View.SCROLL_AXIS_VERTICAL)) return;
+            page.onNestedPreScroll(target, 0, by, new int[2]);
+            if (own) page.onStopNestedScroll(target);
+        } catch (Throwable t) {
+            ModuleLog.errorOnce(TAG + "header grew: " + t);
+        }
+    }
+
+    private static boolean isAppBar(View v) {
+        for (Class<?> c = v.getClass(); c != null; c = c.getSuperclass())
+            if (c.getName().equals("com.google.android.material.appbar.AppBarLayout")) return true;
+        return false;
     }
 
     /** Instagram's own range, without what is kept back here. */
@@ -142,7 +201,9 @@ final class GlassPinnedBar {
             Class<?> c = appBar.getClass();
             while (c != null && !c.getName().equals("com.google.android.material.appbar.AppBarLayout")) c = c.getSuperclass();
             if (c == null) throw new ClassNotFoundException("AppBarLayout");
-            Method total = c.getDeclaredMethod("getTotalScrollRange"), down = c.getDeclaredMethod("getDownNestedScrollRange");
+            Method total = c.getDeclaredMethod("getTotalScrollRange"), down = c.getDeclaredMethod("getDownNestedScrollRange"),
+                    // What comes back at once on scrolling down anywhere in the grid: the tabs, which now never left.
+                    enter = c.getDeclaredMethod("getDownNestedPreScrollRange");
             XC_MethodHook less = new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam p) {
                     if (raw || kept.isEmpty() || !(p.thisObject instanceof View v) || !(p.getResult() instanceof Integer r)) return;
@@ -152,6 +213,7 @@ final class GlassPinnedBar {
             };
             XposedBridge.hookMethod(total, less);
             XposedBridge.hookMethod(down, less);
+            XposedBridge.hookMethod(enter, less);
             range = total;
         } catch (Throwable t) {
             ModuleLog.error(TAG + "app bar: " + t);

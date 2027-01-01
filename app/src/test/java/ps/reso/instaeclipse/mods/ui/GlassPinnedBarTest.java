@@ -203,6 +203,26 @@ public class GlassPinnedBarTest {
         assertTrue(outer.getClipToPadding());
     }
 
+    @Test public void insetGridExtendsBehindTheClockAcrossRebinds() {
+        frame.layout(0, 0, 1440, 2800);
+        outer.layout(0, 16, 1440, 2700);
+        bar.layout(0, 0, 1440, 640);
+        GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
+        for (int i = 0; i < 2; i++) {
+            outer.setPadding(0, 8, 0, 0);
+            outer.setClipToPadding(true);
+            viewport.update(outer, 441);
+            assertEquals(-425, outer.getTop());
+            assertEquals(2700, outer.getBottom());
+            assertEquals(449, outer.getPaddingTop());
+            assertFalse(outer.getClipToPadding());
+        }
+        viewport.clear();
+        assertEquals(16, outer.getTop());
+        assertEquals(8, outer.getPaddingTop());
+        org.junit.Assert.assertNull(outer.getClipBounds());
+    }
+
     @Test public void returningScrolledGridKeepsItsWindowAnchor() {
         FrameLayout grid = new FrameLayout(frame.getContext()) {
             @Override public boolean canScrollVertically(int direction) { return direction < 0; }
@@ -217,18 +237,20 @@ public class GlassPinnedBarTest {
         grid.layout(0, 0, 709, 1200);
         row.layout(0, -75, 709, 225);
         GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
-        viewport.update(grid, 220, false);
-        assertEquals(0, grid.getTop());
+        frame.setClipChildren(false);
         for (int i = 0; i < 2; i++) {
             viewport.onReturn();
-            viewport.update(grid, 220, true);
+            viewport.update(grid, 220);
             assertEquals(-220, grid.getTop());
             assertEquals(-75, grid.getTop() + row.getTop());
             assertEquals(220, grid.getPaddingTop());
+            assertEquals(220, grid.getClipBounds().top);
         }
         viewport.clear();
         assertEquals(0, grid.getTop());
         assertEquals(-75, row.getTop());
+        org.junit.Assert.assertNull(grid.getClipBounds());
+        assertFalse(frame.getClipChildren());
     }
 
     @Test public void fullBleedTabsIncludeTheStatusStripOnce() {

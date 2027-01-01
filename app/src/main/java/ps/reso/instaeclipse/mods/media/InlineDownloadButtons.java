@@ -272,7 +272,24 @@ public final class InlineDownloadButtons {
         try {
             Object media = SelectedMediaAdapter.mediaOfReelItem(item);
             SelectedMediaDownloads.Captured captured = SelectedMediaDownloads.capture(ctx, media, "story");
-            SelectedMediaDownloads.showPost(ctx, captured);
+            // The Activity's format picker can sit behind a modal story viewer.
+            // Keep the picker in the overflow menu and save the primary asset here.
+            SelectedMediaSnapshot story = captured.media;
+            if (!captured.children.isEmpty()) {
+                SelectedMediaDownloads.unavailable(ctx, null);
+                return;
+            }
+            boolean photo = !story.video || (story.photoWithMusic && story.imageUrl != null);
+            if (photo) {
+                // Only use the Instagram image if the snapshot validated it against this
+                // story's own candidates. Otherwise use the highest-resolution candidate.
+                // Neither URL implies the publisher's edits are reversible.
+                captured = captured.withOriginal(story.originalImageUrl != null);
+                ModuleLog.line(TAG + "story photo candidates=" + story.imageUrls.size()
+                        + " original=" + captured.original + " distinct="
+                        + (captured.original && !story.originalImageUrl.equals(story.imageUrl)));
+            }
+            SelectedMediaDownloads.start(ctx, captured, !photo);
         } catch (Throwable unavailable) {
             SelectedMediaDownloads.unavailable(ctx, unavailable);
         }

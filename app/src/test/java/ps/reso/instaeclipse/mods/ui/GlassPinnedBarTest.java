@@ -111,10 +111,10 @@ public class GlassPinnedBarTest {
     }
 
     @Test public void tabsStopUnderTheBar() {
-        assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 900));
-        assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 900));
-        assertEquals("not laid out as thought", 0, GlassPinnedBar.keep(-400, 226, 130, 900));
-        assertEquals(60, GlassPinnedBar.keep(96, 226, 130, 60));
+        assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 130, 900));
+        assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 130, 900));
+        assertEquals("not laid out as thought", 0, GlassPinnedBar.keep(-400, 226, 130, 130, 900));
+        assertEquals(60, GlassPinnedBar.keep(96, 226, 130, 130, 60));
     }
 
     @Test public void theGlassReachesTheTopOnlyWhereThePageDoes() {

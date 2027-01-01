@@ -15,10 +15,11 @@ public class SheetViewportTest {
     }
 
     @Test public void profileRejectsNeighbouringPagerLists() {
-        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(-1440, 1440, 1440));
-        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(1440, 1440, 1440));
-        org.junit.Assert.assertTrue(GlassTopBarHook.onProfilePage(0, 1440, 1440));
-        org.junit.Assert.assertFalse(GlassTopBarHook.onProfilePage(0, 476, 1440));
+        org.junit.Assert.assertEquals(0f, GlassTopBarHook.share(-1440, 1440, 1440), 0f);
+        org.junit.Assert.assertEquals(0f, GlassTopBarHook.share(1440, 1440, 1440), 0f);
+        org.junit.Assert.assertEquals(1f, GlassTopBarHook.share(0, 1440, 1440), 0f);
+        org.junit.Assert.assertEquals(.25f, GlassTopBarHook.share(1080, 1440, 1440), 0f);
+        org.junit.Assert.assertEquals(0f, GlassTopBarHook.share(0, 476, 1440), 0f);
     }
 
     @Test public void profileIncludesClockOnlyForSmallInsets() {

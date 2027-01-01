@@ -126,14 +126,38 @@ public final class EdgeToEdgeHook {
 
     static int navigationHeight() { return FeatureFlags.edgeToEdge ? navHeight : 0; }
 
+    /** Windows whose clock lies over a glass bar: whoever asked, and the colour to put back. */
+    private static final Map<Window, java.util.Set<Object>> glassClocks = new WeakHashMap<>();
+    private static final Map<Window, Integer> clockColors = new WeakHashMap<>();
+
+    /** A glass bar reaches behind the clock of {@code w}, or no longer does. */
+    static void glassClock(Window w, Object who, boolean on) {
+        java.util.Set<Object> asked = glassClocks.computeIfAbsent(w, k -> java.util.Collections.newSetFromMap(new WeakHashMap<>()));
+        if (on) asked.add(who); else asked.remove(who);
+        boolean want = !asked.isEmpty();
+        if (!want) glassClocks.remove(w);
+        for (Screen s : screens.values()) if (s.window == w) return;        // the main window: clearBars does it
+        if (want && !clockColors.containsKey(w)) {
+            clockColors.put(w, w.getStatusBarColor());
+            w.setStatusBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29) w.setStatusBarContrastEnforced(false);
+        } else if (!want && clockColors.containsKey(w)) {
+            w.setStatusBarColor(clockColors.remove(w));
+        }
+    }
+
     /** True for a window whose bars must stay see-through (asked by the theme's colour hook). */
     public static boolean owns(Object window) {
+        if (window instanceof Window w && glassClocks.containsKey(w)) return true;
         for (Screen s : screens.values()) if (s.window == window) return whole() || s.clockCovered;
         return false;
     }
 
     /** The same for the navigation bar, which only the option itself changes. */
-    public static boolean ownsNavigation(Object window) { return whole() && owns(window); }
+    public static boolean ownsNavigation(Object window) {
+        for (Screen s : screens.values()) if (s.window == window) return whole();
+        return false;
+    }
 
     /**
      * Height of the camera cutout at the top, 0 without one. Instagram keeps the story picture a gap
@@ -833,7 +857,7 @@ public final class EdgeToEdgeHook {
 
         void clearBars() {
             if (!whole()) {
-                boolean covered = false;
+                boolean covered = glassClocks.containsKey(window);
                 for (Page p : pages.values()) if (p.underClock() && onScreen(p.view)) covered = true;
                 clockCovered = covered;
                 int now = window.getStatusBarColor();

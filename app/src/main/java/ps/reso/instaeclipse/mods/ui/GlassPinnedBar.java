@@ -99,7 +99,8 @@ final class GlassPinnedBar {
             parent.getLocationInWindow(a);
             bar.getLocationInWindow(b);
             int end = a[1] + parent.getPaddingTop() + lp.topMargin + at.top - whole;
-            int keep = keep(end, b[1] + bar.getHeight(), bar.getHeight(), whole);
+            int keep = keep(end, b[1] + bar.getHeight(), bar.getHeight(), whole,
+                    GlassTopBarHook.clockReach(b[1], bar.getResources().getDisplayMetrics().density));
             Integer was = kept.get(appBar);
             if (keep == (was == null ? 0 : was)) return;
             int n = changes.merge(appBar, 1, Integer::sum);
@@ -114,8 +115,14 @@ final class GlassPinnedBar {
 
     /** How much of the range to keep back; 0 when the tabs end clear of the bar or somewhere else entirely. */
     static int keep(int tabsEnd, int barEnd, int barHeight, int range) {
+        return keep(tabsEnd, barEnd, barHeight, range, 0);
+    }
+
+    // A full-bleed page can collapse all the way into the status strip. Include
+    // that measured strip in the sanity bound, never in the actual delta.
+    static int keep(int tabsEnd, int barEnd, int barHeight, int range, int status) {
         int under = barEnd - tabsEnd;
-        return under <= 0 || under > barHeight * 5 / 4 ? 0 : Math.min(under, range);
+        return under <= 0 || under > barHeight * 5 / 4 + status ? 0 : Math.min(under, range);
     }
 
     /** Instagram's own range, without what is kept back here. */

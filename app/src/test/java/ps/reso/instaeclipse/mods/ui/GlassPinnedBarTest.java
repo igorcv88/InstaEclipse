@@ -203,6 +203,41 @@ public class GlassPinnedBarTest {
         assertTrue(outer.getClipToPadding());
     }
 
+    @Test public void returningScrolledGridKeepsItsWindowAnchor() {
+        FrameLayout grid = new FrameLayout(frame.getContext()) {
+            @Override public boolean canScrollVertically(int direction) { return direction < 0; }
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                // Like a restored list, retain the existing child anchor.
+            }
+        };
+        frame.addView(grid);
+        View row = new View(frame.getContext());
+        grid.addView(row);
+        frame.layout(0, 0, 709, 1200);
+        grid.layout(0, 0, 709, 1200);
+        row.layout(0, -75, 709, 225);
+        GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
+        viewport.update(grid, 220, false);
+        assertEquals(0, grid.getTop());
+        for (int i = 0; i < 2; i++) {
+            viewport.onReturn();
+            viewport.update(grid, 220, true);
+            assertEquals(-220, grid.getTop());
+            assertEquals(-75, grid.getTop() + row.getTop());
+            assertEquals(220, grid.getPaddingTop());
+        }
+        viewport.clear();
+        assertEquals(0, grid.getTop());
+        assertEquals(-75, row.getTop());
+    }
+
+    @Test public void fullBleedTabsIncludeTheStatusStripOnce() {
+        assertEquals(152, GlassPinnedBar.keep(-9, 143, 81, 900, 62));
+        assertEquals(143, GlassPinnedBar.keep(0, 143, 81, 900, 62));
+        assertEquals(0, GlassPinnedBar.keep(143, 143, 81, 900, 62));
+        assertEquals(0, GlassPinnedBar.keep(-400, 143, 81, 900, 62));
+    }
+
     @Test public void tabsStopUnderTheBar() {
         assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 900));
         assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 900));

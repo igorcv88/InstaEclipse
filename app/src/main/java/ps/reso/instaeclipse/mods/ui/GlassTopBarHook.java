@@ -1133,6 +1133,7 @@ public final class GlassTopBarHook {
         }
 
         private final GridViewport viewport = new GridViewport();
+        private WeakReference<View> overlapsTitle = new WeakReference<>(null);
         private final LiveViewport live = new LiveViewport();
         private int lastGridY = Integer.MIN_VALUE;
         private WeakReference<View> gridRef = new WeakReference<>(null);
@@ -1148,8 +1149,20 @@ public final class GlassTopBarHook {
             if (appBar instanceof ViewGroup g && appBar.getId() == appBarId) {
                 View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
                 if (tabs != null) {
-                    // Offset profiles already have a native stop below the title.
-                    boolean offset = appBar.getParent() instanceof View page && page.getTop() > 0;
+                    // A restored page can retain a positive origin even though its
+                    // native stop is gone. Remember actual overlap for this app bar
+                    // so correcting the stop does not toggle it off next frame.
+                    boolean offset = appBar.getParent() instanceof View page && page.getTop() > 0
+                            && overlapsTitle.get() != appBar;
+                    if (offset && tabs.isLaidOut() && tabs.isShown() && top.isLaidOut()) {
+                        tabs.getLocationInWindow(at);
+                        int y = at[1];
+                        top.getLocationInWindow(at);
+                        if (y < at[1] && y + tabs.getHeight() > 0) {
+                            overlapsTitle = new WeakReference<>(appBar);
+                            offset = false;
+                        }
+                    }
                     GlassPinnedBar.keepTabs(appBar, tabs, top, !offset);
                     if (tabs.getWidth() > 0 && !(tabs.getBackground() instanceof TopGlass)) {
                         TopGlass pane = null;
@@ -1166,9 +1179,9 @@ public final class GlassTopBarHook {
                         pane.backdropOwnRect = true;
                         pane.profileGradient = true;
                     }
-                    // In the offset profile layout, the grid begins below the pinned tabs.
-                    // The regular full-bleed profile still uses normal sibling sampling.
-                    if (appBar.getParent() instanceof View coordinator && coordinator.getTop() > 0
+                    // Both layouts need the live grid under the title and tabs.
+                    // Only the native collapse limit differs between them.
+                    if (appBar.getParent() instanceof View coordinator
                             && tabs.getBackground() instanceof TopGlass pane) {
                         tabs.getLocationInWindow(at);
                         int left = at[0];
@@ -1186,7 +1199,7 @@ public final class GlassTopBarHook {
                         pane.live = title.live = live;
                         top.getLocationInWindow(at);
                         int inset = clockReach(at[1], density);
-                        int gridY = viewport.update(grid, top.getHeight() + tabs.getHeight() + inset);
+                        int gridY = viewport.update(grid, top.getHeight() + tabs.getHeight() + inset, !offset);
                         if (gridY != lastGridY || grid != null && grid.isDirty()) {
                             lastGridY = gridY;
                             tabs.invalidate();
@@ -1517,7 +1530,11 @@ public final class GlassTopBarHook {
     static final class GridViewport {
         private WeakReference<ViewGroup> owner = new WeakReference<>(null);
         private int padding, extra;
-        private boolean clip;
+        private boolean clip, anchored;
+
+        private static void shiftRows(ViewGroup grid, int dy) {
+            for (int i = 0; i < grid.getChildCount(); i++) grid.getChildAt(i).offsetTopAndBottom(dy);
+        }
 
         // A reused RecyclerView can have its original padding restored by IG.
         // Release stale bookkeeping once and let the normal update decide if
@@ -1536,24 +1553,38 @@ public final class GlassTopBarHook {
             if (grid.getPaddingTop() == padding + extra)
                 grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
             if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
-            if (grid.getTop() == -extra) grid.setTop(0);
+            if (grid.getTop() == -extra) {
+                if (anchored) shiftRows(grid, -extra);
+                grid.setTop(0);
+            }
+            anchored = false;
             grid.requestLayout();
             extra = 0;
         }
 
         int update(View v, int reach) {
+            return update(v, reach, false);
+        }
+
+        int update(View v, int reach, boolean allowScrolledReturn) {
             if (!(v instanceof ViewGroup grid) || !(grid.getParent() instanceof ViewGroup parent)
                     || !grid.isLaidOut() || grid.getWidth() <= 0 || grid.getChildCount() == 0) return 0;
             if (owner.get() != grid || reach != extra) {
                 clear();
                 if (reach <= 0 || grid.getTop() != 0 || grid.getBottom() != parent.getHeight()
-                        || grid.canScrollVertically(-1) || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
+                        || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
+                boolean scrolled = grid.canScrollVertically(-1);
+                if (scrolled && (!allowScrolledReturn || grid.isInLayout())) return grid.getChildAt(0).getTop();
                 owner = new WeakReference<>(grid);
                 extra = reach;
                 padding = grid.getPaddingTop();
                 clip = grid.getClipToPadding();
                 grid.setClipToPadding(false);
                 grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
+                // On post return a replacement list can already have a scroll anchor.
+                // Preserve its window Y when the list origin moves up by extra.
+                anchored = scrolled;
+                if (anchored) shiftRows(grid, extra);
             }
             if (grid.getTop() == 0 && grid.getPaddingTop() == padding + extra && !grid.isInLayout()) {
                 int left = grid.getLeft(), right = grid.getRight(), bottom = grid.getBottom();

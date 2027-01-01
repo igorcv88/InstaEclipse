@@ -1201,6 +1201,7 @@ public final class GlassTopBarHook {
                         pane.live = title.live = live;
                         top.getLocationInWindow(at);
                         int inset = clockReach(at[1], density);
+                        live.rows = viewport;
                         int gridY = viewport.update(grid, top.getHeight() + tabs.getHeight() + inset);
                         if (gridReports < 4 && (lastGridY == Integer.MIN_VALUE || gridY != lastGridY)) {
                             gridReports++;
@@ -1289,8 +1290,7 @@ public final class GlassTopBarHook {
                 if (!kindOn()) { restore(); return true; }
                 View top = topRef.get();
                 if (kind == PROFILE && top != null && top.isAttachedToWindow() && !restored) {
-                    // A hidden pager reports no visible grid. Do not tear down
-                    // its viewport while the post is covering the profile.
+                    // A hidden pager reports no visible grid.
                     if (!top.isShown()) {
                         profileHidden = true;
                         return true;
@@ -1298,7 +1298,7 @@ public final class GlassTopBarHook {
                     if (profileHidden) {
                         reconnectProfile(top);
                         profileHidden = false;
-                        viewport.onReturn();
+                        viewport.clear();
                         lastGridY = Integer.MIN_VALUE;
                         removeTail();
                         redraw(true);
@@ -1533,104 +1533,121 @@ public final class GlassTopBarHook {
         return y > 0 && y <= 80f * density ? y : 0;
     }
 
-    static int viewportY(int childTop, int extra) {
-        return childTop - extra;
+    static int rowStart(int firstY, int previousStride, int reach) {
+        return Math.max(-reach, Math.min(0, firstY - previousStride));
     }
 
-    // Keep the bottom and the first item's resting position fixed. The extra
-    // space belongs to the RecyclerView so it handles recycling in both directions.
-    // Its parent still clips the real list to the original touch viewport.
+    // Read the positions chosen by Instagram. Never change the RecyclerView's
+    // bounds, padding, clipping or children from a pre-draw callback.
     static final class GridViewport {
-        private WeakReference<ViewGroup> owner = new WeakReference<>(null);
-        private int padding, extra, origin;
-        private boolean clip, anchored;
-        private final Rect window = new Rect(), current = new Rect();
-        private boolean clippedHere;
-
-        private static void shiftRows(ViewGroup grid, int dy) {
-            for (int i = 0; i < grid.getChildCount(); i++) grid.getChildAt(i).offsetTopAndBottom(dy);
-        }
-
-        // A reused RecyclerView can have its original padding restored by IG.
-        // Release stale bookkeeping once and let the normal update decide if
-        // the viewport can be installed again. Never add a second inset.
-        void onReturn() {
-            ViewGroup grid = owner.get();
-            if (grid == null) return;
-            if (grid.getPaddingTop() != padding + extra) clear();
-            else if (grid.getClipToPadding()) grid.setClipToPadding(false);
-        }
+        private WeakReference<View> owner = new WeakReference<>(null);
+        private WeakReference<View> first = new WeakReference<>(null);
+        private WeakReference<View> next = new WeakReference<>(null);
+        private int y, reach, stride, width, previousStride;
+        private Object row, previous;
+        private long frame = Long.MIN_VALUE;
 
         void clear() {
-            ViewGroup grid = owner.get();
             owner.clear();
-            if (grid == null) return;
-            if (grid.getPaddingTop() == padding + extra)
-                grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
-            if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
-            if (clippedHere && grid.getClipBounds(current) && window.equals(current))
-                grid.setClipBounds(null);
-            clippedHere = false;
-            if (grid.getTop() == origin - extra) {
-                if (anchored) shiftRows(grid, -extra);
-                grid.setTop(origin);
-            }
-            anchored = false;
-            grid.requestLayout();
-            extra = 0;
+            first.clear();
+            next.clear();
+            previous = row = null;
+            previousStride = y = reach = stride = width = 0;
+            frame = Long.MIN_VALUE;
         }
 
-        int update(View v, int reach) {
-            if (!(v instanceof ViewGroup grid) || !(grid.getParent() instanceof ViewGroup parent)
-                    || !grid.isLaidOut() || grid.getWidth() <= 0 || grid.getHeight() <= 0
-                    || grid.getChildCount() == 0 || grid.isInLayout()) return 0;
-            // The pager can replace or rebind its list while the title remains visible.
-            if (owner.get() != grid || reach != extra || grid.getPaddingTop() != padding + extra) {
+        int update(View v, int extra) {
+            if (!(v instanceof ViewGroup grid) || grid.getChildCount() == 0 || grid.getWidth() <= 0) {
                 clear();
-                if (reach <= 0) return grid.getChildAt(0).getTop();
-                boolean scrolled = grid.canScrollVertically(-1);
-                origin = grid.getTop();
+                return 0;
+            }
+            if (owner.get() != grid || width != grid.getWidth()) {
+                clear();
                 owner = new WeakReference<>(grid);
-                extra = reach;
-                padding = grid.getPaddingTop();
-                clip = grid.getClipToPadding();
-                grid.setClipToPadding(false);
-                grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
-                // On post return a replacement list can already have a scroll anchor.
-                // Preserve its window Y when the list origin moves up by extra.
-                anchored = scrolled;
-                if (anchored) shiftRows(grid, extra);
+                width = grid.getWidth();
             }
-            if (grid.getClipToPadding()) grid.setClipToPadding(false);
-            if (grid.getTop() != origin - extra) {
-                origin = grid.getTop();
-                int left = grid.getLeft(), right = grid.getRight(), bottom = grid.getBottom();
-                try {
-                    grid.measure(View.MeasureSpec.makeMeasureSpec(right - left, View.MeasureSpec.EXACTLY),
-                            View.MeasureSpec.makeMeasureSpec(bottom - origin + extra, View.MeasureSpec.EXACTLY));
-                    grid.layout(left, viewportY(origin, extra), right, bottom);
-                } catch (RuntimeException failure) {
-                    clear();
-                    throw failure;
+            View leading = null, following = null;
+            for (int i = 0; i < grid.getChildCount(); i++) {
+                View cell = grid.getChildAt(i);
+                if (cell.getVisibility() != View.VISIBLE || cell.getHeight() <= 0) continue;
+                if (leading == null || cell.getTop() < leading.getTop()) {
+                    following = leading;
+                    leading = cell;
+                } else if (cell.getTop() > leading.getTop()
+                        && (following == null || cell.getTop() < following.getTop())) following = cell;
+            }
+            if (leading == null) {
+                clear();
+                return 0;
+            }
+            // When a row is recycled, the following row is still attached.
+            // Use it as the anchor for the outgoing pixels, in either direction.
+            if (first.get() != leading) {
+                boolean adjacent = next.get() == leading && y < 0 && grid.canScrollVertically(-1);
+                previous = adjacent ? row : null;
+                previousStride = adjacent ? stride : 0;
+                row = null;
+                frame = Long.MIN_VALUE;
+                first = new WeakReference<>(leading);
+            }
+            if (next.get() != following) next = new WeakReference<>(following);
+            stride = following == null ? leading.getHeight() : following.getTop() - leading.getTop();
+            y = leading.getTop();
+            reach = extra;
+            if (y >= 0 && !grid.canScrollVertically(-1)) {
+                previous = null;
+                previousStride = 0;
+            }
+            return y;
+        }
+
+        int start(View grid) {
+            if (owner.get() != grid) return 0;
+            return rowStart(y, previous == null ? 0 : previousStride, reach);
+        }
+
+        @android.annotation.TargetApi(31)
+        void drawAbove(Canvas canvas, View source) {
+            if (owner.get() != source || !(source instanceof ViewGroup grid) || stride <= 0) return;
+            int save = canvas.save();
+            try {
+                canvas.clipRect(0, -reach, width, 0);
+                if (previous instanceof RenderNode outgoing && outgoing.hasDisplayList() && y > -reach) {
+                    int old = canvas.save();
+                    canvas.clipRect(0, -reach, width, y);
+                    canvas.translate(0, y - previousStride);
+                    canvas.drawRenderNode(outgoing);
+                    canvas.restoreToCount(old);
                 }
-            }
-            // Where the parent cannot mask the extension, clip the normal
-            // display list only. LiveViewport records the children directly.
-            if (clippedHere || origin > 0 || !parent.getClipChildren()) {
-                boolean hasClip = grid.getClipBounds(current);
-                if (!hasClip || (clippedHere && current.equals(window))) {
-                    window.set(0, extra, grid.getWidth(), grid.getHeight());
-                    if (!hasClip || !window.equals(current)) grid.setClipBounds(window);
-                    clippedHere = true;
-                } else clippedHere = false;
-            }
-            return grid.getChildCount() == 0 ? 0 : grid.getChildAt(0).getTop() + grid.getTop();
+                if (y >= 0) return;
+                if (row == null) row = new RenderNode("ie_profile_row");
+                RenderNode node = (RenderNode) row;
+                long now = grid.getDrawingTime();
+                if (now != frame || !node.hasDisplayList() || node.getHeight() != stride) {
+                    node.setPosition(0, 0, width, stride);
+                    RecordingCanvas cells = node.beginRecording(width, stride);
+                    try {
+                        for (int i = 0; i < grid.getChildCount(); i++) {
+                            View cell = grid.getChildAt(i);
+                            if (cell.getTop() != y || cell.getVisibility() != View.VISIBLE || cell.getAlpha() <= 0) continue;
+                            int level = cells.save();
+                            cells.translate(cell.getLeft() - grid.getScrollX(), 0);
+                            if (!cell.getMatrix().isIdentity()) cells.concat(cell.getMatrix());
+                            cells.translate(-cell.getScrollX(), -cell.getScrollY());
+                            GlassLook.drawSkippingVideo(cells, cell);
+                            cells.restoreToCount(level);
+                        }
+                    } finally { node.endRecording(); }
+                    frame = now;
+                }
+                canvas.translate(0, y);
+                canvas.drawRenderNode(node);
+            } finally { canvas.restoreToCount(save); }
         }
     }
 
-    // All participating bars reference one GPU recording of this traversal.
-    // No outgoing row snapshots, scaled leading strip or frame-to-frame blend.
     private static final class LiveViewport {
+        private GridViewport rows;
         private Object recording;
         private long frame = Long.MIN_VALUE;
         private WeakReference<View> last = new WeakReference<>(null);
@@ -1648,11 +1665,6 @@ public final class GlassTopBarHook {
                 node.setPosition(0, 0, w, h);
                 RecordingCanvas current = node.beginRecording(w, h);
                 try {
-                    // Exclude empty top padding so the real profile header
-                    // remains visible until the first cell reaches it.
-                    if (source instanceof ViewGroup grid && grid.getChildCount() > 0
-                            && grid.getTop() < 0 && grid.getPaddingTop() >= -grid.getTop())
-                        current.clipRect(0, Math.max(0, grid.getChildAt(0).getTop()), w, h);
                     current.translate(-source.getScrollX(), -source.getScrollY());
                     GlassLook.drawSkippingVideo(current, source);
                 } finally { node.endRecording(); }
@@ -1662,6 +1674,7 @@ public final class GlassTopBarHook {
             source.getLocationInWindow(position);
             int save = canvas.save();
             canvas.translate(position[0] - ox, sampleY(oy, position[1], 0));
+            if (rows != null) rows.drawAbove(canvas, source);
             canvas.drawRenderNode(node);
             canvas.restoreToCount(save);
         }
@@ -2015,8 +2028,7 @@ public final class GlassTopBarHook {
                     if (source != null) {
                         source.getLocationInWindow(other);
                         float cut = other[1] - oy;
-                        if (source instanceof ViewGroup grid && grid.getChildCount() > 0)
-                            cut += Math.max(0, grid.getChildAt(0).getTop());
+                        if (live.rows != null) cut += live.rows.start(source);
                         rc.clipRect(0f, 0f, hostView.getWidth() + 2f * margin, cut);
                     }
                     header.getLocationInWindow(other);
@@ -2027,7 +2039,8 @@ public final class GlassTopBarHook {
             if (source == null || !source.isShown() || source.getRootView() != hostView.getRootView()
                     || inside(hostView, source)) return true;
             source.getLocationInWindow(other);
-            if (other[1] - oy < height + 2 * margin)
+            int start = live.rows == null ? 0 : live.rows.start(source);
+            if (other[1] + start - oy < height + 2 * margin)
                 live.draw(rc, source, ox, oy, Math.round((insetInbox ? 104f : 256f) * density));
             return true;
         }

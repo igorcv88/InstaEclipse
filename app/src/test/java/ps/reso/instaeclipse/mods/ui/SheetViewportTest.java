@@ -59,7 +59,7 @@ public class SheetViewportTest {
     @Test public void profileIncludesClockOnlyForSmallInsets() {
         assertEquals(128, GlassTopBarHook.clockReach(128, 3f));
         assertEquals(0, GlassTopBarHook.clockReach(441, 3f));
-        assertEquals(-441, GlassTopBarHook.viewportY(0, 128 + 168 + 145));
+        assertEquals(-441, GlassTopBarHook.rowStart(0, 641, 128 + 168 + 145));
     }
 
     @Test public void reelEdgeIsBoundedToTheUpperQuarter() {
@@ -69,14 +69,13 @@ public class SheetViewportTest {
         assertEquals(0, GlassSheetHook.previewEdge(900, 2992));
     }
 
-    @Test public void extendedViewportPreservesRealCellPositionsInBothDirections() {
-        int reach = 441;
-        int origin = GlassTopBarHook.viewportY(440, reach);
-        for (int scroll : new int[]{0, 70, 640, 641, 700, 641, 640, 70, 0}) {
-            assertEquals(440 - scroll, origin + reach - scroll);
-            assertEquals(1081 - scroll, origin + reach + 641 - scroll);
+    @Test public void rowRecyclingDoesNotJumpAtTheTabBoundary() {
+        for (int scroll : new int[]{0, 70, 440, 641, 700, 641, 440, 70, 0}) {
+            int y = scroll < 641 ? -scroll : 641 - scroll;
+            int previous = scroll < 641 ? 0 : 641;
+            assertEquals(-Math.min(scroll, 441), GlassTopBarHook.rowStart(y, previous, 441));
         }
-        assertEquals(3120, origin + 2680 + reach);
+        assertEquals(0, GlassTopBarHook.rowStart(8, 0, 441));
     }
 
     @Test public void textureTranslationExcludesLetterboxedOrRotatedContent() {

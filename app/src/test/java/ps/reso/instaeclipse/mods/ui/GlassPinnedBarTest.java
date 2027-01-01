@@ -173,84 +173,41 @@ public class GlassPinnedBarTest {
         assertEquals(0.2f, icon.getAlpha(), 0.001f);
     }
 
-    @Test public void profileViewportSurvivesPostReturnWithoutStackingInsets() {
+    @Test public void profileSamplingNeverRelayoutsTheGridOrMovesItsRows() {
         frame.layout(0, 0, 709, 1200);
-        outer.layout(0, 0, 709, 1200);
-        outer.setPadding(0, 8, 0, 0);
-        bar.layout(0, 8, 709, 308);
-        GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
-        viewport.update(outer, 220);
-        assertEquals(228, outer.getPaddingTop());
-        assertEquals(-220, outer.getTop());
-        for (int i = 0; i < 2; i++) {
-            outer.setClipToPadding(true);
-            viewport.onReturn();
-            viewport.update(outer, 220);
-            assertEquals(228, outer.getPaddingTop());
-            assertFalse(outer.getClipToPadding());
-            assertEquals(-220, outer.getTop());
-            assertEquals(1200, outer.getBottom());
-        }
-        outer.setPadding(0, 8, 0, 0);
-        viewport.onReturn();
-        assertEquals(0, outer.getTop());
-        viewport.update(outer, 220);
-        assertEquals(228, outer.getPaddingTop());
-        assertEquals(-220, outer.getTop());
-        viewport.clear();
-        assertEquals(8, outer.getPaddingTop());
-        assertEquals(0, outer.getTop());
-        assertTrue(outer.getClipToPadding());
-    }
-
-    @Test public void insetGridExtendsBehindTheClockAcrossRebinds() {
-        frame.layout(0, 0, 1440, 2800);
-        outer.layout(0, 16, 1440, 2700);
-        bar.layout(0, 0, 1440, 640);
-        GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
-        for (int i = 0; i < 2; i++) {
-            outer.setPadding(0, 8, 0, 0);
-            outer.setClipToPadding(true);
-            viewport.update(outer, 441);
-            assertEquals(-425, outer.getTop());
-            assertEquals(2700, outer.getBottom());
-            assertEquals(449, outer.getPaddingTop());
-            assertFalse(outer.getClipToPadding());
-        }
-        viewport.clear();
-        assertEquals(16, outer.getTop());
-        assertEquals(8, outer.getPaddingTop());
-        org.junit.Assert.assertNull(outer.getClipBounds());
-    }
-
-    @Test public void returningScrolledGridKeepsItsWindowAnchor() {
-        FrameLayout grid = new FrameLayout(frame.getContext()) {
-            @Override public boolean canScrollVertically(int direction) { return direction < 0; }
-            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-                // Like a restored list, retain the existing child anchor.
-            }
-        };
-        frame.addView(grid);
-        View row = new View(frame.getContext());
-        grid.addView(row);
-        frame.layout(0, 0, 709, 1200);
-        grid.layout(0, 0, 709, 1200);
-        row.layout(0, -75, 709, 225);
-        GlassTopBarHook.GridViewport viewport = new GlassTopBarHook.GridViewport();
         frame.setClipChildren(false);
-        for (int i = 0; i < 2; i++) {
-            viewport.onReturn();
-            viewport.update(grid, 220);
-            assertEquals(-220, grid.getTop());
-            assertEquals(-75, grid.getTop() + row.getTop());
-            assertEquals(220, grid.getPaddingTop());
-            assertEquals(220, grid.getClipBounds().top);
+        outer.layout(0, 16, 709, 1190);
+        outer.setPadding(0, 8, 0, 0);
+        GlassTopBarHook.GridViewport rows = new GlassTopBarHook.GridViewport();
+        for (int y : new int[]{8, -75, -225, -140, 8}) {
+            bar.layout(0, y, 709, y + 300);
+            assertEquals(y, rows.update(outer, 220));
+            assertEquals(Math.max(-220, Math.min(0, y)), rows.start(outer));
+            assertEquals(y, bar.getTop());
+            assertEquals(16, outer.getTop());
+            assertEquals(1190, outer.getBottom());
+            assertEquals(8, outer.getPaddingTop());
+            assertTrue(outer.getClipToPadding());
+            assertFalse(frame.getClipChildren());
+            org.junit.Assert.assertNull(outer.getClipBounds());
         }
-        viewport.clear();
-        assertEquals(0, grid.getTop());
-        assertEquals(-75, row.getTop());
-        org.junit.Assert.assertNull(grid.getClipBounds());
-        assertFalse(frame.getClipChildren());
+        rows.clear();
+        assertEquals(0, rows.start(outer));
+    }
+
+    @Test public void samplingUsesTheLeadingRowEvenAfterChildReordering() {
+        outer.layout(0, 0, 709, 1200);
+        bar.layout(0, 225, 709, 525);
+        View first = new View(frame.getContext());
+        outer.addView(first);
+        first.layout(0, -75, 709, 225);
+        GlassTopBarHook.GridViewport rows = new GlassTopBarHook.GridViewport();
+        assertEquals(-75, rows.update(outer, 220));
+        assertEquals(-75, rows.start(outer));
+        assertEquals(0, rows.start(frame));
+        outer.removeView(first);
+        assertEquals(225, rows.update(outer, 220));
+        assertEquals(0, rows.start(outer));
     }
 
     @Test public void fullBleedTabsIncludeTheStatusStripOnce() {

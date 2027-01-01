@@ -577,6 +577,7 @@ public class CommentCopyHook {
 
         XposedBridge.hookMethod(builder, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) { ps.reso.instaeclipse.utils.core.JitGuard.tick(p.method);
+                ps.reso.instaeclipse.mods.ui.GlassMenuHook.commentMenuOpening();
                 menuFragment = new java.lang.ref.WeakReference<>(p.args[0]);
                 menuComment = new java.lang.ref.WeakReference<>(p.args[1]);
             }

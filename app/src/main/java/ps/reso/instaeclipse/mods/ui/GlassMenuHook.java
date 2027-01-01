@@ -67,6 +67,11 @@ public final class GlassMenuHook {
 
     private static final java.util.Set<View> watchedDecor = java.util.Collections.newSetFromMap(new WeakHashMap<>());
     private static int contextMenuItemId = -1;
+    private static long commentMenuUntil;
+
+    public static void commentMenuOpening() {
+        if (on()) commentMenuUntil = android.os.SystemClock.uptimeMillis() + 600;
+    }
 
     /** Called on every resume of the main activity (UIHookManager.setupHooks) and on live toggle. */
     public static void watchActivity(Activity a) {
@@ -118,6 +123,10 @@ public final class GlassMenuHook {
                 && lp.type != WindowManager.LayoutParams.TYPE_APPLICATION_SUB_PANEL
                 || lp.token == null || !lp.token.equals(decor.getWindowToken())
                 || IgColorRemapEngine.isModuleUiView(root)) return;
+        if (root.getWidth() >= decor.getWidth() * .9f) {
+            styleCommentPopup(decor, root);
+            return;
+        }
         int id = decor.getResources().getIdentifier("profile_action_bar", "id", decor.getContext().getPackageName());
         View bar = id == 0 ? null : decor.findViewById(id);
         if (bar == null || !bar.isShown() || !bar.getGlobalVisibleRect(new Rect())) return;
@@ -131,10 +140,70 @@ public final class GlassMenuHook {
         boolean analysis = analysisMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density);
         if (!analysis && (!rightMenu(decor.getWidth(), xy[0] - left, root.getWidth(), root.getHeight(), xy[1], anchor, density)
                 || notAMenu(root, 0))) return;
+        stylePopupCard(decor, root, bar);
+    }
+
+    // A comment popup spans the window. Only its two raised surfaces get glass.
+    private static void styleCommentPopup(View decor, View root) {
+        if (IgColorRemapEngine.isModuleUiView(root)) return;
+        if (contextMenuItemId == -1)
+            contextMenuItemId = root.getResources().getIdentifier("context_menu_item", "id", root.getContext().getPackageName());
+        View item = contextMenuItemId > 0 ? root.findViewById(contextMenuItemId) : null;
+        if (item == null && android.os.SystemClock.uptimeMillis() > commentMenuUntil) return;
+        float dp = root.getResources().getDisplayMetrics().density;
+        View menu = findCard(root, item, root.getWidth(), dp, null, 0);
+        if (menu == null) return;
+        int[] loc = new int[2];
+        menu.getLocationOnScreen(loc);
+        Rect bounds = new Rect(loc[0], loc[1], loc[0] + menu.getWidth(), loc[1] + menu.getHeight());
+        View row = findCard(root, null, root.getWidth(), dp, bounds, 0);
+        if (row == null) return;
+        stylePopupCard(decor, row, menu);
+        stylePopupCard(decor, menu, row);
+    }
+
+    static boolean adjacent(int top, int bottom, int menuTop, int menuBottom, float dp) {
+        int gap = Math.max(menuTop - bottom, top - menuBottom);
+        return gap >= -4 * dp && gap <= 32 * dp;
+    }
+
+    private static View findCard(View v, View item, int width, float dp, Rect menu, int depth) {
+        if (depth > 14 || v.getVisibility() != View.VISIBLE || v.getWidth() < width * .2f
+                || v.getHeight() < 32 * dp || v instanceof android.widget.ImageView) return null;
+        boolean candidate = menu == null
+                ? v.getWidth() < width * .86f && v.getHeight() >= 72 * dp
+                    && (item == null || GlassTopBarHook.inside(item, v))
+                : v.getWidth() >= width * .86f;
+        Drawable bg = v.getBackground();
+        if (candidate && bg != null && !(bg instanceof android.graphics.drawable.BitmapDrawable)) {
+            int color = fillColor(bg);
+            if (color == 0 && !(bg instanceof MenuGlass)) color = sampleColor(bg, v.getWidth(), v.getHeight());
+            int hi = Math.max(Color.red(color), Math.max(Color.green(color), Color.blue(color)));
+            int lo = Math.min(Color.red(color), Math.min(Color.green(color), Color.blue(color)));
+            if (bg instanceof MenuGlass || (Color.alpha(color) >= 160 && hi - lo <= 48)) {
+                if (menu == null) return v;
+                int[] pos = new int[2];
+                v.getLocationOnScreen(pos);
+                if (adjacent(pos[1], pos[1] + v.getHeight(), menu.top, menu.bottom, dp)) return v;
+            }
+        }
+        if (v instanceof ViewGroup g) {
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View found = findCard(g.getChildAt(i), item, width, dp, menu, depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void stylePopupCard(View decor, View root, View bar) {
+        if (popupRoots.contains(root)) return;
+        float density = root.getResources().getDisplayMetrics().density;
         Drawable original = root.getBackground();
         int color = fillColor(original);
         if (Color.alpha(color) < 200) color = 0xff20252b;
-        MenuGlass glass = new MenuGlass(color, 16f * density, original, density);
+        float radius = root == root.getRootView() ? 16f * density : radiusOf(original, root, density);
+        MenuGlass glass = new MenuGlass(color, radius, original, density);
         Map<View,Drawable> fills = new WeakHashMap<>();
         popupRoots.add(root);
         root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -154,7 +223,7 @@ public final class GlassMenuHook {
         root.setBackground(glass);
         clearPopupFills(root, root.getWidth(), fills, 0);
         GlassProbe.record("menu", root, bar);
-        if (glass.profile == null) attachBlur(root, glass);
+        if (glass.profile == null && root == root.getRootView()) attachBlur(root, glass);
         root.postDelayed(() -> {
             if (root.isAttachedToWindow() && root.getBackground() == glass) root.invalidate();
         }, 280);
@@ -224,6 +293,13 @@ public final class GlassMenuHook {
         clearInner(card, color, card.getWidth(), 0);
     }
 
+    private static void inspectShown(View shown) {
+        for (View decor : new java.util.ArrayList<>(watchedDecor)) {
+            if (decor != null) try { profileWindow(decor, shown.getRootView()); }
+            catch (Throwable ignored) {}
+        }
+    }
+
     private static void install() {
         if (installed) return;
         synchronized (GlassMenuHook.class) {
@@ -250,10 +326,13 @@ public final class GlassMenuHook {
                     View shown = pw.getContentView();
                     if (shown != null && pw.isShowing()) shown.postOnAnimation(() -> {
                         if (!on() || !pw.isShowing() || !shown.isAttachedToWindow()) return;
-                        for (View decor : new java.util.ArrayList<>(watchedDecor)) {
-                            if (decor != null) try { profileWindow(decor, shown.getRootView()); }
-                            catch (Throwable ignored) {}
+                        if (!shown.isLaidOut()) {
+                            shown.postDelayed(() -> {
+                                if (pw.isShowing() && shown.isAttachedToWindow()) inspectShown(shown);
+                            }, 100);
+                            return;
                         }
+                        inspectShown(shown);
                     });
                     MenuGlass g;
                     synchronized (styled) { g = styled.get(pw); }

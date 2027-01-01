@@ -55,7 +55,7 @@ public final class GlassSheetHook {
     /** Bubble fills we recoloured, with Instagram's colour to put back when glass is turned off. */
     private static final Map<Drawable, Integer> bubbleOriginal = new WeakHashMap<>();
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
-    private static int storyRootId;
+    private static int storyRootId, editorId;
     private static int actionId, optionId, saveId, storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
@@ -87,6 +87,7 @@ public final class GlassSheetHook {
         try {
             if (!idsResolved) {
                 String pkg = a.getPackageName();
+                editorId = a.getResources().getIdentifier("layout_comment_thread_edittext_multiline", "id", pkg);
                 actionId = a.getResources().getIdentifier("action_sheet_container", "id", pkg);
                 optionId = a.getResources().getIdentifier("control_option_text", "id", pkg);
                 saveId = a.getResources().getIdentifier("pinned_save_row", "id", pkg);
@@ -114,13 +115,33 @@ public final class GlassSheetHook {
     }
 
     private static final Set<View> commentRoots = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<View> commentSheets = Collections.newSetFromMap(new WeakHashMap<>());
     static volatile String commentStatus = "not opened";
+
+    // Custom Reel controls run before normal Android hit testing.
+    public static boolean sheetCovers(View control, float rawX, float rawY) {
+        if (!on() || commentRoots.isEmpty()) return false;
+        Rect area = new Rect();
+        int[] origin = new int[2];
+        View root = control.getRootView();
+        root.getLocationOnScreen(origin);
+        for (View sheet : commentRoots) {
+            if (sheet.getRootView() == root && sheet.isShown() && sheet.getAlpha() > .01f
+                    && sheet.getGlobalVisibleRect(area) && area.contains((int) (rawX - origin[0]),
+                    (int) (rawY - origin[1]))) return true;
+        }
+        return false;
+    }
 
     /** Bound to the comments fragment, never to arbitrary share, profile or story sheets. */
     public static void commentsOpened(View comments) {
+        trackOverlay(comments, true);
+    }
+
+    private static void trackOverlay(View comments, boolean fragment) {
         if (!on() || !comments.isAttachedToWindow() || !commentRoots.add(comments)) return;
         try {
-            CommentOverlay overlay = new CommentOverlay(comments);
+            CommentOverlay overlay = new CommentOverlay(comments, fragment);
             comments.addOnAttachStateChangeListener(overlay);
             comments.getViewTreeObserver().addOnPreDrawListener(overlay);
             commentStatus = "waiting for Reel";
@@ -130,15 +151,29 @@ public final class GlassSheetHook {
         }
     }
 
-    private static final class CommentOverlay implements android.view.ViewTreeObserver.OnPreDrawListener,
+    static final class CommentOverlay implements android.view.ViewTreeObserver.OnPreDrawListener,
             View.OnAttachStateChangeListener {
         final View comments;
+        final boolean fragment;
         final SheetBackdrop finder = new SheetBackdrop();
         final Rect visible = new Rect();
         View video, clips;
-        long nextLookup;
-        boolean adjusted;
+        long nextLookup, lookupUntil;
+        boolean adjusted, guardsTouch;
+
+        // Let the list, selection handles and editor dispatch first. Consume an
+        // otherwise unclaimed DOWN on the sheet, including during an adapter rebind.
+        void guardTouch(boolean active) {
+            if (active && !comments.isClickable()) {
+                comments.setClickable(true);
+                guardsTouch = true;
+            } else if (!active && guardsTouch) {
+                if (!comments.hasOnClickListeners()) comments.setClickable(false);
+                guardsTouch = false;
+            }
+        }
         View filledVideo;
+        boolean retryMedia;
         float appliedScale;
         final int[] position = new int[2];
         View shifted;
@@ -411,12 +446,16 @@ public final class GlassSheetHook {
             filledVideo = null;
         }
 
-        CommentOverlay(View comments) { this.comments = comments; }
+        CommentOverlay(View comments, boolean fragment) {
+            this.comments = comments;
+            this.fragment = fragment;
+        }
 
         @Override public void onViewAttachedToWindow(View v) {}
         @Override public void onViewDetachedFromWindow(View v) {
             v.removeOnAttachStateChangeListener(this);
             if (v.getViewTreeObserver().isAlive()) v.getViewTreeObserver().removeOnPreDrawListener(this);
+            guardTouch(false);
             commentRoots.remove(v);
             resetFill();
             video = clips = null;
@@ -424,11 +463,29 @@ public final class GlassSheetHook {
 
         @Override public boolean onPreDraw() {
             try {
-                if (!on() || !comments.isShown() || clipsVideoId == 0 || comments.getAlpha() <= .01f
+                if (!on() || !comments.isShown() || comments.getAlpha() <= .01f
                         || !comments.getGlobalVisibleRect(visible)) {
+                    guardTouch(false);
                     resetFill();
+                    video = clips = null;
+                    nextLookup = 0;
                     adjusted = false;
                     return true;
+                }
+                if (video == null) lookupUntil = SystemClock.uptimeMillis() + 850;
+                guardTouch(fragment || commentSheets.contains(comments));
+                // Both the fragment and its containing sheet may be registered.
+                // Only one observer may own the player's translation and crop.
+                if (fragment) {
+                    for (View ancestor = comments.getParent() instanceof View p ? p : null; ancestor != null;
+                            ancestor = ancestor.getParent() instanceof View q ? q : null) {
+                        if (!commentRoots.contains(ancestor)) continue;
+                        if (video != null) {
+                            resetFill();
+                            video = clips = null;
+                        }
+                        return true;
+                    }
                 }
                 View decor = comments.getRootView();
                 if (actionId != 0 && optionId != 0 && comments.findViewById(actionId) != null
@@ -436,7 +493,8 @@ public final class GlassSheetHook {
                     resetFill();
                     return true;
                 }
-                if (video == null || !video.isShown() || !video.getGlobalVisibleRect(visible)) {
+                if (video == null || !video.isShown() || !video.getGlobalVisibleRect(visible)
+                        || (retryMedia && SystemClock.uptimeMillis() >= nextLookup)) {
                     long now = SystemClock.uptimeMillis();
                     if (now < nextLookup) return true;
                     nextLookup = now + 240;
@@ -444,8 +502,13 @@ public final class GlassSheetHook {
                     if (clips == null || !clips.isShown())
                         clips = rootClipsId == 0 ? null : decor.findViewById(rootClipsId);
                     resetFill();
-                    video = clips == null ? null : finder.findActiveVideoBox(clips, 0);
-                    if (video == null && clips != null) video = finder.findActiveReelMedia(clips);
+                    video = clips == null || clipsVideoId == 0 ? null : finder.findActiveVideoBox(clips, 0);
+                    retryMedia = false;
+                    if (video == null && clips != null) {
+                        video = finder.findActiveReelMedia(clips);
+                        // The photo can be transformed after the sheet's first layout.
+                        retryMedia = finder.fallback && now < lookupUntil;
+                    }
                     if (video == null) { commentStatus = "no visible Reel"; return true; }
                     adjusted = false;
                 }
@@ -472,12 +535,14 @@ public final class GlassSheetHook {
                 }
                 // Centering can occur inside a translated Litho host. Compensate pure
                 // preview offsets separately from simultaneous scale/translation.
-                if (video.getId() == clipsVideoId) {
-                    for (View v = video.getParent() instanceof View q ? q : null;
+                if (clips != null) {
+                    for (View v = video;
                          v != null && v != decor; v = v.getParent() instanceof View q ? q : null) {
                         // A 9:16 page is about 86% of a tall pager.
-                        if (v.getWidth() >= clips.getWidth() * .95f && v.getHeight() >= clips.getHeight() * .65f
-                                && v.getTranslationY() > 0 && v.getTranslationY() < clips.getHeight() * .4f
+                        if (v != shifted && !(v instanceof SurfaceView) && v.getRotation() == 0f
+                                && v.getWidth() >= clips.getWidth() * .95f
+                                && previewOffset(v.getTranslationY(), v.getHeight(), clips.getWidth(), clips.getHeight(),
+                                        v != video || video.getId() == clipsVideoId || v instanceof ImageView || v instanceof ViewGroup)
                                 && Math.abs(v.getTranslationX()) < 1 && v.getScaleY() == 1f) {
                             displaced.put(v, v.getTranslationY());
                             v.setTranslationY(0f);
@@ -548,9 +613,15 @@ public final class GlassSheetHook {
         return scale <= 1.22f ? scale : 1f;
     }
 
+    static boolean previewOffset(float y, int height, int width, int pager, boolean media) {
+        if (width <= 0 || pager <= width || Math.abs(y) >= pager * .4f) return false;
+        if (y > 0) return height >= pager * .65f;
+        return y < -pager * .025f && (height >= pager * .65f || (media && height >= width * .72f));
+    }
+
     static boolean expandPreview(View v, int width, int height) {
         if (v instanceof SurfaceView || width <= 0 || height <= width
-                || v.getWidth() < width * .88f || v.getHeight() < height * .65f
+                || v.getWidth() < width * .88f || v.getHeight() < Math.min(height * .65f, width * .72f)
                 || v.getRotation() != 0f || Math.abs(v.getTranslationX()) > width * .20f) return false;
         float sx = v.getScaleX(), sy = v.getScaleY();
         if (sx < .25f || sx >= .9999f || Math.abs(sx - sy) > .025f) return false;
@@ -638,6 +709,8 @@ public final class GlassSheetHook {
                 View sheet = sheetIn(outer);
                 if (sheet != null && sheet.isShown()) {
                     applySheet(sheet, fromResume);
+                    if (editorId != 0 && sheet.findViewById(editorId) != null) commentSheets.add(sheet);
+                    else commentSheets.remove(sheet);
                     // Collections and comments both reduce the live Reel behind a bottom sheet.
                     View pager = clipsPagerId == 0 ? null : root.findViewById(clipsPagerId);
                     if (pager != null && pager.isShown() && pager.getHeight() >= root.getHeight() * .8f
@@ -648,7 +721,7 @@ public final class GlassSheetHook {
                                 && action.findViewById(optionId) != null) {
                             ReelMenu.attach(sheet, action);
                         } else {
-                            commentsOpened(sheet);
+                            trackOverlay(sheet, false);
                             if (saveId != 0 && sheet.findViewById(saveId) != null)
                                 GlassProbe.record("reelSave", sheet, pager);
                         }
@@ -1665,10 +1738,14 @@ public final class GlassSheetHook {
             return false;
         }
 
+        private boolean fallback;
+
         private View findActiveReelMedia(View clips) {
+            fallback = false;
             if (!(clips instanceof ViewGroup g)) return null;
             View transformed = findTransformedDescendant(g, clips.getWidth(), clips.getHeight(), 0);
             if (transformed != null) return transformed;
+            fallback = true;
             View best = null;
             long bestArea = 0;
             for (int i = 0; i < g.getChildCount(); i++) {
@@ -1688,11 +1765,13 @@ public final class GlassSheetHook {
 
         private View findTransformedDescendant(View v, int w, int h, int depth) {
             if (depth > 14 || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f
-                    || v.getWidth() < w * .85f || v.getHeight() < h * .50f) return null;
-            if (depth > 0 && !(v instanceof SurfaceView)) {
+                    || v.getWidth() < w * .85f || v.getHeight() < Math.min(h * .50f, w * .72f)
+                    || !v.getGlobalVisibleRect(tmpRect)) return null;
+            if (depth > 0 && !(v instanceof SurfaceView) && v.getWidth() >= w * .88f
+                    && tmpRect.width() >= w * .25f && tmpRect.height() >= w * .2f) {
                 float sx = v.getScaleX(), sy = v.getScaleY();
                 if ((sx >= .25f && sx < .9999f && Math.abs(sx - sy) <= .025f)
-                        || (v.getTranslationY() < -12f && Math.abs(v.getTranslationX()) <= w * .20f)) {
+                        || (previewOffset(v.getTranslationY(), v.getHeight(), w, h, v instanceof ImageView || v instanceof ViewGroup) && Math.abs(v.getTranslationX()) <= 1f)) {
                     return v;
                 }
             }

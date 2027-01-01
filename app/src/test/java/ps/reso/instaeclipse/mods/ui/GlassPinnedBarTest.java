@@ -62,6 +62,47 @@ public class GlassPinnedBarTest {
         assertFalse("an avatar stays round", GlassSheetHook.clipsPreview(outer, 1440, 2992));
     }
 
+    @Test public void commentFallbackPreservesChildClicksAndReleasesOnClose() {
+        GlassSheetHook.CommentOverlay overlay = new GlassSheetHook.CommentOverlay(bar, true);
+        bar.layout(0, 0, 400, 600);
+        icon.layout(0, 0, 80, 80);
+        icon.setClickable(true);
+        overlay.guardTouch(true);
+        assertTrue(bar.isClickable());
+        android.view.MotionEvent event = android.view.MotionEvent.obtain(10, 10,
+                android.view.MotionEvent.ACTION_DOWN, 25f, 25f, 0);
+        try {
+            assertTrue(bar.dispatchTouchEvent(event));
+            assertTrue(icon.isPressed());
+            event.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            bar.dispatchTouchEvent(event);
+            event.setLocation(300f, 500f);
+            event.setAction(android.view.MotionEvent.ACTION_DOWN);
+            assertTrue(bar.dispatchTouchEvent(event));
+            event.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            bar.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+            overlay.guardTouch(false);
+        }
+        assertFalse(bar.isClickable());
+        bar.setOnClickListener(view -> {});
+        overlay.guardTouch(true);
+        overlay.guardTouch(false);
+        assertTrue(bar.isClickable());
+    }
+
+    @Test public void squareReelExpandsWithoutChangingItsAspectRatio() {
+        outer.layout(0, 0, 1440, 1440);
+        outer.setScaleX(.60f);
+        outer.setScaleY(.60f);
+        outer.setTranslationY(-480f);
+        assertTrue(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        assertEquals(1f, outer.getScaleX(), 0f);
+        assertEquals(1f, outer.getScaleY(), 0f);
+        assertEquals(0f, outer.getTranslationY(), 0f);
+    }
+
     @Test public void previewExcludesSmallAndNonUniformLayers() {
         outer.layout(0, 0, 600, 700);
         outer.setScaleX(.6f);

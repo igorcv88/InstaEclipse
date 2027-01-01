@@ -35,6 +35,28 @@ public class GlassPinnedBarTest {
         bar.addView(icon);
     }
 
+    @Test public void longPressFindsBothCardsWithoutResourceIds() {
+        FrameLayout root = new FrameLayout(frame.getContext());
+        FrameLayout menu = new FrameLayout(frame.getContext());
+        View preview = new android.widget.ImageView(frame.getContext());
+        root.addView(preview);
+        root.addView(menu);
+        for (int i = 0; i < 3; i++) menu.addView(new View(frame.getContext()));
+        root.layout(0, 0, 709, 1536);
+        preview.layout(9, 762, 700, 862);
+        menu.layout(18, 879, 226, 1139);
+        for (int i = 0; i < 3; i++) menu.getChildAt(i).layout(0, i * 84, 208, i * 84 + 84);
+        java.util.List<View> menus = new java.util.ArrayList<>(), rows = new java.util.ArrayList<>();
+        GlassMenuHook.collectCards(root, 709, 2f, menus, rows, 0);
+        assertEquals(java.util.List.of(menu), menus);
+        assertEquals(java.util.List.of(preview), rows);
+        menus.clear();
+        rows.clear();
+        menu.setVisibility(View.GONE);
+        GlassMenuHook.collectCards(root, 709, 2f, menus, rows, 0);
+        assertTrue(menus.isEmpty());
+    }
+
     @Test public void onlyCenteredReelInsetsAreFilled() {
         assertEquals(2992f / 2560f, GlassSheetHook.previewFill(216, 2560, 2992), .0001f);
         assertEquals(1f, GlassSheetHook.previewFill(0, 2560, 2992), 0f);

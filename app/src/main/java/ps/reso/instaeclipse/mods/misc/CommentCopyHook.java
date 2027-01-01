@@ -447,6 +447,7 @@ public class CommentCopyHook {
     private static final XC_MethodHook SHOW_MENU_HOOK = new XC_MethodHook() {
         @Override
         protected void beforeHookedMethod(MethodHookParam param) { ps.reso.instaeclipse.utils.core.JitGuard.tick(param.method);
+            ps.reso.instaeclipse.mods.ui.GlassMenuHook.commentMenuOpening();
             boolean copy = FeatureFlags.enableCopyComment;
             boolean select = FeatureCatalog.on(SELECT_TEXT);
             boolean gifName = FeatureCatalog.on(GIF_NAME);

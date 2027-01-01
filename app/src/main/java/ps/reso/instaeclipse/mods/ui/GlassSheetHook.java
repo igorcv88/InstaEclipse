@@ -118,6 +118,12 @@ public final class GlassSheetHook {
     private static final Set<View> commentSheets = Collections.newSetFromMap(new WeakHashMap<>());
     static volatile String commentStatus = "not opened";
 
+    static boolean hasComments(View decor) {
+        for (View sheet : commentRoots)
+            if (sheet.getRootView() == decor && sheet.isShown()) return true;
+        return false;
+    }
+
     // Custom Reel controls run before normal Android hit testing.
     public static boolean sheetCovers(View control, float rawX, float rawY) {
         if (!on() || commentRoots.isEmpty()) return false;
@@ -1410,7 +1416,11 @@ public final class GlassSheetHook {
     /** Glass background of one bottom sheet, wired live to {@link GlassConfig.Surface#SHEETS}. */
     static final class SheetGlass extends Drawable {
         WeakReference<View> popupPage;
-        private boolean enabled() { return popupPage == null ? GlassSheetHook.on() : GlassMenuHook.on(); }
+        boolean commentPopup;
+        private boolean enabled() {
+            return popupPage == null ? GlassSheetHook.on()
+                    : GlassMenuHook.on() || commentPopup && GlassSheetHook.on();
+        }
         final int color;
         private final WeakReference<View> host;
         private final float radius, density;

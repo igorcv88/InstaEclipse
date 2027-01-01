@@ -5,6 +5,22 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void selfProfileAcrossTwoPostReturns() {
+        assertEquals(140, GlassTopBarHook.tabShift(0, 140, 80));
+        assertEquals(0, GlassTopBarHook.tabShift(140, 140, 80));
+        assertEquals(true, GlassTopBarHook.dockedGap(0, 80));
+        assertEquals(true, GlassTopBarHook.dockedGap(68, 80));
+        assertEquals(false, GlassTopBarHook.dockedGap(450, 80));
+        assertEquals(0, GlassTopBarHook.tabShift(-400, 140, 80));
+    }
+
+    @Test public void commentContextMenuDimensions() {
+        assertEquals(true, GlassMenuHook.menuSize(208, 260, 709, 2f));
+        assertEquals(false, GlassMenuHook.menuSize(691, 100, 709, 2f));
+        assertEquals(false, GlassMenuHook.menuSize(208, 80, 709, 2f));
+        assertEquals(true, GlassMenuHook.adjacent(762, 862, 879, 1139, 2f));
+    }
+
     @Test public void onlyLiftNeutralSelectionBackgrounds() {
         int grey = 0xff262626, icon = 0xffff4250, text = 0xffeeeeee;
         assertEquals(grey, GlassMenuHook.neutralFill(new int[]{text, grey, icon, grey, grey}));

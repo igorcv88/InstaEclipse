@@ -42,11 +42,11 @@ public class SheetViewportTest {
         assertEquals(66f, GlassStoryBarHook.capsuleHalf(80f, 52f, 40f), 0f);
     }
 
-    @Test public void restoreOnlyAnInsetThatInstagramRemoved() {
-        assertEquals(true, GlassTopBarHook.lostInset(8, 8, 441));
-        assertEquals(false, GlassTopBarHook.lostInset(449, 8, 441));
-        assertEquals(false, GlassTopBarHook.lostInset(20, 8, 441));
-        assertEquals(false, GlassTopBarHook.lostInset(8, 8, 0));
+    @Test public void reverseScrollReleasesTheProjection() {
+        int[] nativeY = {650, 140, 75, 0, 0, 20, 85, 140, 200, 650};
+        int[] visibleY = {650, 140, 140, 140, 140, 140, 140, 140, 200, 650};
+        for (int i = 0; i < nativeY.length; i++)
+            assertEquals(visibleY[i], nativeY[i] + GlassTopBarHook.tabShift(nativeY[i], 140, 80));
     }
 
     @Test public void reelOffsetsExcludeSmallControlsAndAdjacentPages() {
@@ -75,7 +75,6 @@ public class SheetViewportTest {
     @Test public void profileIncludesClockOnlyForSmallInsets() {
         assertEquals(128, GlassTopBarHook.clockReach(128, 3f));
         assertEquals(0, GlassTopBarHook.clockReach(441, 3f));
-        assertEquals(-441, GlassTopBarHook.viewportY(0, 128 + 168 + 145));
     }
 
     @Test public void reelEdgeIsBoundedToTheUpperQuarter() {
@@ -85,14 +84,13 @@ public class SheetViewportTest {
         assertEquals(0, GlassSheetHook.previewEdge(900, 2992));
     }
 
-    @Test public void extendedViewportPreservesRealCellPositionsInBothDirections() {
-        int reach = 441;
-        int origin = GlassTopBarHook.viewportY(440, reach);
+    @Test public void extendedRecordingPreservesCellPositionsInBothDirections() {
         for (int scroll : new int[]{0, 70, 640, 641, 700, 641, 640, 70, 0}) {
-            assertEquals(440 - scroll, origin + reach - scroll);
-            assertEquals(1081 - scroll, origin + reach + 641 - scroll);
+            int head = Math.min(scroll, 441);
+            float origin = GlassTopBarHook.sampleY(0, 440, head);
+            assertEquals(440 - scroll, origin + head - scroll, .001f);
+            assertEquals(1081 - scroll, origin + head + 641 - scroll, .001f);
         }
-        assertEquals(3120, origin + 2680 + reach);
     }
 
     @Test public void textureTranslationExcludesLetterboxedOrRotatedContent() {

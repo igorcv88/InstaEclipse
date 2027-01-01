@@ -173,6 +173,32 @@ public class GlassPinnedBarTest {
         assertEquals(0.2f, icon.getAlpha(), 0.001f);
     }
 
+    @Test public void projectionLeavesNativeScrollPropertiesAlone() {
+        GlassTopBarHook.TabProjection projection = new GlassTopBarHook.TabProjection();
+        outer.layout(0, -600, 709, 80);
+        outer.setTranslationY(-10f);
+        for (int delta : new int[]{140, 140, 80, 20, 0}) {
+            assertEquals(delta, projection.apply(outer, delta));
+            assertEquals(-610f, outer.getY(), .001f);
+            assertEquals(-10f, outer.getTranslationY(), .001f);
+            assertEquals(-600, outer.getTop());
+            assertEquals(80, outer.getBottom());
+        }
+        assertTrue(outer.getAnimationMatrix() == null || outer.getAnimationMatrix().isIdentity());
+    }
+
+    @Test public void readingLeadingRowDoesNotRelayoutTheList() {
+        outer.layout(0, 0, 709, 1200);
+        outer.setPadding(0, 8, 0, 0);
+        for (int y : new int[]{8, -60, -100, -60, 8}) {
+            bar.layout(0, y, 709, y + 300);
+            assertEquals(y, GlassTopBarHook.firstCellY(outer));
+            assertEquals(8, outer.getPaddingTop());
+            assertEquals(0, outer.getTop());
+            assertEquals(1200, outer.getHeight());
+        }
+    }
+
     @Test public void tabsStopUnderTheBar() {
         assertEquals("they would end where the bar began", 130, GlassPinnedBar.keep(96, 226, 130, 900));
         assertEquals(0, GlassPinnedBar.keep(226, 226, 130, 900));

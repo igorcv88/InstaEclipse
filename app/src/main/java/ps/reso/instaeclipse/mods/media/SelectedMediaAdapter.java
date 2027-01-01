@@ -210,6 +210,16 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         return v instanceof String s && !s.isEmpty() ? s : v instanceof Number n ? String.valueOf(n.longValue()) : null;
     }
 
+    private static boolean isStoryBuild460(Context context) {
+        if (context == null) return false;
+        try {
+            return context.getPackageManager().getPackageInfo("com.instagram.android", 0)
+                    .getLongVersionCode() == 386612072L;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     static SelectedMediaSnapshot capture(Object media) throws Exception {
         return capture(null, media, "post");
     }
@@ -224,9 +234,37 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         if (!adapter.mediaClass.isInstance(media)) throw new IllegalStateException("Selected media is unresolved");
         boolean story = "story".equals(type);
         if (context != null) note(context, adapter, media);
+        boolean story460 = story && isStoryBuild460(context);
         SelectedMediaSnapshot.Access access = new SelectedMediaSnapshot.Access() {
             @Override public SelectedMediaSnapshot.Value read(Object receiver, String property) throws Exception {
+                if (story460 && receiver != null) {
+                    String name = receiver.getClass().getName();
+                    String getter = null;
+                    if (name.equals("com.instagram.model.mediasize.ImageInfoImpl")
+                            || name.equals("com.instagram.model.mediasize.ImmutablePandoImageInfo")) {
+                        if ("candidates".equals(property)) getter = "BLp";
+                        if ("spins_underlying_media_candidates".equals(property)) getter = "DVW";
+                    } else if (name.equals("com.instagram.model.mediasize.ExtendedImageUrl")) {
+                        getter = switch (property) {
+                            case "url" -> "getUrl";
+                            case "width" -> "getWidth";
+                            case "height" -> "getHeight";
+                            default -> null;
+                        };
+                    }
+                    if (getter != null) {
+                        try {
+                            return SelectedMediaSnapshot.Value.of(receiver.getClass().getMethod(getter).invoke(receiver));
+                        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                            // Keep the existing adapter when a typed getter is unavailable.
+                        }
+                    }
+                }
                 return adapter.read(receiver, property);
+            }
+
+            @Override public boolean storyBaseEnabled() {
+                return story460;
             }
 
             @Override public String originalVideo(Object receiver) {

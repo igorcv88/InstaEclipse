@@ -14,6 +14,51 @@ public class SelectedMediaSnapshotTest {
         return map.containsKey(key) ? SelectedMediaSnapshot.Value.of(map.get(key))
                 : SelectedMediaSnapshot.Value.missing();
     };
+    private final SelectedMediaSnapshot.Access storyAccess = new SelectedMediaSnapshot.Access() {
+        @Override public boolean storyBaseEnabled() { return true; }
+        @Override public SelectedMediaSnapshot.Value read(Object receiver, String key) throws Exception {
+            return access.read(receiver, key);
+        }
+    };
+
+    private static final String COVER = "https://cdninstagram.com/cover.jpg";
+    private static final String BASE = "https://cdninstagram.com/base.jpg";
+
+    private static Map<String, Object> imageInfo(List<?> bases) {
+        return Map.of("candidates", List.of(Map.of("url", COVER, "width", 1080, "height", 1920)),
+                "spins_underlying_media_candidates", bases);
+    }
+
+    @Test public void choosesLargestUnderlyingPhotoOnlyForEnabledStory() throws Exception {
+        var info = imageInfo(List.of(Map.of("url", BASE, "width", 720, "height", 1280),
+                Map.of("url", COVER, "width", 100, "height", 100)));
+        var photo = Map.of("id", "1", "media_type", 1, "image_versions2", info);
+        var result = SelectedMediaSnapshot.capture(photo, storyAccess);
+        assertEquals(BASE, result.originalImageUrl);
+        assertEquals(COVER, result.imageUrl);
+        assertTrue(result.hasStoryBase);
+        assertNull(SelectedMediaSnapshot.capture(photo, access).originalImageUrl);
+    }
+
+    @Test public void invalidUnderlyingCandidatesKeepNormalPhoto() throws Exception {
+        var info = imageInfo(List.of(Map.of("url", "https://other.example/image.jpg", "width", 50, "height", 90),
+                Map.of("url", BASE + ".mp4", "width", 50, "height", 90),
+                Map.of("url", BASE, "width", 0, "height", 90)));
+        var result = SelectedMediaSnapshot.capture(Map.of("id", "1", "media_type", 1,
+                "image_versions2", info), storyAccess);
+        assertFalse(result.hasStoryBase);
+        assertEquals(COVER, result.imageUrl);
+        assertNull(result.originalImageUrl);
+    }
+
+    @Test public void onlyMusicStillsMayUseUnderlyingPhotoOnVideoModel() throws Exception {
+        var model = video();
+        model.put("image_versions2", imageInfo(List.of(Map.of("url", BASE, "width", 1, "height", 2))));
+        assertFalse(SelectedMediaSnapshot.capture(model, storyAccess).hasStoryBase);
+        model.put("is_story_image_with_music", true);
+        assertEquals(BASE, SelectedMediaSnapshot.capture(model, storyAccess).originalImageUrl);
+    }
+
     private Map<String, Object> video() {
         Map<String, Object> media = new HashMap<>();
         media.put("id", "fixture-item");

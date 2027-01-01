@@ -568,7 +568,7 @@ public final class GlassTopBarHook {
      * Nothing in the layout is changed: no clip, no Z. The bar glass has no fade at its foot and
      * blurs only what is behind the bar itself, so the header resting under it stays out of it.
      */
-    private static final class PageBar {
+    private static final class PageBar implements View.OnAttachStateChangeListener {
         static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2, INBOX = 3;
         private static int tabIconId, pagerId, clipsGridId, exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId, inboxBarId, inboxListId;
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
@@ -980,10 +980,7 @@ public final class GlassTopBarHook {
             scroll = () -> {
                 if (kindOn() && !restored) redraw(false);
             };
-            top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                @Override public void onViewAttachedToWindow(View view) { listen(view, true); }
-                @Override public void onViewDetachedFromWindow(View view) { listen(view, false); }
-            });
+            top.addOnAttachStateChangeListener(this);
             if (top.isAttachedToWindow()) listen(top, true);
         }
 
@@ -1001,8 +998,11 @@ public final class GlassTopBarHook {
             }
         }
 
+        @Override public void onViewAttachedToWindow(View view) { listen(view, true); }
+        @Override public void onViewDetachedFromWindow(View view) { listen(view, false); }
+
         private void listen(View v, boolean add) {
-            if (restored) return;
+            if (add && restored) return;
             ViewTreeObserver o = v.getViewTreeObserver();
             if (add) {
                 o.addOnPreDrawListener(pre);
@@ -1256,6 +1256,7 @@ public final class GlassTopBarHook {
         }
 
         private boolean beforeDraw() {
+            if (restored) return true;
             try {
                 if (!kindOn()) { restore(); return true; }
                 View top = topRef.get();
@@ -1416,7 +1417,10 @@ public final class GlassTopBarHook {
             View top = topRef.get();
             restorePill();
             try {
-                if (top != null) listen(top, false);
+                if (top != null) {
+                    top.removeOnAttachStateChangeListener(this);
+                    listen(top, false);
+                }
             } catch (Throwable ignored) {}
             try {
                 for (int i = 0; i < hosts.size(); i++) {

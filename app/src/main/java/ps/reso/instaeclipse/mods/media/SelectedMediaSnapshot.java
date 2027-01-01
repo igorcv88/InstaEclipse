@@ -172,6 +172,14 @@ final class SelectedMediaSnapshot {
         }
     }
 
+    boolean preferOriginalStoryPhoto() {
+        // The display helper can select a small preview. Only a verified underlying
+        // candidate takes priority over a different full-size rendition.
+        return originalImageUrl != null && (hasStoryBase || originalImageUrl.equals(imageUrl)
+                || !DownloadRequestValidator.isAllowedMediaUrl(imageUrl)
+                || DownloadRequestValidator.hasVideoMarker(imageUrl));
+    }
+
     DownloadRequest request(String filename, DownloadRequest.Options options) {
         return new DownloadRequest(id, owner, filename, manifest, renditions, options, audio);
     }

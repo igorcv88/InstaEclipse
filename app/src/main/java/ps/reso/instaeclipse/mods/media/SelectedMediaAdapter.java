@@ -210,6 +210,13 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         return v instanceof String s && !s.isEmpty() ? s : v instanceof Number n ? String.valueOf(n.longValue()) : null;
     }
 
+    static void traceStory(String message) {
+        if (ps.reso.instaeclipse.BuildConfig.VERSION_NAME.contains("-pr.")) {
+            ps.reso.instaeclipse.utils.log.Logging.append("IEStoryPhoto " + message);
+            android.util.Log.i("IEStoryPhoto", message);
+        }
+    }
+
     private static boolean isStoryBuild460(Context context) {
         if (context == null) return false;
         try {
@@ -235,6 +242,7 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         boolean story = "story".equals(type);
         if (context != null) note(context, adapter, media);
         boolean story460 = story && isStoryBuild460(context);
+        if (story) traceStory("capture build460=" + story460);
         SelectedMediaSnapshot.Access access = new SelectedMediaSnapshot.Access() {
             @Override public SelectedMediaSnapshot.Value read(Object receiver, String property) throws Exception {
                 if (story460 && receiver != null) {
@@ -254,9 +262,15 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
                     }
                     if (getter != null) {
                         try {
-                            return SelectedMediaSnapshot.Value.of(receiver.getClass().getMethod(getter).invoke(receiver));
+                            Object value = receiver.getClass().getMethod(getter).invoke(receiver);
+                            if ("BLp".equals(getter) || "DVW".equals(getter)) {
+                                traceStory(property + " count=" + (value instanceof List<?> list ? list.size() : -1));
+                            } else if ("width".equals(property) || "height".equals(property)) {
+                                traceStory(property + "=" + (value instanceof Number size ? size.intValue() : 0));
+                            }
+                            return SelectedMediaSnapshot.Value.of(value);
                         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
-                            // Keep the existing adapter when a typed getter is unavailable.
+                            traceStory("getter unavailable=" + getter);
                         }
                     }
                 }

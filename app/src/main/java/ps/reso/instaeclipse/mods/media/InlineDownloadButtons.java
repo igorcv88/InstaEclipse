@@ -335,7 +335,11 @@ public final class InlineDownloadButtons {
             boolean photo = !story.video || (story.photoWithMusic && story.imageUrl != null);
             if (photo) {
                 // An underlying rendition is preferred, but its pixels are not verified here.
-                captured = captured.withOriginal(story.originalImageUrl != null);
+                captured = captured.withOriginal(story.preferOriginalStoryPhoto());
+                SelectedMediaAdapter.traceStory("header selected=" + (story.hasStoryBase ? "underlying"
+                        : captured.original ? "display" : "largest") + " unique=" + story.imageUrls.size()
+                        + " music=" + story.photoWithMusic + " distinct="
+                        + (story.originalImageUrl != null && !story.originalImageUrl.equals(story.imageUrl)));
                 ModuleLog.line(TAG + "story photo candidates=" + story.imageUrls.size()
                         + " underlying=" + story.hasStoryBase + " original=" + captured.original + " distinct="
                         + (captured.original && !story.originalImageUrl.equals(story.imageUrl)));

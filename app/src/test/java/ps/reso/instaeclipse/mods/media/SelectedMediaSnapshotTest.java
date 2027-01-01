@@ -37,7 +37,19 @@ public class SelectedMediaSnapshotTest {
         assertEquals(BASE, result.originalImageUrl);
         assertEquals(COVER, result.imageUrl);
         assertTrue(result.hasStoryBase);
+        assertTrue(result.preferOriginalStoryPhoto());
         assertNull(SelectedMediaSnapshot.capture(photo, access).originalImageUrl);
+    }
+
+    @Test public void smallerDisplayHelperMustNotWinOverLargerStoryPhoto() throws Exception {
+        String preview = "https://cdninstagram.com/preview.jpg";
+        var info = Map.of("candidates", List.of(Map.of("url", preview, "width", 480, "height", 852),
+                Map.of("url", COVER, "width", 1080, "height", 1920)));
+        var model = Map.of("id", "1", "media_type", 1, "image_versions2", info, "originalImage", preview);
+        var result = SelectedMediaSnapshot.capture(model, withOriginals());
+        assertEquals(preview, result.originalImageUrl);
+        assertEquals(COVER, result.imageUrl);
+        assertFalse(result.preferOriginalStoryPhoto());
     }
 
     @Test public void invalidUnderlyingCandidatesKeepNormalPhoto() throws Exception {

@@ -568,7 +568,7 @@ public final class GlassTopBarHook {
      * Nothing in the layout is changed: no clip, no Z. The bar glass has no fade at its foot and
      * blurs only what is behind the bar itself, so the header resting under it stays out of it.
      */
-    private static final class PageBar implements View.OnAttachStateChangeListener {
+    private static final class PageBar {
         static final int EXPLORE = 0, PROFILE = 1, SEARCH = 2, INBOX = 3;
         private static int tabIconId, pagerId, clipsGridId, exploreBarId, exploreRowId, gridId, pillId, profileBarId, profileRowId, coordinatorId, appBarId, tabsId, profileHeaderId, searchHintsId, searchEditId, searchBarId, searchWrapperId, searchActionBarId, inboxBarId, inboxListId;
         private static final Map<View, PageBar> all = new java.util.WeakHashMap<>();
@@ -579,7 +579,9 @@ public final class GlassTopBarHook {
         private static final int[] pos = new int[2];
 
         final int kind;
-        final WeakReference<View> topRef, watchRef, clipRef;
+        final WeakReference<View> topRef, clipRef;
+        private WeakReference<View> watchRef;
+        private boolean profileHidden;
         final java.util.List<WeakReference<View>> hosts = new java.util.ArrayList<>(2);
         final java.util.List<Drawable> originals = new java.util.ArrayList<>(2);
         final java.util.List<TopGlass> glasses = new java.util.ArrayList<>(2);
@@ -625,14 +627,6 @@ public final class GlassTopBarHook {
                 GlassProbe.record(kind == INBOX ? "inbox" : "tabs", parent, source);
             }
             int y = Math.max(0, Math.round(source.getY()) - parent.getScrollY());
-            if (kind == PROFILE && lift > 0 && hosts.size() > 1) {
-                View tabs = hosts.get(hosts.size() - 1).get();
-                if (tabs != null) {
-                    int bottom = projectedTabsY + tabs.getHeight();
-                    parent.getLocationInWindow(at);
-                    y = Math.max(y, bottom - at[1]);
-                }
-            }
             tail.setBounds(0, y, source.getWidth(), y + Math.round(dp * density));
         }
         WeakReference<View> stripHost = new WeakReference<>(null);
@@ -988,7 +982,13 @@ public final class GlassTopBarHook {
             scroll = () -> {
                 if (kindOn() && !restored) redraw(false);
             };
-            top.addOnAttachStateChangeListener(this);
+            top.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) { listen(view, true); }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    if (kind == PROFILE) profileHidden = true;
+                    listen(view, false);
+                }
+            });
             if (top.isAttachedToWindow()) listen(top, true);
         }
 
@@ -1006,14 +1006,8 @@ public final class GlassTopBarHook {
             }
         }
 
-        @Override public void onViewAttachedToWindow(View view) { listen(view, true); }
-        @Override public void onViewDetachedFromWindow(View view) {
-            if (kind == PROFILE) resumeProfile = true;
-            listen(view, false);
-        }
-
         private void listen(View v, boolean add) {
-            if (add && restored) return;
+            if (restored) return;
             ViewTreeObserver o = v.getViewTreeObserver();
             if (add) {
                 o.addOnPreDrawListener(pre);
@@ -1050,6 +1044,7 @@ public final class GlassTopBarHook {
                 restore();
                 return;
             }
+            if (kind == PROFILE && top != null && top.isShown()) reconnectProfile(top);
             if (kind != PROFILE && top != null) searchPill(top);
             if (top != null && top.isAttachedToWindow() && top.isShown()) redraw(false);
         }
@@ -1092,7 +1087,7 @@ public final class GlassTopBarHook {
         private final GlassLook.Damage damage = new GlassLook.Damage();
         private final GlassPinnedBar pinned = new GlassPinnedBar();
         private View visibleGrid(View node, int left, int width, int depth) {
-            if (node == null || depth > 12 || !node.isShown() || node.getAlpha() <= .01f) return null;
+            if (node == null || depth > 5 || !node.isShown() || node.getAlpha() <= .01f) return null;
             int id = node.getId();
             if (id == android.R.id.list || (clipsGridId != 0 && id == clipsGridId)
                     || node.getClass().getSimpleName().endsWith("RecyclerView")) {
@@ -1123,25 +1118,21 @@ public final class GlassTopBarHook {
             tabFilters.clear();
         }
 
-        private boolean resumeProfile;
-        private int lift, projectedTabsY;
-        private final TabProjection projection = new TabProjection();
-
-        // Measure against the coordinator, independent of the previous frame's
-        // projection. Instagram owns the app bar offset and translationY.
-        private void alignTabs(View appBar, View tabs, View top) {
-            if (!(appBar.getParent() instanceof View page)) return;
-            tabs.getLocationInWindow(at);
-            int local = at[1];
-            appBar.getLocationInWindow(at);
-            local -= at[1];
-            page.getLocationInWindow(at);
-            int natural = at[1] - page.getScrollY() + Math.round(appBar.getY()) + local;
-            top.getLocationInWindow(at);
-            lift = projection.apply(appBar, tabShift(natural, at[1] + top.getHeight(), top.getHeight()));
-            projectedTabsY = natural + lift;
+        // The title can survive a post while its fragment replaces the app bar.
+        // Resolve it in the same page scope as create(), never in a sibling profile.
+        private void reconnectProfile(View top) {
+            View old = watchRef.get();
+            if (appBarId == 0 || !(top.getParent() instanceof ViewGroup frame)) return;
+            if (old != null && old.isAttachedToWindow() && old.getId() == appBarId
+                    && old.getRootView() == top.getRootView() && old.isShown()) return;
+            View current = pageScope(frame, PROFILE).findViewById(appBarId);
+            if (current == null || current == old || !current.isShown()
+                    || !current.isAttachedToWindow()) return;
+            watchRef = new WeakReference<>(current);
+            profileHidden = true;
         }
 
+        private final GridViewport viewport = new GridViewport();
         private final LiveViewport live = new LiveViewport();
         private int lastGridY = Integer.MIN_VALUE;
         private WeakReference<View> gridRef = new WeakReference<>(null);
@@ -1157,11 +1148,9 @@ public final class GlassTopBarHook {
             if (appBar instanceof ViewGroup g && appBar.getId() == appBarId) {
                 View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
                 if (tabs != null) {
-                    View page = appBar.getParent() instanceof View v ? v : null;
-                    View pager = page == null || pagerId == 0 ? null : page.findViewById(pagerId);
-                    boolean offset = page != null && page.getTop() > 0;
+                    // Offset profiles already have a native stop below the title.
+                    boolean offset = appBar.getParent() instanceof View page && page.getTop() > 0;
                     GlassPinnedBar.keepTabs(appBar, tabs, top, !offset);
-                    if (offset || pager != null || lift != 0) alignTabs(appBar, tabs, top);
                     if (tabs.getWidth() > 0 && !(tabs.getBackground() instanceof TopGlass)) {
                         TopGlass pane = null;
                         for (int index = 1; index < hosts.size(); index++) {
@@ -1179,57 +1168,45 @@ public final class GlassTopBarHook {
                     }
                     // In the offset profile layout, the grid begins below the pinned tabs.
                     // The regular full-bleed profile still uses normal sibling sampling.
-                    if (page != null && (offset || pager != null)
+                    if (appBar.getParent() instanceof View coordinator && coordinator.getTop() > 0
                             && tabs.getBackground() instanceof TopGlass pane) {
                         tabs.getLocationInWindow(at);
                         int left = at[0];
-
-                        View grid = visibleGrid(pager != null ? pager : page, left, tabs.getWidth(), 0);
-                        // A post transition may temporarily hide every pager child. Keep
-                        // the previous source until there is a real replacement.
-                        if (grid == null && gridRef.get() != null) return;
-                        if (grid != null) {
-                            if (grid != gridRef.get()) {
-                                gridRef = new WeakReference<>(grid);
-                                lastGridY = Integer.MIN_VALUE;
-                                if (host != null) host.invalidate();
-                                tabs.invalidate();
-                            }
-                            TopGlass title = glasses.get(0);
-                            pane.edgeSource = title.edgeSource = gridRef;
-                            pane.live = title.live = live;
-                            grid.getLocationInWindow(at);
-                            int gridY = at[1] + firstCellY(grid);
-                            if (gridY != lastGridY || grid.isDirty()) {
-                                lastGridY = gridY;
-                                tabs.invalidate();
-                                if (tail != null) tail.invalidateSelf();
-                                if (host != null) host.invalidate();
-                            }
-                            pane.backdropOwnRect = false;
-                            // Keep the tab background on the tab itself. Only the title's
-                            // contribution changes as the row approaches its native stop.
-                            pane.under = 0;
-                            pane.fadeFraction = 0f;
-                            fadeViewport(grid, 24);
-                            tabs.getLocationInWindow(at);
-                            int tabY = lift > 0 ? projectedTabsY : at[1];
-                            top.getLocationInWindow(at);
-                            int gap = tabY - at[1] - top.getHeight();
-                            boolean docked = dockedGap(gap, top.getHeight());
-                            if (live.docked != docked) {
-                                live.frame = Long.MIN_VALUE;
-                                live.docked = docked;
-                                if (host != null) host.invalidate();
-                                tabs.invalidate();
-                                android.util.Log.i("IEGlass", "profile joined=" + docked + " gap=" + gap
-                                        + " lift=" + lift + " grid=" + grid.getTop() + "/" + gridY);
-                            }
-                            gapBelowTitle = docked ? Math.max(0, gap) : bridge(gap, top.getHeight());
-                            joinFade = docked ? 1f : 1f - approach(2f * gap - top.getHeight(), top.getHeight());
-                            title.headerSource = watchRef;
-                            GlassProbe.record("tabs", tabs, gridRef.get());
+                        View pager = pagerId == 0 ? null : coordinator.findViewById(pagerId);
+                        View grid = visibleGrid(pager != null ? pager : coordinator, left, tabs.getWidth(), 0);
+                        if (grid != gridRef.get()) {
+                            viewport.clear();
+                            gridRef = new WeakReference<>(grid);
+                            lastGridY = Integer.MIN_VALUE;
+                            if (host != null) host.invalidate();
+                            tabs.invalidate();
                         }
+                        TopGlass title = glasses.get(0);
+                        pane.edgeSource = title.edgeSource = gridRef;
+                        pane.live = title.live = live;
+                        top.getLocationInWindow(at);
+                        int inset = clockReach(at[1], density);
+                        int gridY = viewport.update(grid, top.getHeight() + tabs.getHeight() + inset);
+                        if (gridY != lastGridY || grid != null && grid.isDirty()) {
+                            lastGridY = gridY;
+                            tabs.invalidate();
+                            if (tail != null) tail.invalidateSelf();
+                            if (host != null) host.invalidate();
+                        }
+                        pane.backdropOwnRect = false;
+                        // Keep the tab background on the tab itself. Only the title's
+                        // contribution changes as the row approaches its native stop.
+                        pane.under = 0;
+                        pane.fadeFraction = 0f;
+                        fadeViewport(gridRef.get(), 24);
+                        tabs.getLocationInWindow(at);
+                        int tabY = at[1];
+                        top.getLocationInWindow(at);
+                        int gap = tabY - at[1] - top.getHeight();
+                        gapBelowTitle = bridge(gap, top.getHeight());
+                        joinFade = 1f - approach(2f * gap - top.getHeight(), top.getHeight());
+                        title.headerSource = watchRef;
+                        GlassProbe.record("tabs", tabs, gridRef.get());
                     }
                     if (Color.luminance(color) >= .5f) restoreGlyphs();
                     clearNestedFills(tabs, tabs.getWidth(), 0);
@@ -1285,26 +1262,22 @@ public final class GlassTopBarHook {
         }
 
         private boolean beforeDraw() {
-            if (restored) return true;
             try {
                 if (!kindOn()) { restore(); return true; }
                 View top = topRef.get();
-                if (kind == PROFILE && top != null && top.isAttachedToWindow()) {
+                if (kind == PROFILE && top != null && top.isAttachedToWindow() && !restored) {
+                    // A hidden pager reports no visible grid. Do not tear down
+                    // its viewport while the post is covering the profile.
                     if (!top.isShown()) {
-                        resumeProfile = true;
+                        profileHidden = true;
                         return true;
                     }
-                    if (resumeProfile && top.getWidth() > 0 && top.getHeight() > 0) {
-                        resumeProfile = false;
-                        removeTail();
+                    if (profileHidden) {
+                        reconnectProfile(top);
+                        profileHidden = false;
+                        viewport.onReturn();
                         lastGridY = Integer.MIN_VALUE;
-                        View old = watchRef.get();
-                        if ((old == null || !old.isAttachedToWindow()) && top.getParent() instanceof ViewGroup frame
-                                && appBarId != 0 && pageScope(frame, PROFILE).findViewById(appBarId) != null) {
-                            restore();
-                            attach(top, PROFILE);
-                            return true;
-                        }
+                        removeTail();
                         redraw(true);
                     }
                     stay(top);
@@ -1459,15 +1432,11 @@ public final class GlassTopBarHook {
             restored = true;
             removeTail();
             restoreGlyphs();
-            View appBar = watchRef.get();
-            if (lift != 0 && appBar != null) projection.apply(appBar, 0);
+            viewport.clear();
             View top = topRef.get();
             restorePill();
             try {
-                if (top != null) {
-                    top.removeOnAttachStateChangeListener(this);
-                    listen(top, false);
-                }
+                if (top != null) listen(top, false);
             } catch (Throwable ignored) {}
             try {
                 for (int i = 0; i < hosts.size(); i++) {
@@ -1527,36 +1496,6 @@ public final class GlassTopBarHook {
         return viewport > 0 && width >= .85f * viewport && Math.abs(offset) <= .2f * viewport;
     }
 
-    static int tabShift(int tabsY, int titleBottom, int height) {
-        int delta = titleBottom - tabsY;
-        return delta > 0 && delta <= 2 * height ? delta : 0;
-    }
-
-    static boolean dockedGap(int gap, int height) {
-        return height > 0 && gap >= -height && gap <= height;
-    }
-
-    // A render transform leaves getY(), translationY and the layout bounds
-    // unchanged. Never take over another transition's animation matrix.
-    static final class TabProjection {
-        private final android.graphics.Matrix shift = new android.graphics.Matrix();
-        private int applied;
-
-        @SuppressLint("NewApi")
-        int apply(View bar, int next) {
-            android.graphics.Matrix current = bar.getAnimationMatrix();
-            if (current != null && !current.isIdentity()
-                    && (applied == 0 || !shift.equals(current))) return applied = 0;
-            if (current == null || current.isIdentity()) applied = 0;
-            if (next != applied) {
-                shift.setTranslate(0, next);
-                bar.setAnimationMatrix(next == 0 ? null : shift);
-                applied = next;
-            }
-            return applied;
-        }
-    }
-
     static int bridge(int gap, int height) {
         if (gap <= 0 || height <= 0 || gap >= height) return 0;
         // Close the whole gap nearby. Ease out farther away so the
@@ -1568,35 +1507,72 @@ public final class GlassTopBarHook {
         return y > 0 && y <= 80f * density ? y : 0;
     }
 
-    static int firstCellY(View source) {
-        if (!(source instanceof ViewGroup grid) || grid.getChildCount() == 0) return 0;
-        return grid.getChildAt(0).getTop() - grid.getScrollY();
+    static int viewportY(int childTop, int extra) {
+        return childTop - extra;
     }
 
-    // Extend only the recording, never the list's layout or padding. Draw
-    // the still-attached portion of the leading row above the native clip.
-    private static void recordLeadingRow(Canvas canvas, ViewGroup grid, int width, int head) {
-        int save = canvas.save();
-        try {
-            canvas.clipRect(0, -head, width, 0);
-            for (int i = 0; i < grid.getChildCount(); i++) {
-                View cell = grid.getChildAt(i);
-                int y = cell.getTop() - grid.getScrollY();
-                if (y >= 0 || y + cell.getHeight() <= -head || cell.getVisibility() != View.VISIBLE
-                        || cell.getAlpha() <= 0) continue;
-                int child = canvas.save();
-                try {
-                    canvas.translate(cell.getLeft() - grid.getScrollX(), y);
-                    canvas.concat(cell.getMatrix());
-                    canvas.translate(-cell.getScrollX(), -cell.getScrollY());
-                    GlassLook.drawSkippingVideo(canvas, cell);
-                } finally { canvas.restoreToCount(child); }
+    // Keep the bottom and the first item's resting position fixed. The extra
+    // space belongs to the RecyclerView so it handles recycling in both directions.
+    // Its parent still clips the real list to the original touch viewport.
+    static final class GridViewport {
+        private WeakReference<ViewGroup> owner = new WeakReference<>(null);
+        private int padding, extra;
+        private boolean clip;
+
+        // A reused RecyclerView can have its original padding restored by IG.
+        // Release stale bookkeeping once and let the normal update decide if
+        // the viewport can be installed again. Never add a second inset.
+        void onReturn() {
+            ViewGroup grid = owner.get();
+            if (grid == null) return;
+            if (grid.getPaddingTop() != padding + extra) clear();
+            else if (grid.getClipToPadding()) grid.setClipToPadding(false);
+        }
+
+        void clear() {
+            ViewGroup grid = owner.get();
+            owner.clear();
+            if (grid == null) return;
+            if (grid.getPaddingTop() == padding + extra)
+                grid.setPadding(grid.getPaddingLeft(), padding, grid.getPaddingRight(), grid.getPaddingBottom());
+            if (clip && !grid.getClipToPadding()) grid.setClipToPadding(true);
+            if (grid.getTop() == -extra) grid.setTop(0);
+            grid.requestLayout();
+            extra = 0;
+        }
+
+        int update(View v, int reach) {
+            if (!(v instanceof ViewGroup grid) || !(grid.getParent() instanceof ViewGroup parent)
+                    || !grid.isLaidOut() || grid.getWidth() <= 0 || grid.getChildCount() == 0) return 0;
+            if (owner.get() != grid || reach != extra) {
+                clear();
+                if (reach <= 0 || grid.getTop() != 0 || grid.getBottom() != parent.getHeight()
+                        || grid.canScrollVertically(-1) || !parent.getClipChildren()) return grid.getChildAt(0).getTop();
+                owner = new WeakReference<>(grid);
+                extra = reach;
+                padding = grid.getPaddingTop();
+                clip = grid.getClipToPadding();
+                grid.setClipToPadding(false);
+                grid.setPadding(grid.getPaddingLeft(), padding + extra, grid.getPaddingRight(), grid.getPaddingBottom());
             }
-        } finally { canvas.restoreToCount(save); }
+            if (grid.getTop() == 0 && grid.getPaddingTop() == padding + extra && !grid.isInLayout()) {
+                int left = grid.getLeft(), right = grid.getRight(), bottom = grid.getBottom();
+                try {
+                    grid.measure(View.MeasureSpec.makeMeasureSpec(right - left, View.MeasureSpec.EXACTLY),
+                            View.MeasureSpec.makeMeasureSpec(bottom + extra, View.MeasureSpec.EXACTLY));
+                    grid.layout(left, viewportY(0, extra), right, bottom);
+                } catch (RuntimeException failure) {
+                    clear();
+                    throw failure;
+                }
+            }
+            return grid.getChildCount() == 0 ? 0 : grid.getChildAt(0).getTop() + grid.getTop();
+        }
     }
 
+    // All participating bars reference one GPU recording of this traversal.
+    // No outgoing row snapshots, scaled leading strip or frame-to-frame blend.
     private static final class LiveViewport {
-        private boolean docked;
         private Object recording;
         private long frame = Long.MIN_VALUE;
         private WeakReference<View> last = new WeakReference<>(null);
@@ -1608,18 +1584,17 @@ public final class GlassTopBarHook {
             RenderNode node = (RenderNode) recording;
             int w = source.getWidth(), h = Math.min(source.getHeight(), band);
             if (w <= 0 || h <= 0) return;
-            int head = docked ? Math.min(h / 2, Math.max(0, -firstCellY(source))) : 0;
             long time = source.getDrawingTime();
             if (time != frame || last.get() != source || !node.hasDisplayList()
                     || node.getWidth() != w || node.getHeight() != h) {
                 node.setPosition(0, 0, w, h);
                 RecordingCanvas current = node.beginRecording(w, h);
                 try {
-                    if (head > 0 && source instanceof ViewGroup grid) {
-                        current.translate(0, head);
-                        recordLeadingRow(current, grid, w, head);
-                        current.clipRect(0, 0, w, h);
-                    }
+                    // Exclude empty top padding so the real profile header
+                    // remains visible until the first cell reaches it.
+                    if (source instanceof ViewGroup grid && grid.getChildCount() > 0
+                            && grid.getTop() < 0 && grid.getPaddingTop() >= -grid.getTop())
+                        current.clipRect(0, Math.max(0, grid.getChildAt(0).getTop()), w, h);
                     current.translate(-source.getScrollX(), -source.getScrollY());
                     GlassLook.drawSkippingVideo(current, source);
                 } finally { node.endRecording(); }
@@ -1628,22 +1603,7 @@ public final class GlassTopBarHook {
             }
             source.getLocationInWindow(position);
             int save = canvas.save();
-            canvas.translate(position[0] - ox, sampleY(oy, position[1], head));
-            // During restoration RecyclerView may not have attached any cells
-            // above the tabs. Extend just the missing portion of the blurred
-            // sample by reflecting the live leading edge. Never move real rows.
-            if (docked && source instanceof ViewGroup grid && grid.getChildCount() > 0) {
-                int edge = Math.max(0, firstCellY(grid));
-                if (edge < h && position[1] - head + edge > 0) {
-                    int mirror = canvas.save();
-                    canvas.translate(0, 2f * edge);
-                    canvas.scale(1f, -1f);
-                    canvas.clipRect(0, edge, w, h);
-                    canvas.drawRenderNode(node);
-                    canvas.restoreToCount(mirror);
-                    canvas.clipRect(0, edge, w, h);
-                }
-            }
+            canvas.translate(position[0] - ox, sampleY(oy, position[1], 0));
             canvas.drawRenderNode(node);
             canvas.restoreToCount(save);
         }
@@ -1991,7 +1951,7 @@ public final class GlassTopBarHook {
             View header = headerSource == null ? null : headerSource.get();
             // The moving profile header and the grid occupy disjoint areas.
             // Clip at the actual grid content boundary instead of crossfading.
-            if (!live.docked && header != null && header.isShown() && !inside(hostView, header)) {
+            if (header != null && header.isShown() && !inside(hostView, header)) {
                 int save = rc.save();
                 try {
                     if (source != null) {
@@ -2009,8 +1969,8 @@ public final class GlassTopBarHook {
             if (source == null || !source.isShown() || source.getRootView() != hostView.getRootView()
                     || inside(hostView, source)) return true;
             source.getLocationInWindow(other);
-            if (live.docked || other[1] - oy < height + 2 * margin)
-                live.draw(rc, source, ox, oy, Math.round((insetInbox ? 104f : live.docked ? 448f : 256f) * density));
+            if (other[1] - oy < height + 2 * margin)
+                live.draw(rc, source, ox, oy, Math.round((insetInbox ? 104f : 256f) * density));
             return true;
         }
 

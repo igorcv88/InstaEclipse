@@ -5,15 +5,6 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
-    @Test public void selfProfileAcrossTwoPostReturns() {
-        assertEquals(140, GlassTopBarHook.tabShift(0, 140, 80));
-        assertEquals(0, GlassTopBarHook.tabShift(140, 140, 80));
-        assertEquals(true, GlassTopBarHook.dockedGap(0, 80));
-        assertEquals(true, GlassTopBarHook.dockedGap(68, 80));
-        assertEquals(false, GlassTopBarHook.dockedGap(450, 80));
-        assertEquals(0, GlassTopBarHook.tabShift(-400, 140, 80));
-    }
-
     @Test public void commentContextMenuDimensions() {
         assertEquals(true, GlassMenuHook.menuSize(208, 260, 709, 2f));
         assertEquals(false, GlassMenuHook.menuSize(691, 100, 709, 2f));
@@ -42,13 +33,6 @@ public class SheetViewportTest {
         assertEquals(66f, GlassStoryBarHook.capsuleHalf(80f, 52f, 40f), 0f);
     }
 
-    @Test public void reverseScrollReleasesTheProjection() {
-        int[] nativeY = {650, 140, 75, 0, 0, 20, 85, 140, 200, 650};
-        int[] visibleY = {650, 140, 140, 140, 140, 140, 140, 140, 200, 650};
-        for (int i = 0; i < nativeY.length; i++)
-            assertEquals(visibleY[i], nativeY[i] + GlassTopBarHook.tabShift(nativeY[i], 140, 80));
-    }
-
     @Test public void reelOffsetsExcludeSmallControlsAndAdjacentPages() {
         assertEquals(true, GlassSheetHook.previewOffset(-480, 1440, 1440, 2992, true));
         assertEquals(false, GlassSheetHook.previewOffset(-480, 300, 1440, 2992, true));
@@ -75,6 +59,7 @@ public class SheetViewportTest {
     @Test public void profileIncludesClockOnlyForSmallInsets() {
         assertEquals(128, GlassTopBarHook.clockReach(128, 3f));
         assertEquals(0, GlassTopBarHook.clockReach(441, 3f));
+        assertEquals(-441, GlassTopBarHook.viewportY(0, 128 + 168 + 145));
     }
 
     @Test public void reelEdgeIsBoundedToTheUpperQuarter() {
@@ -84,13 +69,14 @@ public class SheetViewportTest {
         assertEquals(0, GlassSheetHook.previewEdge(900, 2992));
     }
 
-    @Test public void extendedRecordingPreservesCellPositionsInBothDirections() {
+    @Test public void extendedViewportPreservesRealCellPositionsInBothDirections() {
+        int reach = 441;
+        int origin = GlassTopBarHook.viewportY(440, reach);
         for (int scroll : new int[]{0, 70, 640, 641, 700, 641, 640, 70, 0}) {
-            int head = Math.min(scroll, 441);
-            float origin = GlassTopBarHook.sampleY(0, 440, head);
-            assertEquals(440 - scroll, origin + head - scroll, .001f);
-            assertEquals(1081 - scroll, origin + head + 641 - scroll, .001f);
+            assertEquals(440 - scroll, origin + reach - scroll);
+            assertEquals(1081 - scroll, origin + reach + 641 - scroll);
         }
+        assertEquals(3120, origin + 2680 + reach);
     }
 
     @Test public void textureTranslationExcludesLetterboxedOrRotatedContent() {

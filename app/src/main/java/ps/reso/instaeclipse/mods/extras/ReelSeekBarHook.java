@@ -213,6 +213,7 @@ public final class ReelSeekBarHook {
             float left = at[0] + sb.getPaddingLeft(), right = at[0] + sb.getWidth() - sb.getPaddingRight();
             // Above the bar only: on the bar Instagram already takes the touch, and under it is the tab bar.
             if (x < left - 4f * dp || x > right + 4f * dp || y >= at[1] || y < at[1] + Math.min(d.top, -4f * dp)) continue;
+            if (ps.reso.instaeclipse.mods.ui.GlassSheetHook.sheetCovers(sb, x, y)) continue;
             grabbedX = at[0];
             grabbedCy = sb.getHeight() / 2f;
             return sb;

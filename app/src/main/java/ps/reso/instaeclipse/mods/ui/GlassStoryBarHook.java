@@ -62,6 +62,11 @@ public final class GlassStoryBarHook {
     /** The resize between two stories, by the buttons' container. */
     private static final Map<View, ReplyBarMotion> motions = new WeakHashMap<>();
 
+    static float capsuleHalf(float span, float diameter, float gap) {
+        // Both end icons get at least the radius of a standalone heart.
+        return (span + Math.max(diameter, gap)) / 2f;
+    }
+
     private static void keepSide(View v, boolean start) {
         if (!(v.getLayoutParams() instanceof ViewGroup.MarginLayoutParams lp)) return;
         float d = v.getResources().getDisplayMetrics().density;
@@ -728,7 +733,7 @@ public final class GlassStoryBarHook {
             float mid = 0f;
             for (int i = 0; i < count; i++) mid += cy[i];
             mid /= count;
-            float half = Math.max((cx[count - 1] - cx[0] + gap) / 2f, d / 2f);
+            float half = capsuleHalf(cx[count - 1] - cx[0], d, gap);
             float centre = (cx[0] + cx[count - 1]) / 2f;
             out.set(centre - half, mid - d / 2f, centre + half, mid + d / 2f);
         }

@@ -35,6 +35,69 @@ public class GlassPinnedBarTest {
         bar.addView(icon);
     }
 
+    @Test public void longPressFindsBothCardsWithoutResourceIds() {
+        FrameLayout root = new FrameLayout(frame.getContext());
+        FrameLayout menu = new FrameLayout(frame.getContext());
+        View preview = new android.widget.ImageView(frame.getContext());
+        root.addView(preview);
+        root.addView(menu);
+        for (int i = 0; i < 3; i++) menu.addView(new View(frame.getContext()));
+        root.layout(0, 0, 709, 1536);
+        preview.layout(9, 762, 700, 862);
+        menu.layout(18, 879, 226, 1139);
+        for (int i = 0; i < 3; i++) menu.getChildAt(i).layout(0, i * 84, 208, i * 84 + 84);
+        java.util.List<View> menus = new java.util.ArrayList<>(), rows = new java.util.ArrayList<>();
+        GlassMenuHook.collectCards(root, 709, 2f, menus, rows, 0);
+        assertEquals(java.util.List.of(menu), menus);
+        assertEquals(java.util.List.of(preview), rows);
+        menus.clear();
+        rows.clear();
+        menu.setVisibility(View.GONE);
+        GlassMenuHook.collectCards(root, 709, 2f, menus, rows, 0);
+        assertTrue(menus.isEmpty());
+    }
+
+    @Test public void commentFallbackPreservesChildClicksAndReleasesOnClose() {
+        GlassSheetHook.CommentOverlay overlay = new GlassSheetHook.CommentOverlay(bar, true);
+        bar.layout(0, 0, 400, 600);
+        icon.layout(0, 0, 80, 80);
+        icon.setClickable(true);
+        overlay.guardTouch(true);
+        assertTrue(bar.isClickable());
+        android.view.MotionEvent event = android.view.MotionEvent.obtain(10, 10,
+                android.view.MotionEvent.ACTION_DOWN, 25f, 25f, 0);
+        try {
+            assertTrue(bar.dispatchTouchEvent(event));
+            assertTrue(icon.isPressed());
+            event.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            bar.dispatchTouchEvent(event);
+            event.setLocation(300f, 500f);
+            event.setAction(android.view.MotionEvent.ACTION_DOWN);
+            assertTrue(bar.dispatchTouchEvent(event));
+            event.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            bar.dispatchTouchEvent(event);
+        } finally {
+            event.recycle();
+            overlay.guardTouch(false);
+        }
+        assertFalse(bar.isClickable());
+        bar.setOnClickListener(view -> {});
+        overlay.guardTouch(true);
+        overlay.guardTouch(false);
+        assertTrue(bar.isClickable());
+    }
+
+    @Test public void squareReelExpandsWithoutChangingItsAspectRatio() {
+        outer.layout(0, 0, 1440, 1440);
+        outer.setScaleX(.60f);
+        outer.setScaleY(.60f);
+        outer.setTranslationY(-480f);
+        assertTrue(GlassSheetHook.expandPreview(outer, 1440, 3120));
+        assertEquals(1f, outer.getScaleX(), 0f);
+        assertEquals(1f, outer.getScaleY(), 0f);
+        assertEquals(0f, outer.getTranslationY(), 0f);
+    }
+
     @Test public void onlyCenteredReelInsetsAreFilled() {
         assertEquals(2992f / 2560f, GlassSheetHook.previewFill(216, 2560, 2992), .0001f);
         assertEquals(1f, GlassSheetHook.previewFill(0, 2560, 2992), 0f);

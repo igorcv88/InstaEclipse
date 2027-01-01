@@ -5,6 +5,41 @@ import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
 public class SheetViewportTest {
+    @Test public void commentContextMenuDimensions() {
+        assertEquals(true, GlassMenuHook.menuSize(208, 260, 709, 2f));
+        assertEquals(false, GlassMenuHook.menuSize(691, 100, 709, 2f));
+        assertEquals(false, GlassMenuHook.menuSize(208, 80, 709, 2f));
+        assertEquals(true, GlassMenuHook.adjacent(762, 862, 879, 1139, 2f));
+    }
+
+    @Test public void onlyLiftNeutralSelectionBackgrounds() {
+        int grey = 0xff262626, icon = 0xffff4250, text = 0xffeeeeee;
+        assertEquals(grey, GlassMenuHook.neutralFill(new int[]{text, grey, icon, grey, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{icon, icon, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{text, grey, icon, grey}));
+        assertEquals(0, GlassMenuHook.neutralFill(new int[]{0, 0, grey}));
+    }
+
+    @Test public void commentPopupCanBeAboveOrBelowSelection() {
+        assertEquals(true, GlassMenuHook.adjacent(856, 956, 974, 1234, 2f));
+        assertEquals(true, GlassMenuHook.adjacent(856, 956, 570, 838, 2f));
+        assertEquals(false, GlassMenuHook.adjacent(0, 1536, 974, 1234, 2f));
+        assertEquals(false, GlassMenuHook.adjacent(200, 400, 974, 1234, 2f));
+    }
+
+    @Test public void storyEndsMatchSingleHeart() {
+        assertEquals(26f, GlassStoryBarHook.capsuleHalf(0f, 52f, 0f), 0f);
+        assertEquals(46f, GlassStoryBarHook.capsuleHalf(40f, 52f, 40f), 0f);
+        assertEquals(66f, GlassStoryBarHook.capsuleHalf(80f, 52f, 40f), 0f);
+    }
+
+    @Test public void reelOffsetsExcludeSmallControlsAndAdjacentPages() {
+        assertEquals(true, GlassSheetHook.previewOffset(-480, 1440, 1440, 2992, true));
+        assertEquals(false, GlassSheetHook.previewOffset(-480, 300, 1440, 2992, true));
+        assertEquals(false, GlassSheetHook.previewOffset(-2600, 2992, 1440, 2992, true));
+        assertEquals(false, GlassSheetHook.previewOffset(300, 1440, 1440, 2992, true));
+    }
+
     @Test public void profileGapIsFilledOnlyDuringDocking() {
         assertEquals(25, GlassTopBarHook.bridge(321 - 296, 168));
         assertEquals(39, GlassTopBarHook.bridge(335 - 296, 168));

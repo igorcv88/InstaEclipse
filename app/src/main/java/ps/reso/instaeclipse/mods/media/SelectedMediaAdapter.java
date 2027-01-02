@@ -217,6 +217,28 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         }
     }
 
+    private static final String[] STORY_ALT_KEYS = {
+            "original_image_url", "original_media_download_url", "original_media_image_url",
+            "original_media", "ig_original_images", "source_media", "raw_media"
+    };
+
+    private static void traceStoryKeys(Object media) {
+        if (!ps.reso.instaeclipse.BuildConfig.VERSION_NAME.contains("-pr.") || media == null) return;
+        StringBuilder present = new StringBuilder();
+        for (String key : STORY_ALT_KEYS) {
+            try {
+                Object value = ps.reso.instaeclipse.utils.core.IgModels.read(media, key);
+                if (value == null) continue;
+                if (present.length() > 0) present.append(',');
+                present.append(key).append('=');
+                if (value instanceof List<?> list) present.append("list:").append(list.size());
+                else if (value instanceof String s) present.append("str:").append(s.length());
+                else present.append(value.getClass().getSimpleName());
+            } catch (Throwable ignored) { }
+        }
+        traceStory("alt_keys=" + (present.length() == 0 ? "none" : present));
+    }
+
     private static boolean isStoryBuild460(Context context) {
         if (context == null) return false;
         try {
@@ -242,7 +264,10 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         boolean story = "story".equals(type);
         if (context != null) note(context, adapter, media);
         boolean story460 = story && isStoryBuild460(context);
-        if (story) traceStory("capture build460=" + story460);
+        if (story) {
+            traceStory("capture build460=" + story460);
+            traceStoryKeys(media);
+        }
         SelectedMediaSnapshot.Access access = new SelectedMediaSnapshot.Access() {
             @Override public SelectedMediaSnapshot.Value read(Object receiver, String property) throws Exception {
                 if (story460 && receiver != null) {

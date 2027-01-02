@@ -36,3 +36,18 @@ source and the normal photo from the overflow picker. Check the underlying and
 distinct flags without collecting signed URLs. Swipe rapidly between distinct
 cards and reopen the viewer to check holder reuse. A missing base must preserve
 the usual download. Verify that a real video still saves as video.
+
+## Observed on Galaxy S25 Ultra (IG 460.0.0.30.74, build 1.0.5-pr.222)
+
+- On two tested music-still Stories with overlays, `ImageInfo.BLp` (`candidates`)
+  returned 2 entries (`640x1136` and `480x852`), and `ImageInfo.DVW`
+  (`spins_underlying_media_candidates`) returned `null` (`count=-1`).
+- Header download selected the larger `640x1136` rendition rather than the
+  smaller `480x852` display preview (`header selected=largest`).
+- DEX string scan of IG 460 confirmed `rendered_video_without_stickers_path` is a
+  creator-local file path (not a viewer payload field). Remaining model keys
+  (`original_image_url`, `original_media_download_url`, `original_media_image_url`,
+  `original_media`, `ig_original_images`, `source_media`, `raw_media`) are traced
+  by presence/type only in PR builds (`alt_keys=...`) to verify whether ordinary
+  Stories ever populate any separate clean-media key.
+

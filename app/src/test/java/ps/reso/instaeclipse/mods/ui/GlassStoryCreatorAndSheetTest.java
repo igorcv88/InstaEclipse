@@ -150,6 +150,45 @@ public class GlassStoryCreatorAndSheetTest {
     }
 
     @Test
+    public void musicSelectedTrackRowAndComposeVibesCardsBecomeTranslucentGlass() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        GlassSheetHook.trackContainerId = 2001;
+
+        FrameLayout picker = new FrameLayout(ctx);
+        picker.layout(0, 0, 1440, 2560);
+
+        LinearLayout trackRow = new LinearLayout(ctx);
+        trackRow.setId(GlassSheetHook.trackContainerId);
+        ColorDrawable selectedBg = new ColorDrawable(0xFF262B31);
+        trackRow.setBackground(selectedBg);
+        trackRow.layout(0, 0, 1440, 182);
+        picker.addView(trackRow);
+
+        GlassSheetHook.styleAssetPickerRows(picker, 0xFF1C1F24, 1440, 0);
+        assertEquals("selected music row softened to translucent glass", 0x26FFFFFF, selectedBg.getColor());
+
+        GlassSheetHook.restoreBubbles();
+        assertEquals("selected music row original color restored", 0xFF262B31, selectedBg.getColor());
+        GlassSheetHook.trackContainerId = 0;
+
+        float d = 3f;
+        Paint darkCard = new Paint();
+        darkCard.setStyle(Paint.Style.FILL);
+        darkCard.setColor(0xFF1F2429);
+        assertTrue("Music Vibes card matched",
+                GlassStoryCreatorHook.isAssetPickerCardFill(0, 0, 210 * d, 84 * d, 16 * d, 16 * d, darkCard, d, 480 * d));
+        assertTrue("Music unselected tab chip matched",
+                GlassStoryCreatorHook.isAssetPickerCardFill(0, 0, 90 * d, 34 * d, 17 * d, 17 * d, darkCard, d, 480 * d));
+        assertFalse("Full-width sheet layer rejected",
+                GlassStoryCreatorHook.isAssetPickerCardFill(0, 0, 470 * d, 100 * d, 24 * d, 24 * d, darkCard, d, 480 * d));
+
+        Paint whiteSelectedChip = new Paint(darkCard);
+        whiteSelectedChip.setColor(0xFFFFFFFF);
+        assertFalse("Selected white 'For you' chip preserved",
+                GlassStoryCreatorHook.isAssetPickerCardFill(0, 0, 90 * d, 34 * d, 17 * d, 17 * d, whiteSelectedChip, d, 480 * d));
+    }
+
+    @Test
     public void collapsedMentionFooterClipsScrollingListUsingVisualTranslationY() {
         Context ctx = RuntimeEnvironment.getApplication();
         FrameLayout container = new FrameLayout(ctx);

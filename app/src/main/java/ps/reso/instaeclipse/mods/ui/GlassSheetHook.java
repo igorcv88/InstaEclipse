@@ -57,7 +57,7 @@ public final class GlassSheetHook {
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
     private static int storyRootId;
     private static int actionId, optionId, saveId, storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
-    static int assetPickerId, stickerCategoryTileId;
+    static int assetPickerId, stickerCategoryTileId, trackContainerId;
     static int searchRowId, rowSearchEditId, searchEditId, searchBoxId, searchBarContainerId, searchBarRowId, assetSearchInputRowId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
@@ -102,6 +102,7 @@ public final class GlassSheetHook {
                 clipsVideoId = a.getResources().getIdentifier("clips_video_container", "id", pkg);
                 assetPickerId = a.getResources().getIdentifier("asset_picker", "id", pkg);
                 stickerCategoryTileId = a.getResources().getIdentifier("sticker_category_card_tile", "id", pkg);
+                trackContainerId = a.getResources().getIdentifier("track_container", "id", pkg);
                 searchRowId = a.getResources().getIdentifier("search_row", "id", pkg);
                 rowSearchEditId = a.getResources().getIdentifier("row_search_edit_text", "id", pkg);
                 searchEditId = a.getResources().getIdentifier("search_edit_text", "id", pkg);
@@ -884,6 +885,7 @@ public final class GlassSheetHook {
                 }
             }
             styleSearchBars(carrier, remapped, carrier.getWidth(), 0, false);
+            if (assetPicker) styleAssetPickerRows(carrier, remapped, carrier.getWidth(), 0);
             bubbles(carrier, remapped, carrier.getWidth(), 0);
             clipListsAboveFooters(carrier, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
@@ -1060,6 +1062,7 @@ public final class GlassSheetHook {
     }
 
     private static final Map<View, SavedSearchPill> styledSearchPills = new WeakHashMap<>();
+    private static final Map<android.widget.TextView, android.content.res.ColorStateList> savedHintColors = new WeakHashMap<>();
     private static final Set<View> clippedLists = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Map<View, Integer> trackedFooterLists = new WeakHashMap<>();
 
@@ -1071,6 +1074,16 @@ public final class GlassSheetHook {
             if (pv.getBackground() instanceof SheetGlass) return true;
             int id = pv.getId();
             if ((assetPickerId != 0 && id == assetPickerId) || (sheetId != 0 && id == sheetId)) return true;
+        }
+        return false;
+    }
+
+    /** True when {@code v} lives inside Story Creator's {@code asset_picker} (Stickers / Music). */
+    static boolean isInsideAssetPicker(View v) {
+        if (!on() || v == null || assetPickerId == 0) return false;
+        android.view.ViewParent p = v.getParent();
+        for (int i = 0; i < 16 && p instanceof View pv; i++, p = pv.getParent()) {
+            if (pv.getId() == assetPickerId) return true;
         }
         return false;
     }
@@ -1107,13 +1120,16 @@ public final class GlassSheetHook {
             if (!insideStyledRow && pillSized && (isRow || isEditPill)) {
                 applyGlassSearchPill(ch, density, dark);
                 styledHere = true;
-            } else if (insideStyledRow && isEditPill && ch.getBackground() != null) {
-                SavedSearchPill existing = styledSearchPills.get(ch);
-                if (existing == null || ch.getBackground() != existing.applied) {
-                    if (!clearedInner.containsKey(ch)) clearedInner.put(ch, ch.getBackground());
-                    ch.setBackground(null);
-                    ch.setBackgroundTintList(null);
+            } else if (insideStyledRow && isEditPill) {
+                if (ch.getBackground() != null) {
+                    SavedSearchPill existing = styledSearchPills.get(ch);
+                    if (existing == null || ch.getBackground() != existing.applied) {
+                        if (!clearedInner.containsKey(ch)) clearedInner.put(ch, ch.getBackground());
+                        ch.setBackground(null);
+                        ch.setBackgroundTintList(null);
+                    }
                 }
+                if (dark) liftSearchHint(ch);
             }
             styleSearchBars(ch, sheetColor, width, depth + 1, styledHere);
         }
@@ -1121,13 +1137,71 @@ public final class GlassSheetHook {
 
     private static void applyGlassSearchPill(View v, float density, boolean dark) {
         SavedSearchPill saved = styledSearchPills.get(v);
-        if (saved != null && v.getBackground() == saved.applied) return;
-        Drawable orig = saved != null ? saved.original : v.getBackground();
-        android.content.res.ColorStateList origTint = saved != null ? saved.tint : v.getBackgroundTintList();
-        Drawable pill = GlassLook.glassSearchPill(density, dark, v.getHeight() / 2f);
-        styledSearchPills.put(v, new SavedSearchPill(orig, origTint, pill));
-        v.setBackgroundTintList(null);
-        v.setBackground(pill);
+        if (saved == null || v.getBackground() != saved.applied) {
+            Drawable orig = saved != null ? saved.original : v.getBackground();
+            android.content.res.ColorStateList origTint = saved != null ? saved.tint : v.getBackgroundTintList();
+            Drawable pill = GlassLook.glassSearchPill(density, dark, v.getHeight() / 2f);
+            styledSearchPills.put(v, new SavedSearchPill(orig, origTint, pill));
+            v.setBackgroundTintList(null);
+            v.setBackground(pill);
+        }
+        if (dark) liftSearchHint(v);
+    }
+
+    private static void liftSearchHint(View v) {
+        if (v instanceof android.widget.TextView tv) {
+            if (!savedHintColors.containsKey(tv)) savedHintColors.put(tv, tv.getHintTextColors());
+            tv.setHintTextColor(0xC2FFFFFF);
+            Drawable[] cds = tv.getCompoundDrawablesRelative();
+            for (Drawable d : cds) {
+                if (d != null) d.mutate().setTint(0xC2FFFFFF);
+            }
+        } else if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) liftSearchHint(g.getChildAt(i));
+        }
+    }
+
+    /**
+     * Softens opaque full-width selected rows inside Story Creator {@code asset_picker}
+     * (e.g. a clicked Music track {@code track_container}) into a translucent glass selection highlight
+     * so tapping a song never reverts the row into an opaque grey strip.
+     */
+    static void styleAssetPickerRows(View v, int sheetColor, int width, int depth) {
+        if (!(v instanceof ViewGroup g) || depth > 18 || width <= 0) return;
+        float density = v.getResources().getDisplayMetrics().density;
+        boolean dark = GlassLook.luminance(sheetColor | 0xFF000000) < 0.5f;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (ch.getVisibility() != View.VISIBLE) continue;
+            boolean isTrack = trackContainerId != 0 && ch.getId() == trackContainerId;
+            boolean rowSized = ch.getWidth() >= width * 0.85f
+                    && ch.getHeight() >= Math.round(40f * density)
+                    && ch.getHeight() <= Math.round(110f * density);
+            Drawable bg = ch.getBackground();
+            if ((isTrack || rowSized) && bg != null && !(bg instanceof SheetGlass)
+                    && !styledSearchPills.containsKey(ch)) {
+                Drawable shape = shapeOf(bg);
+                int c = fillColor(shape);
+                if (c == 0) c = GlassMenuHook.sampleColor(bg, Math.max(32, ch.getWidth()), Math.max(32, ch.getHeight()));
+                if (c != 0 && Color.alpha(c) >= 180 && neutralNear(c, ANY_NEUTRAL)
+                        && GlassLook.luminance(c | 0xFF000000) < 0.25f) {
+                    bg.mutate();
+                    shape = shapeOf(bg);
+                    int glassHighlight = dark ? 0x26FFFFFF : 0x16000000;
+                    if (shape instanceof GradientDrawable gd) {
+                        if (!bubbleOriginal.containsKey(gd)) bubbleOriginal.put(gd, c);
+                        gd.setColor(glassHighlight);
+                    } else if (shape instanceof ColorDrawable cd) {
+                        if (!bubbleOriginal.containsKey(cd)) bubbleOriginal.put(cd, c);
+                        cd.setColor(glassHighlight);
+                    } else {
+                        if (!bubbleAlpha.containsKey(bg)) bubbleAlpha.put(bg, bg.getAlpha());
+                        if (bg.getAlpha() != 64) bg.setAlpha(64);
+                    }
+                }
+            }
+            styleAssetPickerRows(ch, sheetColor, width, depth + 1);
+        }
     }
 
     /**
@@ -1221,7 +1295,7 @@ public final class GlassSheetHook {
      * pill with a rim, like the iOS app; coloured ones (WhatsApp, Meta AI) are left alone.
      */
     private static void bubbles(View v, int sheetColor, int width, int depth) {
-        if (!(v instanceof ViewGroup g) || depth > 14 || width <= 0) return;
+        if (!(v instanceof ViewGroup g) || depth > 20 || width <= 0) return;
         float density = v.getResources().getDisplayMetrics().density;
         for (int i = 0; i < g.getChildCount(); i++) {
             View ch = g.getChildAt(i);
@@ -1349,7 +1423,13 @@ public final class GlassSheetHook {
                 probeCanvas = new Canvas(probe);
             }
             Rect b = bg.getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return;
+            boolean restoreBounds = false;
+            if (b.width() <= 0 || b.height() <= 0) {
+                if (ch.getWidth() <= 0 || ch.getHeight() <= 0) return;
+                b = new Rect(0, 0, ch.getWidth(), ch.getHeight());
+                bg.setBounds(b);
+                restoreBounds = true;
+            }
             int oldAlpha = bg.getAlpha();
             probe.eraseColor(Color.TRANSPARENT);
             int save = probeCanvas.save();
@@ -1358,6 +1438,7 @@ public final class GlassSheetHook {
             if (oldAlpha != 255) bg.setAlpha(255);
             bg.draw(probeCanvas);
             if (oldAlpha != 255) bg.setAlpha(oldAlpha);
+            if (restoreBounds) bg.setBounds(0, 0, 0, 0);
             probeCanvas.restoreToCount(save);
             int c = probe.getPixel(2, 2);
             boolean ours = bubbleAlpha.containsKey(bg);
@@ -1407,8 +1488,13 @@ public final class GlassSheetHook {
         GradientDrawable rim = new GradientDrawable();
         boolean round = (shape instanceof GradientDrawable gd && gd.getShape() == GradientDrawable.OVAL)
                 || Math.abs(ch.getWidth() - ch.getHeight()) < 4 * density;
-        if (round) rim.setShape(GradientDrawable.OVAL);
-        else rim.setCornerRadius(ch.getHeight() / 2f);
+        if (round) {
+            rim.setShape(GradientDrawable.OVAL);
+        } else {
+            float rr = topRadius(shape, density);
+            if (rr <= 0f) rr = ch.getHeight() > 56f * density ? 16f * density : ch.getHeight() / 2f;
+            rim.setCornerRadius(rr);
+        }
         rim.setColor(Color.TRANSPARENT);
         rim.setStroke(Math.max(1, Math.round(density)), dark ? 0x40FFFFFF : 0x24000000);
         ch.setForeground(rim);
@@ -1426,6 +1512,10 @@ public final class GlassSheetHook {
             }
         }
         styledSearchPills.clear();
+        for (java.util.Map.Entry<android.widget.TextView, android.content.res.ColorStateList> e : new java.util.HashMap<>(savedHintColors).entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) e.getKey().setHintTextColor(e.getValue());
+        }
+        savedHintColors.clear();
         for (View list : new ArrayList<>(clippedLists)) {
             if (list != null) list.setClipBounds(null);
         }
@@ -1591,12 +1681,33 @@ public final class GlassSheetHook {
             });
         }
 
+        private long lastAssetSweepAt;
+
         void follow(View v) {
             final GlassLook.Damage damage = new GlassLook.Damage();
             android.view.ViewTreeObserver.OnPreDrawListener pre = () -> {
                 if (on()) {
                     try { syncBubbles(); } catch (Throwable t) { ModuleLog.errorOnce(TAG + "⚠️ bubbles sync: " + t); }
                     try { syncClippedLists(); } catch (Throwable ignored) {}
+                    boolean isAsset = assetPickerId != 0 && v.getId() == assetPickerId;
+                    if (isAsset && v.isShown()) {
+                        if (!(v.getBackground() instanceof SheetGlass)) v.setBackground(this);
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastAssetSweepAt >= 180 && v.getWidth() > 0) {
+                            lastAssetSweepAt = now;
+                            try {
+                                int remapped = color;
+                                if (IgThemeEngine.isActive()) {
+                                    try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
+                                }
+                                int w = v.getWidth();
+                                clearInner(v, color, remapped, w, 0);
+                                styleSearchBars(v, remapped, w, 0, false);
+                                styleAssetPickerRows(v, remapped, w, 0);
+                                bubbles(v, remapped, w, 0);
+                            } catch (Throwable ignored) {}
+                        }
+                    }
                 }
                 if (on() && v.getBackground() == this) {
                     boolean shown = v.isShown();

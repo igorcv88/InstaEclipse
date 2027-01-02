@@ -122,20 +122,25 @@ public class UIHookManager {
         return currentActivity;
     }
 
-    /** Activity to show our dialogs on: the one {@code ctx} belongs to (posts, stories and
-     *  highlights opened from a profile run in their own activity above the main one), else the
-     *  main activity, else {@code ctx} itself. */
+    /** Activity to show our dialogs on: the foreground resumed activity (stories, posts and
+     *  highlights opened from a profile run in a ModalActivity above InstagramMainActivity),
+     *  else {@code ctx}'s own Activity, else {@code ctx} itself. */
     public static android.content.Context dialogHost(android.content.Context ctx) {
+        Activity passed = null;
         android.content.Context c = ctx;
         while (c instanceof android.content.ContextWrapper) {
             if (c instanceof Activity a) {
-                if (!a.isFinishing() && !a.isDestroyed()) return a;
+                if (!a.isFinishing() && !a.isDestroyed()) passed = a;
                 break;
             }
+            if (((android.content.ContextWrapper) c).getBaseContext() == c) break;
             c = ((android.content.ContextWrapper) c).getBaseContext();
         }
-        Activity main = currentActivity;
-        return main != null && !main.isFinishing() && !main.isDestroyed() ? main : ctx;
+        Activity top = getLastResumedActivity();
+        if (top != null && !top.isFinishing() && !top.isDestroyed()) {
+            if (passed == null || (passed == currentActivity && top != currentActivity)) return top;
+        }
+        return passed != null ? passed : ctx;
     }
 
     /**

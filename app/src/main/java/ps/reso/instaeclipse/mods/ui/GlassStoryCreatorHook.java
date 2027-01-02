@@ -75,11 +75,11 @@ public final class GlassStoryCreatorHook {
 
     /** Called on activity resume ({@code UIHookManager.setupHooks} / {@code noteResumed}) and live toggles. */
     public static void watchActivity(Activity a) {
-        if (a == null || (!on() && originals.isEmpty())) return;
+        if (a == null || (!on() && !GlassSheetHook.on() && originals.isEmpty())) return;
         try {
             ensureIds(a);
+            if (on() || GlassSheetHook.on()) ComposeToolbarFills.install(a.getClassLoader());
             if (controlsId == 0) return;
-            if (on() && composeViewId != 0) ComposeToolbarFills.install(a.getClassLoader());
             View decor = a.getWindow() == null ? null : a.getWindow().getDecorView();
             if (decor == null) return;
             if (watchedRoots.add(decor)) {
@@ -367,6 +367,26 @@ public final class GlassStoryCreatorHook {
         return max <= min * 2.2f;
     }
 
+    /**
+     * Predicate for opaque dark neutral rounded cards/chips inside Story Creator {@code asset_picker}
+     * Compose views (e.g. Music {@code tab_list_compose_view} pills and Compose Vibes cards).
+     * Leaves selected white pills ("For you"), saturated artwork/accents, and full-sheet layers intact.
+     */
+    static boolean isAssetPickerCardFill(float l, float t, float r, float b, float rx, float ry,
+                                         Paint paint, float density, float viewWidth) {
+        if (paint == null || paint.getStyle() != Paint.Style.FILL
+                || paint.getShader() != null || paint.getColorFilter() != null) return false;
+        int color = paint.getColor();
+        if (Color.alpha(color) < 180) return false;
+        int cr = Color.red(color), cg = Color.green(color), cb = Color.blue(color);
+        if (Math.max(cr, Math.max(cg, cb)) - Math.min(cr, Math.min(cg, cb)) > 48) return false;
+        if (GlassLook.luminance(color | 0xFF000000) >= 0.18f) return false;
+        float w = r - l, h = b - t;
+        if (w < 28f * density || h < 24f * density || h > 190f * density) return false;
+        if (viewWidth > 0f && w >= viewWidth * 0.92f) return false;
+        return Math.min(rx, ry) >= 6f * density;
+    }
+
     /** Accent buttons (recording red, brand blue, green Close Friends) keep Instagram's own fill. */
     static boolean saturated(int color) {
         int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
@@ -376,8 +396,8 @@ public final class GlassStoryCreatorHook {
 
     /**
      * Hooks Jetpack Compose's {@code AndroidComposeView.dispatchDraw} and {@code BaseRecordingCanvas}
-     * shape draws for {@code post_capture_compose_view} so every right-side Story Creator tool
-     * button renders as real refracting glass instead of a flat dark disc.
+     * shape draws for {@code post_capture_compose_view} (and {@code asset_picker} Compose tabs/cards)
+     * so Story Creator tool buttons and Music chips/cards render as real glass instead of flat dark fills.
      */
     private static final class ComposeToolbarFills {
         private static volatile boolean tried;
@@ -388,13 +408,23 @@ public final class GlassStoryCreatorHook {
         private static final RectF rect = new RectF();
         private static final Matrix tmpMatrix = new Matrix();
         private static final float[] tmpVals = new float[9];
+        private static final Paint cardFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private static final Paint cardRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        static {
+            cardFill.setStyle(Paint.Style.FILL);
+            cardFill.setColor(0x26FFFFFF);
+            cardRim.setStyle(Paint.Style.STROKE);
+            cardRim.setColor(0x36FFFFFF);
+        }
 
         private static int depth;
+        private static boolean activeAssetPicker;
         private static boolean drawing;
         private static View activeCompose;
         private static Canvas activeCanvas;
         private static View activeMedia;
         private static float activeDensity;
+        private static float activeWidth;
         private static int logBudget = 3, replaced, kept;
 
         static void install(ClassLoader cl) {
@@ -406,14 +436,18 @@ public final class GlassStoryCreatorHook {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
                         JitGuard.tick(param.method);
-                        if (!on() || Thread.currentThread() != MAIN || !(param.thisObject instanceof View v)) return;
-                        if (!isCreatorCompose(v)) return;
+                        if (Thread.currentThread() != MAIN || !(param.thisObject instanceof View v)) return;
+                        boolean creator = on() && isCreatorCompose(v);
+                        boolean picker = !creator && GlassSheetHook.on() && GlassSheetHook.isInsideAssetPicker(v);
+                        if (!creator && !picker) return;
                         seenComposeViews.add(v);
                         if (depth++ == 0) {
                             activeCompose = v;
                             activeCanvas = (Canvas) param.args[0];
-                            activeMedia = findMedia(v);
+                            activeMedia = creator ? findMedia(v) : null;
+                            activeAssetPicker = picker;
                             activeDensity = v.getResources().getDisplayMetrics().density;
+                            activeWidth = v.getWidth();
                             replaced = kept = 0;
                         }
                         param.setObjectExtra("ie_creator", Boolean.TRUE);
@@ -426,12 +460,13 @@ public final class GlassStoryCreatorHook {
                         if (depth > 0 && --depth == 0) {
                             if (logBudget > 0 && (replaced > 0 || kept > 0)) {
                                 logBudget--;
-                                ModuleLog.line(TAG + "compose toolbar: " + replaced + " button fill(s) drawn as glass, "
-                                        + kept + " left as is");
+                                ModuleLog.line(TAG + (activeAssetPicker ? "asset picker compose: " : "compose toolbar: ")
+                                        + replaced + " fill(s) drawn as glass, " + kept + " left as is");
                             }
                             activeCompose = null;
                             activeCanvas = null;
                             activeMedia = null;
+                            activeAssetPicker = false;
                         }
                     }
                 });
@@ -448,6 +483,13 @@ public final class GlassStoryCreatorHook {
                         if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
                         JitGuard.tick(param.method);
                         Object[] a = param.args;
+                        if (activeAssetPicker) {
+                            if (swapAssetCard((Canvas) param.thisObject, (Float) a[0], (Float) a[1],
+                                    (Float) a[2], (Float) a[3], (Float) a[4], (Float) a[5], (Paint) a[6])) {
+                                param.setResult(null);
+                            }
+                            return;
+                        }
                         if (swap((Canvas) param.thisObject, (Float) a[0], (Float) a[1], (Float) a[2],
                                 (Float) a[3], (Float) a[4], (Float) a[5], true, (Paint) a[6])) {
                             param.setResult(null);
@@ -459,7 +501,7 @@ public final class GlassStoryCreatorHook {
                 XposedBridge.hookMethod(dc, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
+                        if (depth == 0 || drawing || activeAssetPicker || Thread.currentThread() != MAIN) return;
                         JitGuard.tick(param.method);
                         Object[] a = param.args;
                         float cx = (Float) a[0], cy = (Float) a[1], rad = (Float) a[2];
@@ -474,7 +516,7 @@ public final class GlassStoryCreatorHook {
                 XposedBridge.hookMethod(dov, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
+                        if (depth == 0 || drawing || activeAssetPicker || Thread.currentThread() != MAIN) return;
                         JitGuard.tick(param.method);
                         Object[] a = param.args;
                         float l = (Float) a[0], t = (Float) a[1], r = (Float) a[2], b = (Float) a[3];
@@ -489,7 +531,7 @@ public final class GlassStoryCreatorHook {
                 XposedBridge.hookMethod(rt, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
-                        if (depth == 0 || drawing || Thread.currentThread() != MAIN) return;
+                        if (depth == 0 || drawing || activeAssetPicker || Thread.currentThread() != MAIN) return;
                         JitGuard.tick(param.method);
                         Object[] a = param.args;
                         float l = (Float) a[0], t = (Float) a[1], r = (Float) a[2], b = (Float) a[3];
@@ -504,6 +546,26 @@ public final class GlassStoryCreatorHook {
             } catch (Throwable t) {
                 ModuleLog.error(TAG + "⚠️ compose toolbar fills: " + t);
             }
+        }
+
+        private static boolean swapAssetCard(Canvas c, float l, float t, float r, float b,
+                                             float rx, float ry, Paint paint) {
+            if (!isAssetPickerCardFill(l, t, r, b, rx, ry, paint, activeDensity, activeWidth)) return false;
+            replaced++;
+            drawing = true;
+            try {
+                float stroke = Math.max(1f, activeDensity * 0.75f);
+                cardRim.setStrokeWidth(stroke);
+                float half = stroke / 2f;
+                IgColorRemapEngine.withBypass(() -> {
+                    c.drawRoundRect(l, t, r, b, rx, ry, cardFill);
+                    c.drawRoundRect(l + half, t + half, r - half, b - half,
+                            Math.max(0f, rx - half), Math.max(0f, ry - half), cardRim);
+                });
+            } finally {
+                drawing = false;
+            }
+            return true;
         }
 
         private static boolean isCreatorCompose(View v) {

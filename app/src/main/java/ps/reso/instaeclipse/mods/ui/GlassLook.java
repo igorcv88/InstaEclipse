@@ -405,9 +405,9 @@ public final class GlassLook {
     public static android.graphics.drawable.GradientDrawable glassSearchPill(float density, boolean dark, float radiusPx) {
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
         g.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
-        g.setColor(dark ? 0x1EFFFFFF : 0x14000000);
+        g.setColor(dark ? 0x4D000000 : 0x18000000);
         g.setCornerRadius(Math.max(0f, radiusPx));
-        g.setStroke(Math.max(1, Math.round(density * 0.75f)), dark ? 0x33FFFFFF : 0x22000000);
+        g.setStroke(Math.max(1, Math.round(density * 0.75f)), dark ? 0x38FFFFFF : 0x24000000);
         return g;
     }
 

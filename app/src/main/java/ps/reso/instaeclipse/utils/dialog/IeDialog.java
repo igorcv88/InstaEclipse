@@ -50,13 +50,14 @@ public class IeDialog {
     private Runnable onClose;
 
     public IeDialog(Context c) {
-        Context a = c;
+        boolean inApp = ps.reso.instaeclipse.BuildConfig.APPLICATION_ID.equals(c.getPackageName());
+        Context resolved = inApp ? c : ps.reso.instaeclipse.mods.ui.UIHookManager.dialogHost(c);
+        Context a = resolved;
         while (!(a instanceof Activity) && a instanceof android.content.ContextWrapper w && w.getBaseContext() != null)
             a = w.getBaseContext();
-        ctx = a instanceof Activity ? a : c;
+        ctx = a instanceof Activity ? a : resolved;
         d = ctx.getResources().getDisplayMetrics().density;
         boolean night = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        boolean inApp = ps.reso.instaeclipse.BuildConfig.APPLICATION_ID.equals(ctx.getPackageName());
         glass = !inApp && android.os.Build.VERSION.SDK_INT >= 31
                 && (ps.reso.instaeclipse.utils.feature.FeatureFlags.glassSheets
                 || ps.reso.instaeclipse.utils.feature.FeatureFlags.glassMenus);

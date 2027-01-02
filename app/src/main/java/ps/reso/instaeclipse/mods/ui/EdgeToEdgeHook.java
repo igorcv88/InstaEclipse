@@ -1163,7 +1163,10 @@ public final class EdgeToEdgeHook {
             moved |= setTop(bar, by);
             // Instagram may set its own padding again: then ours comes on top of that one.
             if (appBar.getPaddingTop() != padding + given) padding = appBar.getPaddingTop();
-            if (appBar.getPaddingTop() != padding + by && may(appBar, "top padding", appBar.getPaddingTop(), padding + by)) {
+            int oldPad = appBar.getPaddingTop();
+            if (oldPad != padding + by && may(appBar, "top padding", oldPad, padding + by)) {
+                int added = (padding + by) - oldPad;
+                if (added > 0) GlassPinnedBar.absorbHeaderPadding(appBar, bar, added);
                 appBar.setPadding(appBar.getPaddingLeft(), padding + by, appBar.getPaddingRight(), appBar.getPaddingBottom());
                 given = by;
                 moved = true;

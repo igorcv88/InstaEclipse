@@ -38,6 +38,13 @@ final class GlassDrops {
     /** Draws them on {@code host}'s canvas, for the buttons inside {@code row}. */
     @TargetApi(31)
     void draw(Canvas c, View host, View row, int colour, boolean dark, GlassConfig.Params p) {
+        draw(c, host, row, colour, dark, p, null);
+    }
+
+    /** Same as {@link #draw}, using {@code source} as the backdrop when the page behind {@code host} is clipped. */
+    @TargetApi(31)
+    void draw(Canvas c, View host, View row, int colour, boolean dark, GlassConfig.Params p,
+              GlassPane.Behind source) {
         buttons.clear();
         collect(row, 0);
         if (buttons.isEmpty()) return;
@@ -54,7 +61,7 @@ final class GlassDrops {
         if (r <= 0) return;
         for (int i = 0; i < x.length; i++) {
             drop.set(x[i] - r, y[i] - r, x[i] + r, y[i] + r);
-            piece(c, host, buttons.get(i), r, colour, dark, p);
+            piece(c, host, buttons.get(i), r, colour, dark, p, source);
         }
     }
 
@@ -92,12 +99,14 @@ final class GlassDrops {
     }
 
     @TargetApi(31)
-    private void piece(Canvas c, View host, View owner, float r, int colour, boolean dark, GlassConfig.Params p) {
+    private void piece(Canvas c, View host, View owner, float r, int colour, boolean dark,
+                       GlassConfig.Params p, GlassPane.Behind source) {
         drop.round(area);
         if (!rawFailed && GlassLook.needsBackdrop(p) && p.style != GlassConfig.Style.SOLID) {
             GlassPane pane = panes.computeIfAbsent(owner, k -> new GlassPane("top_button"));
             if (p.shadow > 0) GlassLook.shadow(c, drop, r, density, dark, p);
-            if (pane.draw(c, host, area, r, density, colour, dark, p, 0f, (rc, ox, oy, w, h) -> behind(rc, host, ox, oy))) {
+            if (pane.draw(c, host, area, r, density, colour, dark, p, 0f,
+                    (rc, ox, oy, w, h) -> behind(rc, host, ox, oy, source))) {
                 if (!GlassLook.usesLens(p)) {
                     GlassConfig.Params.Builder flat = p.toBuilder();
                     flat.shadow = 0; // already drawn
@@ -111,7 +120,7 @@ final class GlassDrops {
 
     /** What lies behind the bar, recorded once for all its buttons. */
     @TargetApi(31)
-    private void behind(RecordingCanvas rc, View host, float ox, float oy) {
+    private void behind(RecordingCanvas rc, View host, float ox, float oy, GlassPane.Behind source) {
         int m = Math.round(GlassLook.MARGIN_DP * density);
         RenderNode raw = (RenderNode) rawNode;
         if (raw == null) rawNode = raw = new RenderNode("ie_top_buttons_behind");
@@ -121,7 +130,11 @@ final class GlassDrops {
             raw.setPosition(0, 0, w, h);
             RecordingCanvas r = raw.beginRecording(w, h);
             try {
-                GlassLook.drawBehindPath(r, host, loc[0] - m, loc[1] - m, w, h, other);
+                if (source != null) {
+                    source.draw(r, loc[0] - m, loc[1] - m, w, h);
+                } else {
+                    GlassLook.drawBehindPath(r, host, loc[0] - m, loc[1] - m, w, h, other);
+                }
             } catch (Throwable t) {
                 rawFailed = true;
                 ModuleLog.error("(InstaEclipse | GlassDrops) behind the bar: " + t);

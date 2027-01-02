@@ -58,6 +58,8 @@ public class UIHookManager {
         try {
             ps.reso.instaeclipse.mods.ui.GlassSheetHook.watchActivity(a);
             ps.reso.instaeclipse.mods.ui.GlassMenuHook.watchActivity(a);
+            if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassStoryCreatorHook"))
+                ps.reso.instaeclipse.mods.ui.GlassStoryCreatorHook.watchActivity(a);
             // Glass call screen: the call activity and the minimised call pill over Instagram.
             ps.reso.instaeclipse.mods.ui.GlassCallHook.watchActivity(a);
         } catch (Throwable ignored) {}
@@ -216,6 +218,8 @@ public class UIHookManager {
         if (!ps.reso.instaeclipse.Xposed.Module.skip("FullScreenStoryHook")) ps.reso.instaeclipse.mods.media.FullScreenStoryHook.watchActivity(activity);
         // Glass story reply bar: the reply pill and buttons under a story.
         if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassStoryBarHook")) ps.reso.instaeclipse.mods.ui.GlassStoryBarHook.watchActivity(activity);
+        // Glass story creator: post-capture toolbar buttons and neutral share shortcuts.
+        if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassStoryCreatorHook")) ps.reso.instaeclipse.mods.ui.GlassStoryCreatorHook.watchActivity(activity);
         // Glass pop-up menus: small menus that open next to a button.
         if (!ps.reso.instaeclipse.Xposed.Module.skip("GlassMenuHook")) ps.reso.instaeclipse.mods.ui.GlassMenuHook.watchActivity(activity);
 

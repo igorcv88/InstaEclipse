@@ -397,6 +397,20 @@ public final class GlassLook {
         return GlassLens.create();
     }
 
+    /**
+     * Unified etched-in-glass search pill for glass sheet surfaces (Mention, Stickers, Music, Share).
+     * Semitranslucent with a delicate hairline rim so it reads as printed into the glass rather than
+     * an opaque grey box or an AMOLED black pill.
+     */
+    public static android.graphics.drawable.GradientDrawable glassSearchPill(float density, boolean dark, float radiusPx) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+        g.setColor(dark ? 0x1EFFFFFF : 0x14000000);
+        g.setCornerRadius(Math.max(0f, radiusPx));
+        g.setStroke(Math.max(1, Math.round(density * 0.75f)), dark ? 0x33FFFFFF : 0x22000000);
+        return g;
+    }
+
     /** Builds the chained RenderEffect (blur + optical lens OR blur + vibrancy) for {@code p}. */
     @android.annotation.TargetApi(31)
     public static RenderEffect effect(GlassConfig.Params p, float density, Object lens) {

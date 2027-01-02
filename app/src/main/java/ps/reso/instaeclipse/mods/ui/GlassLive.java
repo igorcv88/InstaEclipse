@@ -73,7 +73,10 @@ public final class GlassLive {
                     try {
                         if (FeatureFlags.glassSheets) GlassSheetHook.watchActivity(a);
                         if (FeatureFlags.glassTopBar || FeatureFlags.glassExploreBar || FeatureFlags.glassProfileBar) GlassTopBarHook.watchActivity(a);
-                        if (FeatureFlags.glassStoryBar) GlassStoryBarHook.watchActivity(a);
+                        if (FeatureFlags.glassStoryBar) {
+                            GlassStoryBarHook.watchActivity(a);
+                            GlassStoryCreatorHook.watchActivity(a);
+                        }
                         GlassCallHook.watchActivity(a);
                         if (FeatureFlags.glassMenus) GlassMenuHook.watchActivity(a);
                         if (FeatureFlags.glassChats || FeatureFlags.glassChatBubbles) GlassChatHook.watchActivity(a);

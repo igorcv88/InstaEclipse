@@ -313,7 +313,7 @@ public final class InlineDownloadButtons {
             if (w.getBaseContext() == c) break;
             c = w.getBaseContext();
         }
-        android.app.Activity a = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+        android.app.Activity a = ps.reso.instaeclipse.mods.ui.UIHookManager.getLastResumedActivity();
         return a != null ? a : v.getContext();
     }
 

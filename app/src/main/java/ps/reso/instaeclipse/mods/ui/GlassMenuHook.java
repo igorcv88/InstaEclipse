@@ -314,6 +314,59 @@ public final class GlassMenuHook {
         });
     }
 
+    /**
+     * Applies sheet/menu liquid glass to an in-Instagram {@code IeDialog} card (e.g. Story "View mentions").
+     * Samples the host Activity content for full AGSL lens refraction when no SurfaceView covers it,
+     * and falls back to Android 12+ cross-window blur so SurfaceView Story videos blur cleanly too.
+     */
+    public static boolean styleDialog(android.app.Dialog dialog, View card, int color, float radius, float density) {
+        if (dialog == null || card == null || Build.VERSION.SDK_INT < 31) return false;
+        if (!on() && !GlassSheetHook.on()) return false;
+        try {
+            Drawable original = card.getBackground();
+            MenuGlass glass = new MenuGlass(color, radius, original, density);
+            glass.dialogGlass = true;
+            card.setBackground(glass);
+            if (card.getOutlineProvider() == ViewOutlineProvider.BACKGROUND) card.setClipToOutline(true);
+            android.view.Window w = dialog.getWindow();
+            if (w != null) w.setDimAmount(0.32f);
+            Activity host = GlassChatHook.activityOf(dialog.getContext());
+            if (host == null) host = UIHookManager.getCurrentActivity();
+            final Activity hostActivity = host;
+            card.post(() -> {
+                if (!dialog.isShowing() || !card.isAttachedToWindow() || card.getBackground() != glass) return;
+                if (!on() && !GlassSheetHook.on()) return;
+                View content = hostActivity != null && hostActivity.getWindow() != null
+                        ? hostActivity.getWindow().findViewById(android.R.id.content) : null;
+                boolean canRefract = content != null && content.isAttachedToWindow() && content.isShown()
+                        && content.getRootView() != card.getRootView() && !hasVisibleSurfaceView(content, 0);
+                if (canRefract) {
+                    glass.profileSource(card, content);
+                    card.invalidate();
+                    GlassProbe.record("dialog", card, content);
+                } else {
+                    try { attachBlur(card, glass); } catch (Throwable ignored) {}
+                    card.invalidate();
+                }
+            });
+            return true;
+        } catch (Throwable t) {
+            ModuleLog.errorOnce(TAG + "⚠️ dialog glass: " + t);
+            return false;
+        }
+    }
+
+    private static boolean hasVisibleSurfaceView(View v, int depth) {
+        if (v == null || depth > 24 || v.getVisibility() != View.VISIBLE || v.getAlpha() <= 0.01f) return false;
+        if (v instanceof SurfaceView && v.getWidth() > 0 && v.getHeight() > 0) return true;
+        if (v instanceof ViewGroup g) {
+            for (int i = 0, n = g.getChildCount(); i < n; i++) {
+                if (hasVisibleSurfaceView(g.getChildAt(i), depth + 1)) return true;
+            }
+        }
+        return false;
+    }
+
     private static void prepare(PopupWindow pw) {
         synchronized (styled) { if (styled.containsKey(pw)) return; }
         View content = pw.getContentView();
@@ -538,6 +591,7 @@ public final class GlassMenuHook {
         private boolean blurEnabled;
         private GlassTopBarHook.TopGlass local;
         private GlassSheetHook.SheetGlass profile;
+        boolean dialogGlass;
 
         void profileSource(View host, View content) {
             profile = new GlassSheetHook.SheetGlass(host, color, radius, original, density);
@@ -575,7 +629,7 @@ public final class GlassMenuHook {
             if (v != null && v.isAttachedToWindow()) v.invalidate();
         }
 
-        private boolean on() { return GlassMenuHook.on(); }
+        private boolean on() { return dialogGlass ? (GlassMenuHook.on() || GlassSheetHook.on()) : GlassMenuHook.on(); }
 
         @Override
         protected void onBoundsChange(Rect b) {

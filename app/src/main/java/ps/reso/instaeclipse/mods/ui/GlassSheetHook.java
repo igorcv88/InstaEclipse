@@ -57,6 +57,8 @@ public final class GlassSheetHook {
     private static final Map<View, Drawable> bubbleRims = new WeakHashMap<>();
     private static int storyRootId;
     private static int actionId, optionId, saveId, storyListId, sheetId, outerId, dimmerId, rootClipsId, clipsPagerId, clipsVideoId;
+    static int assetPickerId, stickerCategoryTileId, trackContainerId;
+    static int searchRowId, rowSearchEditId, searchEditId, searchBoxId, searchBarContainerId, searchBarRowId, assetSearchInputRowId;
     private static final int[] chainIds = new int[CHAIN.length];
     private static boolean bubbleLogged, bubbleFailLogged;
     private static boolean idsResolved, logged, clearedLogged, blurFailLogged, softwareLogged;
@@ -98,6 +100,16 @@ public final class GlassSheetHook {
                 rootClipsId = a.getResources().getIdentifier("root_clips_layout", "id", pkg);
                 clipsPagerId = a.getResources().getIdentifier("clips_viewer_view_pager", "id", pkg);
                 clipsVideoId = a.getResources().getIdentifier("clips_video_container", "id", pkg);
+                assetPickerId = a.getResources().getIdentifier("asset_picker", "id", pkg);
+                stickerCategoryTileId = a.getResources().getIdentifier("sticker_category_card_tile", "id", pkg);
+                trackContainerId = a.getResources().getIdentifier("track_container", "id", pkg);
+                searchRowId = a.getResources().getIdentifier("search_row", "id", pkg);
+                rowSearchEditId = a.getResources().getIdentifier("row_search_edit_text", "id", pkg);
+                searchEditId = a.getResources().getIdentifier("search_edit_text", "id", pkg);
+                searchBoxId = a.getResources().getIdentifier("search_box", "id", pkg);
+                searchBarContainerId = a.getResources().getIdentifier("search_bar_container", "id", pkg);
+                searchBarRowId = a.getResources().getIdentifier("search_bar_row", "id", pkg);
+                assetSearchInputRowId = a.getResources().getIdentifier("asset_search_input_row", "id", pkg);
                 for (int i = 0; i < CHAIN.length; i++) chainIds[i] = a.getResources().getIdentifier(CHAIN[i], "id", pkg);
                 idsResolved = true;
             }
@@ -597,8 +609,9 @@ public final class GlassSheetHook {
     /** Visible-tree walk for outer sheet containers; never walks into one (sheets hold long lists). */
     private static void scan(View v, List<View> out, int depth) {
         if (depth > 40) return;
-        // Kept while hidden too: the main activity's container sits GONE until a sheet opens.
+        // Kept while hidden too: the main activity's container and Story Creator asset_picker sit GONE until opened.
         if (v.getId() == outerId && isOuter(v)) { out.add(v); return; }
+        if (assetPickerId != 0 && v.getId() == assetPickerId) { out.add(v); return; }
         if (v.getVisibility() == View.GONE) return;
         if (v instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) scan(g.getChildAt(i), out, depth + 1);
     }
@@ -616,6 +629,7 @@ public final class GlassSheetHook {
     /** The sheet inside an outer container: the {@code layout_container_bottom_sheet} child, or the
      *  child holding the inner {@code bottom_sheet_container} when the id was renamed. */
     private static View sheetIn(View outer) {
+        if (assetPickerId != 0 && outer.getId() == assetPickerId) return outer;
         if (!(outer instanceof ViewGroup g)) return null;
         View renamed = null;
         for (int i = 0; i < g.getChildCount(); i++) {
@@ -784,7 +798,8 @@ public final class GlassSheetHook {
                 int c = fillColor(bg);
                 if (c != 0 && Color.alpha(c) > 0) { carrier = v; color = c; break; }
             }
-            if (carrier == null) {
+            boolean assetPicker = assetPickerId != 0 && sheet.getId() == assetPickerId;
+            if (carrier == null && !assetPicker) {
                 // Newer sheets (the share sheet on IG 460) paint the fill on an unnamed child
                 // further down: take the first full-width plain fill near the sheet's top.
                 View found = findFill(sheet, sheet.getWidth(), 0);
@@ -810,9 +825,16 @@ public final class GlassSheetHook {
             }
             View story = storyRootId == 0 ? null : sheet.getRootView().findViewById(storyRootId);
             View storyList = storyListId == 0 ? null : sheet.findViewById(storyListId);
-            boolean storyMenu = story != null && story.isShown() && sheet.getHeight() > 0
+            boolean storyMenu = !assetPicker && story != null && story.isShown() && sheet.getHeight() > 0
                     && sheet.getHeight() < sheet.getRootView().getHeight() * .8f;
-            if (storyMenu && carrier == null && sheet.getWidth() > 0) {
+            if (assetPicker && carrier == null && sheet.getWidth() > 0) {
+                float density = sheet.getResources().getDisplayMetrics().density;
+                Drawable bg = sheet.getBackground();
+                int sampled = bg == null ? 0 : GlassMenuHook.sampleColor(bg, Math.max(64, sheet.getWidth()), Math.max(64, sheet.getHeight()));
+                carrier = sheet;
+                color = Color.alpha(sampled) >= 160 ? (sampled | 0xFF000000) : 0xFF1C1F24;
+                fallbackRadius = bg != null && topRadius(bg, density) > 0 ? topRadius(bg, density) : 24f * density;
+            } else if (storyMenu && carrier == null && sheet.getWidth() > 0) {
                 carrier = sheet;
                 color = 0xff20252b;
                 fallbackRadius = 24 * sheet.getResources().getDisplayMetrics().density;
@@ -836,8 +858,9 @@ public final class GlassSheetHook {
                 else if (carrier.isShown()) glass.onLayoutChanged(carrier);
             } else {
                 float density = carrier.getResources().getDisplayMetrics().density;
-                float r = carrier.getBackground() == null && fallbackRadius > 0
-                        ? fallbackRadius : topRadius(carrier.getBackground(), density);
+                float r = topRadius(carrier.getBackground(), density);
+                if (r <= 0f && fallbackRadius > 0f) r = fallbackRadius;
+                if (r <= 0f && assetPicker) r = 24f * density;
                 glass = new SheetGlass(carrier, color, r,
                         carrier.getBackground(), density);
                 carrier.setBackground(glass);
@@ -861,7 +884,10 @@ public final class GlassSheetHook {
                     clearStoryCards(sheet, sheet.getWidth(), 0);
                 }
             }
+            styleSearchBars(carrier, remapped, carrier.getWidth(), 0, false);
+            if (assetPicker) styleAssetPickerRows(carrier, remapped, carrier.getWidth(), 0);
             bubbles(carrier, remapped, carrier.getWidth(), 0);
+            clipListsAboveFooters(carrier, carrier.getWidth(), 0);
             if (dumps < 3 && carrier.getHeight() > 0) {
                 dumps++;
                 StringBuilder sb = new StringBuilder();
@@ -1024,6 +1050,244 @@ public final class GlassSheetHook {
                 && Math.abs(Color.blue(a) - Color.blue(b)) <= 6;
     }
 
+    private static final class SavedSearchPill {
+        final Drawable original;
+        final android.content.res.ColorStateList tint;
+        final Drawable applied;
+        SavedSearchPill(Drawable original, android.content.res.ColorStateList tint, Drawable applied) {
+            this.original = original;
+            this.tint = tint;
+            this.applied = applied;
+        }
+    }
+
+    private static final Map<View, SavedSearchPill> styledSearchPills = new WeakHashMap<>();
+    private static final Map<android.widget.TextView, android.content.res.ColorStateList> savedHintColors = new WeakHashMap<>();
+    private static final Set<View> clippedLists = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<View, Integer> trackedFooterLists = new WeakHashMap<>();
+
+    /** True when {@code v} lives inside an active glass sheet or Story Creator asset picker. */
+    static boolean isInsideGlassSheet(View v) {
+        if (!on() || v == null) return false;
+        android.view.ViewParent p = v.getParent();
+        for (int i = 0; i < 16 && p instanceof View pv; i++, p = pv.getParent()) {
+            if (pv.getBackground() instanceof SheetGlass) return true;
+            int id = pv.getId();
+            if ((assetPickerId != 0 && id == assetPickerId) || (sheetId != 0 && id == sheetId)) return true;
+        }
+        return false;
+    }
+
+    /** True when {@code v} lives inside Story Creator's {@code asset_picker} (Stickers / Music). */
+    static boolean isInsideAssetPicker(View v) {
+        if (!on() || v == null || assetPickerId == 0) return false;
+        android.view.ViewParent p = v.getParent();
+        for (int i = 0; i < 16 && p instanceof View pv; i++, p = pv.getParent()) {
+            if (pv.getId() == assetPickerId) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Applies the unified etched-in-glass search pill to search bars inside any glass sheet
+     * (Mention picker, Stickers picker, Music picker, Share sheet, etc.) and strips opaque neutral
+     * wrappers around them so no grey or AMOLED box sits over the glass.
+     */
+    static void styleSearchBars(View v, int sheetColor, int width, int depth, boolean insideStyledRow) {
+        if (!(v instanceof ViewGroup g) || depth > 12 || width <= 0) return;
+        float density = v.getResources().getDisplayMetrics().density;
+        boolean dark = GlassLook.luminance(sheetColor | 0xFF000000) < 0.5f;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (ch.getVisibility() != View.VISIBLE) continue;
+            int id = ch.getId();
+            boolean isWrapper = (searchBarContainerId != 0 && id == searchBarContainerId)
+                    || (searchBarRowId != 0 && id == searchBarRowId)
+                    || (assetSearchInputRowId != 0 && id == assetSearchInputRowId)
+                    || ch.getClass().getSimpleName().equals("IgdsInlineSearchBox");
+            if (isWrapper && ch.getBackground() != null && !(ch.getBackground() instanceof SheetGlass)) {
+                if (!clearedInner.containsKey(ch)) clearedInner.put(ch, ch.getBackground());
+                ch.setBackground(null);
+            }
+            boolean isRow = (searchRowId != 0 && id == searchRowId);
+            boolean isEditPill = (rowSearchEditId != 0 && id == rowSearchEditId)
+                    || (searchEditId != 0 && id == searchEditId)
+                    || (searchBoxId != 0 && id == searchBoxId);
+            boolean pillSized = ch.getWidth() >= width * 0.55f
+                    && ch.getHeight() >= Math.round(26f * density)
+                    && ch.getHeight() <= Math.round(64f * density);
+            boolean styledHere = insideStyledRow;
+            if (!insideStyledRow && pillSized && (isRow || isEditPill)) {
+                applyGlassSearchPill(ch, density, dark);
+                styledHere = true;
+            } else if (insideStyledRow && isEditPill) {
+                if (ch.getBackground() != null) {
+                    SavedSearchPill existing = styledSearchPills.get(ch);
+                    if (existing == null || ch.getBackground() != existing.applied) {
+                        if (!clearedInner.containsKey(ch)) clearedInner.put(ch, ch.getBackground());
+                        ch.setBackground(null);
+                        ch.setBackgroundTintList(null);
+                    }
+                }
+                if (dark) liftSearchHint(ch);
+            }
+            styleSearchBars(ch, sheetColor, width, depth + 1, styledHere);
+        }
+    }
+
+    private static void applyGlassSearchPill(View v, float density, boolean dark) {
+        SavedSearchPill saved = styledSearchPills.get(v);
+        if (saved == null || v.getBackground() != saved.applied) {
+            Drawable orig = saved != null ? saved.original : v.getBackground();
+            android.content.res.ColorStateList origTint = saved != null ? saved.tint : v.getBackgroundTintList();
+            Drawable pill = GlassLook.glassSearchPill(density, dark, v.getHeight() / 2f);
+            styledSearchPills.put(v, new SavedSearchPill(orig, origTint, pill));
+            v.setBackgroundTintList(null);
+            v.setBackground(pill);
+        }
+        if (dark) liftSearchHint(v);
+    }
+
+    private static void liftSearchHint(View v) {
+        if (v instanceof android.widget.TextView tv) {
+            if (!savedHintColors.containsKey(tv)) savedHintColors.put(tv, tv.getHintTextColors());
+            tv.setHintTextColor(0xC2FFFFFF);
+            Drawable[] cds = tv.getCompoundDrawablesRelative();
+            for (Drawable d : cds) {
+                if (d != null) d.mutate().setTint(0xC2FFFFFF);
+            }
+        } else if (v instanceof ViewGroup g) {
+            for (int i = 0; i < g.getChildCount(); i++) liftSearchHint(g.getChildAt(i));
+        }
+    }
+
+    /**
+     * Softens opaque full-width selected rows inside Story Creator {@code asset_picker}
+     * (e.g. a clicked Music track {@code track_container}) into a translucent glass selection highlight
+     * so tapping a song never reverts the row into an opaque grey strip.
+     */
+    static void styleAssetPickerRows(View v, int sheetColor, int width, int depth) {
+        if (!(v instanceof ViewGroup g) || depth > 18 || width <= 0) return;
+        float density = v.getResources().getDisplayMetrics().density;
+        boolean dark = GlassLook.luminance(sheetColor | 0xFF000000) < 0.5f;
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View ch = g.getChildAt(i);
+            if (ch.getVisibility() != View.VISIBLE) continue;
+            boolean isTrack = trackContainerId != 0 && ch.getId() == trackContainerId;
+            boolean rowSized = ch.getWidth() >= width * 0.85f
+                    && ch.getHeight() >= Math.round(40f * density)
+                    && ch.getHeight() <= Math.round(110f * density);
+            Drawable bg = ch.getBackground();
+            if ((isTrack || rowSized) && bg != null && !(bg instanceof SheetGlass)
+                    && !styledSearchPills.containsKey(ch)) {
+                Drawable shape = shapeOf(bg);
+                int c = fillColor(shape);
+                if (c == 0) c = GlassMenuHook.sampleColor(bg, Math.max(32, ch.getWidth()), Math.max(32, ch.getHeight()));
+                if (c != 0 && Color.alpha(c) >= 180 && neutralNear(c, ANY_NEUTRAL)
+                        && GlassLook.luminance(c | 0xFF000000) < 0.25f) {
+                    bg.mutate();
+                    shape = shapeOf(bg);
+                    int glassHighlight = dark ? 0x26FFFFFF : 0x16000000;
+                    if (shape instanceof GradientDrawable gd) {
+                        if (!bubbleOriginal.containsKey(gd)) bubbleOriginal.put(gd, c);
+                        gd.setColor(glassHighlight);
+                    } else if (shape instanceof ColorDrawable cd) {
+                        if (!bubbleOriginal.containsKey(cd)) bubbleOriginal.put(cd, c);
+                        cd.setColor(glassHighlight);
+                    } else {
+                        if (!bubbleAlpha.containsKey(bg)) bubbleAlpha.put(bg, bg.getAlpha());
+                        if (bg.getAlpha() != 64) bg.setAlpha(64);
+                    }
+                }
+            }
+            styleAssetPickerRows(ch, sheetColor, width, depth + 1);
+        }
+    }
+
+    /**
+     * Prevents a scrolling list inside a glass sheet (e.g. collapsed Story Mention picker) from
+     * painting rows behind overlapping sticky bottom footer controls whose opaque background was
+     * cleared for glass continuity.
+     */
+    static void clipListsAboveFooters(View v, int sheetWidth, int depth) {
+        if (!(v instanceof ViewGroup g) || depth > 8 || sheetWidth <= 0) return;
+        float density = v.getResources().getDisplayMetrics().density;
+        int n = g.getChildCount();
+        for (int i = 0; i < n; i++) {
+            View ch = g.getChildAt(i);
+            if (ch.getVisibility() != View.VISIBLE) continue;
+            if (isScrollingList(ch) && ch.getWidth() >= sheetWidth * 0.85f
+                    && ch.getHeight() >= Math.round(120f * density)) {
+                updateListFooterClip(g, i, ch, sheetWidth);
+                continue;
+            }
+            clipListsAboveFooters(ch, sheetWidth, depth + 1);
+        }
+    }
+
+    private static void updateListFooterClip(ViewGroup parent, int listIndex, View list, int sheetWidth) {
+        int clipBottom = overlappingFooterTop(parent, listIndex, list, sheetWidth);
+        if (clipBottom > 0 && clipBottom < list.getHeight()) {
+            Rect cur = list.getClipBounds();
+            if (cur == null || cur.left != 0 || cur.top != 0
+                    || cur.right != list.getWidth() || cur.bottom != clipBottom) {
+                list.setClipBounds(new Rect(0, 0, list.getWidth(), clipBottom));
+            }
+            clippedLists.add(list);
+            trackedFooterLists.put(list, sheetWidth);
+        } else if (clippedLists.remove(list)) {
+            list.setClipBounds(null);
+        }
+    }
+
+    /** Refreshes footer-overlap clips each pre-draw while a sheet slides and translates its sticky footer. */
+    static void syncClippedLists() {
+        if (trackedFooterLists.isEmpty()) return;
+        for (java.util.Iterator<Map.Entry<View, Integer>> it = trackedFooterLists.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<View, Integer> e = it.next();
+            View list = e.getKey();
+            if (list == null || !list.isAttachedToWindow()) { it.remove(); continue; }
+            if (!list.isShown() || !(list.getParent() instanceof ViewGroup parent)) continue;
+            int idx = parent.indexOfChild(list);
+            if (idx >= 0) updateListFooterClip(parent, idx, list, e.getValue());
+        }
+    }
+
+    private static boolean isScrollingList(View v) {
+        return v instanceof android.widget.AbsListView
+                || v.getClass().getSimpleName().endsWith("RecyclerView");
+    }
+
+    /**
+     * Local Y inside {@code list} where the topmost overlapping bottom-anchored footer begins, or -1.
+     * Accounts for {@link View#getTranslationY()} because collapsed sheets translate their sticky
+     * footer upward over the full-height RecyclerView.
+     */
+    static int overlappingFooterTop(ViewGroup parent, int listIndex, View list, int sheetWidth) {
+        int listHeight = list.getHeight();
+        if (listHeight <= 0) return -1;
+        float density = list.getResources().getDisplayMetrics().density;
+        int listLayoutTop = list.getTop();
+        int listTop = listLayoutTop + Math.round(list.getTranslationY());
+        int listBottom = listTop + listHeight;
+        int minVisualTop = listTop + Math.round(48f * density);
+        int minTop = Integer.MAX_VALUE;
+        for (int j = listIndex + 1; j < parent.getChildCount(); j++) {
+            View s = parent.getChildAt(j);
+            if (s.getVisibility() != View.VISIBLE || isScrollingList(s)) continue;
+            int sh = s.getHeight();
+            if (sh <= 0 || sh >= listHeight * 0.45f || s.getWidth() < sheetWidth * 0.85f) continue;
+            // Only bottom-anchored footers (their layout position sits in the lower half of the list).
+            if (s.getBottom() < listLayoutTop + listHeight / 2 || s.getBottom() > listLayoutTop + listHeight + 8) continue;
+            int st = s.getTop() + Math.round(s.getTranslationY());
+            int sb = st + sh;
+            if (st >= minVisualTop && st < listBottom && sb <= listBottom + 8) {
+                minTop = Math.min(minTop, st);
+            }
+        }
+        return minTop == Integer.MAX_VALUE ? -1 : minTop - listTop;
+    }
+
     /**
      * Glass bubbles: the search pill and the round buttons Instagram puts on a sheet (search row,
      * create group, share/copy link/add to story circles) keep their own opaque fill, which shows
@@ -1031,14 +1295,18 @@ public final class GlassSheetHook {
      * pill with a rim, like the iOS app; coloured ones (WhatsApp, Meta AI) are left alone.
      */
     private static void bubbles(View v, int sheetColor, int width, int depth) {
-        if (!(v instanceof ViewGroup g) || depth > 14 || width <= 0) return;
+        if (!(v instanceof ViewGroup g) || depth > 20 || width <= 0) return;
         float density = v.getResources().getDisplayMetrics().density;
         for (int i = 0; i < g.getChildCount(); i++) {
             View ch = g.getChildAt(i);
             if (ch.getVisibility() != View.VISIBLE) continue;
+            SavedSearchPill pill = styledSearchPills.get(ch);
+            if (pill != null && ch.getBackground() == pill.applied) continue;
             Drawable bg = ch.getBackground();
+            boolean isStickerTile = stickerCategoryTileId != 0 && ch.getId() == stickerCategoryTileId;
+            float maxH = (isStickerTile ? 190f : 140f) * density;
             if (bg != null && ch.getWidth() > 0 && ch.getWidth() < width * 0.9f
-                    && ch.getHeight() > 0 && ch.getHeight() <= 140 * density) {
+                    && ch.getHeight() > 0 && ch.getHeight() <= maxH) {
                 // Instagram's own drawable is kept and only recoloured (rows rebind it later, so a
                 // swapped class could crash a cast and would lose WhatsApp/Meta AI colours).
                 Drawable shape = bg instanceof android.graphics.drawable.StateListDrawable sl ? sl.getCurrent() : bg;
@@ -1155,7 +1423,13 @@ public final class GlassSheetHook {
                 probeCanvas = new Canvas(probe);
             }
             Rect b = bg.getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return;
+            boolean restoreBounds = false;
+            if (b.width() <= 0 || b.height() <= 0) {
+                if (ch.getWidth() <= 0 || ch.getHeight() <= 0) return;
+                b = new Rect(0, 0, ch.getWidth(), ch.getHeight());
+                bg.setBounds(b);
+                restoreBounds = true;
+            }
             int oldAlpha = bg.getAlpha();
             probe.eraseColor(Color.TRANSPARENT);
             int save = probeCanvas.save();
@@ -1164,6 +1438,7 @@ public final class GlassSheetHook {
             if (oldAlpha != 255) bg.setAlpha(255);
             bg.draw(probeCanvas);
             if (oldAlpha != 255) bg.setAlpha(oldAlpha);
+            if (restoreBounds) bg.setBounds(0, 0, 0, 0);
             probeCanvas.restoreToCount(save);
             int c = probe.getPixel(2, 2);
             boolean ours = bubbleAlpha.containsKey(bg);
@@ -1213,16 +1488,39 @@ public final class GlassSheetHook {
         GradientDrawable rim = new GradientDrawable();
         boolean round = (shape instanceof GradientDrawable gd && gd.getShape() == GradientDrawable.OVAL)
                 || Math.abs(ch.getWidth() - ch.getHeight()) < 4 * density;
-        if (round) rim.setShape(GradientDrawable.OVAL);
-        else rim.setCornerRadius(ch.getHeight() / 2f);
+        if (round) {
+            rim.setShape(GradientDrawable.OVAL);
+        } else {
+            float rr = topRadius(shape, density);
+            if (rr <= 0f) rr = ch.getHeight() > 56f * density ? 16f * density : ch.getHeight() / 2f;
+            rim.setCornerRadius(rr);
+        }
         rim.setColor(Color.TRANSPARENT);
         rim.setStroke(Math.max(1, Math.round(density)), dark ? 0x40FFFFFF : 0x24000000);
         ch.setForeground(rim);
         bubbleRims.put(ch, rim);
     }
 
-    /** Puts Instagram's own colour back on every bubble we recoloured. */
+    /** Puts Instagram's own colour back on every bubble, search pill and list clip we modified. */
     static void restoreBubbles() {
+        for (java.util.Map.Entry<View, SavedSearchPill> e : new java.util.HashMap<>(styledSearchPills).entrySet()) {
+            View v = e.getKey();
+            SavedSearchPill saved = e.getValue();
+            if (v != null && v.getBackground() == saved.applied) {
+                v.setBackground(saved.original);
+                v.setBackgroundTintList(saved.tint);
+            }
+        }
+        styledSearchPills.clear();
+        for (java.util.Map.Entry<android.widget.TextView, android.content.res.ColorStateList> e : new java.util.HashMap<>(savedHintColors).entrySet()) {
+            if (e.getKey() != null && e.getValue() != null) e.getKey().setHintTextColor(e.getValue());
+        }
+        savedHintColors.clear();
+        for (View list : new ArrayList<>(clippedLists)) {
+            if (list != null) list.setClipBounds(null);
+        }
+        clippedLists.clear();
+        trackedFooterLists.clear();
         for (java.util.Map.Entry<Drawable, Integer> e : new java.util.HashMap<>(bubbleOriginal).entrySet()) {
             Drawable d = e.getKey();
             if (d instanceof GradientDrawable gd) { gd.setColor(e.getValue()); gd.setStroke(0, 0); }
@@ -1337,7 +1635,7 @@ public final class GlassSheetHook {
     /** Glass background of one bottom sheet, wired live to {@link GlassConfig.Surface#SHEETS}. */
     static final class SheetGlass extends Drawable {
         WeakReference<View> popupPage;
-        private boolean enabled() { return popupPage == null ? GlassSheetHook.on() : GlassMenuHook.on(); }
+        private boolean enabled() { return popupPage == null ? GlassSheetHook.on() : (GlassMenuHook.on() || GlassSheetHook.on()); }
         final int color;
         private final WeakReference<View> host;
         private final float radius, density;
@@ -1383,11 +1681,33 @@ public final class GlassSheetHook {
             });
         }
 
+        private long lastAssetSweepAt;
+
         void follow(View v) {
             final GlassLook.Damage damage = new GlassLook.Damage();
             android.view.ViewTreeObserver.OnPreDrawListener pre = () -> {
                 if (on()) {
                     try { syncBubbles(); } catch (Throwable t) { ModuleLog.errorOnce(TAG + "⚠️ bubbles sync: " + t); }
+                    try { syncClippedLists(); } catch (Throwable ignored) {}
+                    boolean isAsset = assetPickerId != 0 && v.getId() == assetPickerId;
+                    if (isAsset && v.isShown()) {
+                        if (!(v.getBackground() instanceof SheetGlass)) v.setBackground(this);
+                        long now = SystemClock.uptimeMillis();
+                        if (now - lastAssetSweepAt >= 180 && v.getWidth() > 0) {
+                            lastAssetSweepAt = now;
+                            try {
+                                int remapped = color;
+                                if (IgThemeEngine.isActive()) {
+                                    try { remapped = IgColorRemapEngine.remap(color); } catch (Throwable ignored) {}
+                                }
+                                int w = v.getWidth();
+                                clearInner(v, color, remapped, w, 0);
+                                styleSearchBars(v, remapped, w, 0, false);
+                                styleAssetPickerRows(v, remapped, w, 0);
+                                bubbles(v, remapped, w, 0);
+                            } catch (Throwable ignored) {}
+                        }
+                    }
                 }
                 if (on() && v.getBackground() == this) {
                     boolean shown = v.isShown();

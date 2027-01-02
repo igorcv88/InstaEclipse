@@ -10,6 +10,7 @@ import ps.reso.instaeclipse.utils.download.DownloadRequest;
 final class SelectedMediaSnapshot {
     interface Access {
         Value read(Object receiver, String property) throws Exception;
+        default boolean storyBaseEnabled() { return false; }
         default String originalVideo(Object receiver) throws Exception { return null; }
         default OriginalMediaSelection.Plan originalPlan(Object receiver, String progressive) throws Exception { return null; }
         default OriginalMediaSelection.Audio audio(Object receiver, Object post) throws Exception { return null; }
@@ -25,7 +26,7 @@ final class SelectedMediaSnapshot {
     }
 
     final String id, owner, manifest, imageUrl, originalVideoUrl, originalImageUrl;
-    final boolean video, photoWithMusic;
+    final boolean video, photoWithMusic, hasStoryBase;
     final OriginalMediaSelection.Plan originalPlan;
     final OriginalMediaSelection.Audio separateAudio;
     final DownloadRequest.AudioExpectation audio;
@@ -34,10 +35,11 @@ final class SelectedMediaSnapshot {
     final List<SelectedMediaSnapshot> children;
 
     private SelectedMediaSnapshot(String id, String owner, String manifest, String imageUrl,
-            boolean video, boolean photoWithMusic, DownloadRequest.AudioExpectation audio,
+            boolean video, boolean photoWithMusic, boolean hasStoryBase, DownloadRequest.AudioExpectation audio,
             List<DownloadRequest.Rendition> renditions, List<String> imageUrls,
             String originalVideoUrl, String originalImageUrl, OriginalMediaSelection.Plan originalPlan,
             OriginalMediaSelection.Audio separateAudio, List<SelectedMediaSnapshot> children) {
+        this.hasStoryBase = hasStoryBase;
         this.id = id; this.owner = owner; this.manifest = manifest; this.imageUrl = imageUrl;
         this.video = video; this.photoWithMusic = photoWithMusic; this.audio = audio;
         this.renditions = Collections.unmodifiableList(new ArrayList<>(renditions));
@@ -123,6 +125,14 @@ final class SelectedMediaSnapshot {
         }
         boolean music = Boolean.TRUE.equals(a.read(selected, "is_story_image_with_music").value)
                 || (video && positiveInt(a.read(selected, "original_media_type").value) == 1);
+        // The optional list belongs to this ImageInfo. Never search a related Media or carousel.
+        String base = depth == 0 && children.isEmpty() && imageInfo != null && (!video || music)
+                && a.storyBaseEnabled() ? storyBase(a, imageInfo) : null;
+        if (base != null) {
+            if (!imageUrls.contains(base)) imageUrls.add(base);
+            originalImage = base;
+            if (image == null) image = base;
+        }
         Object hasAudio = a.read(selected, "has_audio").value;
         DownloadRequest.AudioExpectation audio = Boolean.TRUE.equals(hasAudio) || music
                 ? DownloadRequest.AudioExpectation.PRESENT
@@ -133,8 +143,41 @@ final class SelectedMediaSnapshot {
         // A failed or missing video binding must never silently turn a video into its cover.
         if (video && manifest == null && renditions.isEmpty())
             throw new IllegalStateException("Selected video has no exposed downloadable candidates");
-        return new SelectedMediaSnapshot(id, owner, manifest, image, video, music, audio,
+        return new SelectedMediaSnapshot(id, owner, manifest, image, video, music, base != null, audio,
                 renditions, imageUrls, originalVideo, originalImage, originalPlan, separateAudio, children);
+    }
+
+    private static String storyBase(Access access, Object info) {
+        try {
+            Object value = access.read(info, "spins_underlying_media_candidates").value;
+            if (!(value instanceof List<?> items) || items.size() > 100) return null;
+            String best = null;
+            long area = 0;
+            for (Object item : items) {
+                if (item == null) continue;
+                String url = string(access.read(item, "url").value);
+                if (url == null || url.length() > OriginalMediaSelection.MAX_URL_CHARS
+                        || !DownloadRequestValidator.isAllowedMediaUrl(url)
+                        || DownloadRequestValidator.hasVideoMarker(url)) continue;
+                long size = (long) positiveInt(access.read(item, "width").value)
+                        * positiveInt(access.read(item, "height").value);
+                if (size > area) {
+                    area = size;
+                    best = url;
+                }
+            }
+            return best;
+        } catch (Exception | LinkageError unavailable) {
+            return null;
+        }
+    }
+
+    boolean preferOriginalStoryPhoto() {
+        // The display helper can select a small preview. Only a verified underlying
+        // candidate takes priority over a different full-size rendition.
+        return originalImageUrl != null && (hasStoryBase || originalImageUrl.equals(imageUrl)
+                || !DownloadRequestValidator.isAllowedMediaUrl(imageUrl)
+                || DownloadRequestValidator.hasVideoMarker(imageUrl));
     }
 
     DownloadRequest request(String filename, DownloadRequest.Options options) {

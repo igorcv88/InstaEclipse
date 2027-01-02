@@ -200,7 +200,8 @@ final class SelectedMediaDownloads {
         showPost(ctx, captured, current, onDismiss == null ? null : new Flow(onDismiss));
     }
 
-    private static void showPost(Context ctx, Captured captured, int current, Flow flow) {
+    private static void showPost(Context rawCtx, Captured captured, int current, Flow flow) {
+        final Context ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.dialogHost(rawCtx);
         if (captured.children.isEmpty()) { showItemChoices(ctx, captured, flow); return; }
         if (!canShow(ctx)) { if (flow != null) flow.finish(); return; }
         int n = captured.children.size();
@@ -240,7 +241,8 @@ final class SelectedMediaDownloads {
         if (flow != null) flow.show(dialog); else dialog.show();
     }
 
-    private static void showItemList(Context ctx, Captured captured, Flow flow) {
+    private static void showItemList(Context rawCtx, Captured captured, Flow flow) {
+        final Context ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.dialogHost(rawCtx);
         if (!canShow(ctx)) { if (flow != null) flow.finish(); return; }
         int n = captured.children.size();
         boolean[] selected = new boolean[n];

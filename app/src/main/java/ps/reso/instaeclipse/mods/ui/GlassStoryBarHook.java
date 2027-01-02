@@ -365,7 +365,7 @@ public final class GlassStoryBarHook {
     private static final float STORY_BLUR_SCALE = 0.75f;
     private static final long VIDEO_BLUR_MS = 15L;
 
-    private static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.NAV_BAR); }
+    static GlassConfig.Params params() { return GlassConfig.resolve(GlassConfig.Surface.NAV_BAR); }
 
     private static boolean hasSurfaceView(View view) {
         if (view instanceof android.view.SurfaceView) return true;
@@ -420,7 +420,7 @@ public final class GlassStoryBarHook {
      * frame the media tree invalidates) and live {@code TextureView} videos, and falls back
      * cleanly if a {@code SurfaceView} is behind the bar.
      */
-    private static final class StoryLensBackdrop {
+    static final class StoryLensBackdrop {
         private Object clipNode, blurNode, lensShader;
         private int effectKey;
         private long lastGeo = Long.MIN_VALUE;
@@ -473,6 +473,12 @@ public final class GlassStoryBarHook {
         @android.annotation.TargetApi(31)
         boolean draw(Canvas c, View host, View media, float left, float top, float width, float height,
                      float radius, float density, GlassConfig.Params p) {
+            return draw(c, host, media, left, top, width, height, radius, density, p, 0, 0);
+        }
+
+        @android.annotation.TargetApi(31)
+        boolean draw(Canvas c, View host, View media, float left, float top, float width, float height,
+                     float radius, float density, GlassConfig.Params p, int offsetX, int offsetY) {
             if (Build.VERSION.SDK_INT < 31 || host == null || media == null || !media.isShown()
                     || !c.isHardwareAccelerated() || p == null || p.style == GlassConfig.Style.SOLID
                     || !GlassLook.needsBackdrop(p) || GlassTopBarHook.inside(host, media)
@@ -529,8 +535,10 @@ public final class GlassStoryBarHook {
             float msx = media.getScaleX(), msy = media.getScaleY();
             int sx = media.getScrollX(), sy = media.getScrollY();
             int mediaSig = mediaFingerprint(media, 0);
+            int winX = hostLoc[0] + l + offsetX;
+            int winY = hostLoc[1] + t + offsetY;
             long geo = GlassLook.Pace.mix(GlassLook.Pace.mix(GlassLook.Pace.mix(
-                    GlassLook.Pace.mix(key, w), h), hostLoc[0] + l - mediaLoc[0]), hostLoc[1] + t - mediaLoc[1]);
+                    GlassLook.Pace.mix(key, w), h), winX - mediaLoc[0]), winY - mediaLoc[1]);
             geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, msx * 31f + msy), radius);
             geo = GlassLook.Pace.mix(GlassLook.Pace.mix(geo, sx), sy);
             geo = GlassLook.Pace.mix(geo, mediaSig);
@@ -547,7 +555,7 @@ public final class GlassStoryBarHook {
                 android.graphics.RecordingCanvas rc = blur.beginRecording(bw, bh);
                 try {
                     rc.drawColor(0xFF101010);
-                    rc.translate(m + (mediaLoc[0] - (hostLoc[0] + l)), m + (mediaLoc[1] - (hostLoc[1] + t)));
+                    rc.translate(m + (mediaLoc[0] - winX), m + (mediaLoc[1] - winY));
                     if (msx != 1f || msy != 1f) rc.scale(msx, msy);
                     if (sx != 0 || sy != 0) rc.translate(-sx, -sy);
                     GlassLook.drawSkippingVideo(rc, media);
@@ -588,18 +596,24 @@ public final class GlassStoryBarHook {
     }
 
     /** Draws a consistent frosted fallback when live video/photo sampling is unavailable (e.g. SurfaceView). */
-    private static void drawFallback(Canvas c, RectF rect, float radius, float density, GlassConfig.Params p) {
+    static void drawFallback(Canvas c, RectF rect, float radius, float density, GlassConfig.Params p) {
         GlassLook.videoFrost(c, rect, radius, density, p);
         GlassLook.chatDrop(c, rect, radius, density, true, GlassLook.VIDEO_MATERIAL, p);
     }
 
     /** Draws live lens refraction when possible, or the frosted fallback when over a SurfaceView. */
-    private static void drawGlassPiece(Canvas c, View host, View media, StoryLensBackdrop backdrop,
-                                       RectF rect, float radius, float density, GlassConfig.Params p) {
+    static void drawGlassPiece(Canvas c, View host, View media, StoryLensBackdrop backdrop,
+                               RectF rect, float radius, float density, GlassConfig.Params p) {
+        drawGlassPiece(c, host, media, backdrop, rect, radius, density, p, 0, 0);
+    }
+
+    static void drawGlassPiece(Canvas c, View host, View media, StoryLensBackdrop backdrop,
+                               RectF rect, float radius, float density, GlassConfig.Params p,
+                               int offsetX, int offsetY) {
         boolean refracted = false;
         try {
             refracted = backdrop.draw(c, host, media, rect.left, rect.top, rect.width(), rect.height(),
-                    radius, density, p);
+                    radius, density, p, offsetX, offsetY);
         } catch (RuntimeException ignored) {}
         if (!refracted) {
             drawFallback(c, rect, radius, density, p);

@@ -38,6 +38,7 @@ public class IeDialog {
     public final Context ctx;
     public final float d;
     public final boolean dark;
+    public final boolean glass;
     public final int bg, field, text, sub, line, accent, onAccent, border;
 
     private final Dialog dialog;
@@ -49,13 +50,18 @@ public class IeDialog {
     private Runnable onClose;
 
     public IeDialog(Context c) {
-        Context a = c;
+        boolean inApp = ps.reso.instaeclipse.BuildConfig.APPLICATION_ID.equals(c.getPackageName());
+        Context resolved = inApp ? c : ps.reso.instaeclipse.mods.ui.UIHookManager.dialogHost(c);
+        Context a = resolved;
         while (!(a instanceof Activity) && a instanceof android.content.ContextWrapper w && w.getBaseContext() != null)
             a = w.getBaseContext();
-        ctx = a instanceof Activity ? a : c;
+        ctx = a instanceof Activity ? a : resolved;
         d = ctx.getResources().getDisplayMetrics().density;
         boolean night = (ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        if (ps.reso.instaeclipse.BuildConfig.APPLICATION_ID.equals(ctx.getPackageName())) {
+        glass = !inApp && android.os.Build.VERSION.SDK_INT >= 31
+                && (ps.reso.instaeclipse.utils.feature.FeatureFlags.glassSheets
+                || ps.reso.instaeclipse.utils.feature.FeatureFlags.glassMenus);
+        if (inApp) {
             dark = night;
             bg = own(R.attr.ieSurfaceHigh, dark ? 0xFF1C2126 : 0xFFFFF8F8);
             field = own(R.attr.ieSurfaceHighest, dark ? 0xFF2A3036 : 0xFFF6E4E6);
@@ -70,12 +76,12 @@ public class IeDialog {
                     ps.reso.instaeclipse.mods.ui.theme.ModuleUiColors.of(night);
             dark = ui.dark;
             bg = ui.bg;
-            field = ui.field;
+            field = glass ? (dark ? 0x1AFFFFFF : 0x12000000) : ui.field;
             text = ui.text;
             sub = ui.sub;
             line = (ui.text & 0x00FFFFFF) | (ui.dark ? 0x22000000 : 0x14000000);
             accent = ui.accent;
-            border = ui.line;
+            border = glass ? (dark ? 0x30FFFFFF : 0x1F000000) : ui.line;
         }
         onAccent = ps.reso.instaeclipse.utils.ui.Contrast.on(accent);
 
@@ -543,6 +549,9 @@ public class IeDialog {
             ps.reso.instaeclipse.mods.ui.theme.IgColorRemapEngine.withBypass(
                     () -> w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT)));
             w.setLayout((int) (ctx.getResources().getDisplayMetrics().widthPixels * 0.92f), ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (glass) {
+                ps.reso.instaeclipse.mods.ui.GlassMenuHook.styleDialog(dialog, card, bg, 28f * d, d);
+            }
         }
         return dialog;
     }

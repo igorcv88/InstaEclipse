@@ -3588,17 +3588,7 @@ public class FeedVideoDownloadHook {
         // Source-aware classification: a URL returned by VideoVersionIntf or by the
         // Pando video_versions getter is a video even when the CDN path is opaque.
         if (wasCapturedAsVideo(url)) return true;
-        String lower = url.toLowerCase(Locale.US);
-        // All Instagram video CDN path segments begin with t50.
-        // Covers all variants: t50.2886-16, t50.29441-2, t50.16800-16, etc.
-        if (lower.contains("t50.")) return true;
-        // Reels/Clips CDN paths use /o1/ regardless of whether they carry a t50 segment.
-        // Note: /o1/v/t2/ is NOT audio-only - it is the standard Reels progressive MP4 path.
-        if (lower.contains("/o1/") || lower.contains("%2fo1%2f")) return true;
-        // Newer CDN variants may omit t50/o1 while retaining the explicit container or MIME.
-        return lower.contains(".mp4")
-                || lower.contains("mime_type=video")
-                || lower.contains("mime%2ftype=video");
+        return DownloadRequestValidator.hasVideoMarker(url);
     }
 
     private static boolean hasAncestorWithId(View view, int targetId) {

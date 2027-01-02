@@ -320,7 +320,7 @@ public class StoryDownloadHook {
         Object reel = reelClass != null ? readFieldByTypeName(helper, reelClass.getName()) : null;
         Object session = readFieldByTypeName(helper, "com.instagram.common.session.UserSession");
         Context ctx = (Context) readFieldByTypeName(helper, "android.app.Activity");
-        if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+        if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getLastResumedActivity();
         if (ctx == null || reel == null) { ModuleLog.line("(InstaEclipse | HighlightTray) no reel/context"); return; }
         List<?> items = highlightItemsWith(reel, session);
         ModuleLog.line("(InstaEclipse | HighlightTray) items loaded: " + (items != null ? items.size() : -1));
@@ -770,7 +770,7 @@ public class StoryDownloadHook {
                     Object holder = findReelItemHolder(param);
                     Object reel = highlightFromParam(param);
                     Context ctx = findContextAcrossParam(param, holder != null ? holder : param.thisObject);
-                    if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+                    if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getLastResumedActivity();
                     if (ctx != null && reel != null) downloadHighlight(ctx, reel, holder);
                     return;
                 }
@@ -779,7 +779,7 @@ public class StoryDownloadHook {
                     param.setResult(null);
                     Object holder = findReelItemHolder(param);
                     Context ctx = findContextAcrossParam(param, holder != null ? holder : param.thisObject);
-                    if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+                    if (ctx == null) ctx = ps.reso.instaeclipse.mods.ui.UIHookManager.getLastResumedActivity();
                     // IG paused the story when its menu opened and resumes it only for options it
                     // handles itself; we swallowed this tap, so replay the dispatcher with IG's own
                     // "[INTERNAL] Resume Playback" once our chooser closes.

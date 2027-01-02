@@ -13,6 +13,7 @@ import org.luckypray.dexkit.query.FindMethod;
 import org.luckypray.dexkit.query.matchers.MethodMatcher;
 import org.luckypray.dexkit.result.MethodData;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -108,39 +109,86 @@ public final class InlineDownloadButtons {
     }
 
     /** Holders bound without a menu yet, and the story each one shows. */
-    private static final java.util.Map<Object, java.lang.ref.WeakReference<Object>> WAITING = new java.util.WeakHashMap<>();
+    private static final Map<Object, StoryBinding> WAITING = new java.util.WeakHashMap<>();
 
     private static volatile String headerState = "no bind";
     static String headerStatus() { return "story header: " + (on() ? headerState : "off"); }
 
     private static void bindStory(Object[] args, int itemArg) {
         headerState = "waiting for header";
-        if (args[itemArg] == null) return;
-        for (Object a : args) if (a != null) WAITING.remove(a); // the holder shows another story now
+        for (Object arg : args) if (arg != null) WAITING.remove(arg);
+        Object item = args[itemArg];
+        if (item == null) return;
+        // 460: bind only within the ReelViewGroup owned by this binder's holder.
+        for (Object arg : args) {
+            if (arg != null && arg.getClass().getName().equals("X.0Gzi")) {
+                try {
+                    Field root = arg.getClass().getDeclaredField("A1U");
+                    Field current = arg.getClass().getDeclaredField("A03");
+                    if (!root.getType().getName().equals("com.instagram.reels.viewer.common.ReelViewGroup")
+                            || !current.getType().isInstance(item)) continue;
+                    root.setAccessible(true);
+                    current.setAccessible(true);
+                    View card = (View) root.get(arg);
+                    if (card == null) return;
+                    StoryBinding binding = new StoryBinding(arg, current, item);
+                    if (!fromHeader(card, binding)) retryHeader(arg, card, binding);
+                    return;
+                } catch (ReflectiveOperationException ignored) {
+                    // Other builds use the generic holder lookup below.
+                }
+            }
+        }
         if (placedStory(args, itemArg)) return;
-        // The header's menu comes from a stub, which some cards fill after this bind.
-        Object[] later = args.clone();
         for (int i = 0; i < args.length; i++) {
             Object holder = args[i];
             if (i == itemArg || holder == null || (!(holder instanceof View) && viewFields(holder.getClass()).isEmpty())) continue;
-            WAITING.put(holder, new java.lang.ref.WeakReference<>(args[itemArg]));
-            android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-            for (int delay : new int[]{16, 80, 240, 600}) main.postDelayed(() -> {
-                java.lang.ref.WeakReference<Object> now = WAITING.get(holder);
-                if (now == null || now.get() != later[itemArg]) return;
-                try {
-                    if (!on() || placedStory(later, itemArg)) WAITING.remove(holder);
-                    else if (delay == 600) {
-                        WAITING.remove(holder);
-                        if ("waiting for header".equals(headerState)) headerState = "no header menu";
-                    }
-                } catch (Throwable t) {
-                    WAITING.remove(holder);
-                    ModuleLog.error(TAG + "story bind: " + t.getClass().getSimpleName());
-                }
-            }, delay);
+            retryHeader(holder, null, new StoryBinding(holder, null, item));
             return;
         }
+    }
+
+    static final class StoryBinding {
+        final WeakReference<Object> holder, item;
+        final Field current;
+
+        StoryBinding(Object holder, Field current, Object item) {
+            this.holder = new WeakReference<>(holder);
+            this.item = new WeakReference<>(item);
+            this.current = current;
+        }
+
+        Object resolve() {
+            Object owner = holder.get(), expected = item.get();
+            if (owner == null || expected == null) return null;
+            try {
+                return current == null || current.get(owner) == expected ? expected : null;
+            } catch (IllegalAccessException ignored) {
+                return null;
+            }
+        }
+    }
+
+    private static void retryHeader(Object holder, View card, StoryBinding binding) {
+        WAITING.put(holder, binding);
+        WeakReference<View> root = new WeakReference<>(card);
+        android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        for (int delay : new int[]{16, 80, 240, 600}) main.postDelayed(() -> {
+            Object owner = binding.holder.get();
+            if (owner == null || WAITING.get(owner) != binding) return;
+            try {
+                Object item = binding.resolve();
+                View view = root.get();
+                boolean done = !on() || item == null || (binding.current != null
+                        ? view == null || fromHeader(view, binding)
+                        : placedStory(new Object[]{owner, item}, 1));
+                if (done || delay == 600) WAITING.remove(owner);
+                if (!done && delay == 600) headerState = "no header menu";
+            } catch (Throwable t) {
+                WAITING.remove(owner);
+                ModuleLog.error(TAG + "story bind: " + t.getClass().getSimpleName());
+            }
+        }, delay);
     }
 
     /** False when no menu was found in the item's header. */
@@ -148,7 +196,8 @@ public final class InlineDownloadButtons {
         Object item = args[itemArg];
         for (int i = 0; i < args.length; i++) {
             if (i == itemArg || args[i] == null) continue;
-            if (args[i] instanceof View direct && fromHeader(direct, item)) return true;
+            StoryBinding binding = new StoryBinding(args[i], null, item);
+            if (args[i] instanceof View direct && fromHeader(direct, binding)) return true;
             for (Field f : viewFields(args[i].getClass())) {
                 View root;
                 try {
@@ -156,7 +205,7 @@ public final class InlineDownloadButtons {
                 } catch (Throwable t) {
                     continue;
                 }
-                if (root != null && fromHeader(root, item)) return true;
+                if (root != null && fromHeader(root, binding)) return true;
             }
         }
         return false;
@@ -181,7 +230,7 @@ public final class InlineDownloadButtons {
         return out;
     }
 
-    private static boolean fromHeader(View root, Object item) {
+    private static boolean fromHeader(View root, StoryBinding binding) {
         int id = ResIds.id(root.getContext(), "header_menu_button");
         int extras = ResIds.id(root.getContext(), "reel_header_extras_container");
         int group = ResIds.id(root.getContext(), "reel_view_group");
@@ -210,16 +259,16 @@ public final class InlineDownloadButtons {
                         if (v.getId() == ResIds.id(root.getContext(), "view_pager")
                                 || v.getClass().getName().contains("ViewPager")) return false;
                     }
-                    return placeStoryButton(menu, item);
+                    return placeStoryButton(menu, binding);
                 }
-                if (scope.getId() == group) break;
+                if (binding.current != null || (group != 0 && scope.getId() == group)) break;
             }
             scope = scope.getParent() instanceof View parent ? parent : null;
         }
         return false;
     }
 
-    private static boolean placeStoryButton(View menu, Object item) {
+    private static boolean placeStoryButton(View menu, StoryBinding binding) {
         // The menu is one of the header's row of icons; some story cards wrap it once more.
         headerState = "unsupported menu parent";
         View at = menu;
@@ -250,8 +299,9 @@ public final class InlineDownloadButtons {
         }
         headerState = "inserted before menu";
         button.setVisibility(View.VISIBLE);
-        final java.lang.ref.WeakReference<Object> current = new java.lang.ref.WeakReference<>(item);
-        button.setOnClickListener(v -> downloadStory(activityOf(v), current.get()));
+        button.setOnClickListener(v -> {
+            if (on()) downloadStory(activityOf(v), binding.resolve());
+        });
         return true;
     }
 
@@ -263,16 +313,38 @@ public final class InlineDownloadButtons {
             if (w.getBaseContext() == c) break;
             c = w.getBaseContext();
         }
-        android.app.Activity a = ps.reso.instaeclipse.mods.ui.UIHookManager.getCurrentActivity();
+        android.app.Activity a = ps.reso.instaeclipse.mods.ui.UIHookManager.getLastResumedActivity();
         return a != null ? a : v.getContext();
     }
 
     private static void downloadStory(Context ctx, Object item) {
-        if (item == null) return;
+        if (item == null) {
+            SelectedMediaDownloads.unavailable(ctx, null);
+            return;
+        }
         try {
             Object media = SelectedMediaAdapter.mediaOfReelItem(item);
             SelectedMediaDownloads.Captured captured = SelectedMediaDownloads.capture(ctx, media, "story");
-            SelectedMediaDownloads.showPost(ctx, captured);
+            // The Activity's format picker can sit behind a modal story viewer.
+            // Keep the picker in the overflow menu and save the primary asset here.
+            SelectedMediaSnapshot story = captured.media;
+            if (!captured.children.isEmpty()) {
+                SelectedMediaDownloads.unavailable(ctx, null);
+                return;
+            }
+            boolean photo = !story.video || (story.photoWithMusic && story.imageUrl != null);
+            if (photo) {
+                // An underlying rendition is preferred, but its pixels are not verified here.
+                captured = captured.withOriginal(story.preferOriginalStoryPhoto());
+                SelectedMediaAdapter.traceStory("header selected=" + (story.hasStoryBase ? "underlying"
+                        : captured.original ? "display" : "largest") + " unique=" + story.imageUrls.size()
+                        + " music=" + story.photoWithMusic + " distinct="
+                        + (story.originalImageUrl != null && !story.originalImageUrl.equals(story.imageUrl)));
+                ModuleLog.line(TAG + "story photo candidates=" + story.imageUrls.size()
+                        + " underlying=" + story.hasStoryBase + " original=" + captured.original + " distinct="
+                        + (captured.original && !story.originalImageUrl.equals(story.imageUrl)));
+            }
+            SelectedMediaDownloads.start(ctx, captured, !photo);
         } catch (Throwable unavailable) {
             SelectedMediaDownloads.unavailable(ctx, unavailable);
         }

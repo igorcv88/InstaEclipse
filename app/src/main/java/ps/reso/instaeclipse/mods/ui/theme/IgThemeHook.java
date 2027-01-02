@@ -360,7 +360,7 @@ public class IgThemeHook {
         private final java.util.Map<View, SearchLook> styledSearch = new java.util.WeakHashMap<>();
         private boolean scheduled;
         private long last;
-        private int sheetOuterId, sheetInnerId, profileTabsId, profileBarId;
+        private int sheetOuterId, sheetInnerId, assetPickerId, profileTabsId, profileBarId;
         private int[] searchIds;
         private boolean idsLoaded;
         OledPass(View root) { this.root = root; }
@@ -384,6 +384,7 @@ public class IgThemeHook {
                     String pkg = root.getContext().getPackageName();
                     sheetOuterId = r.getIdentifier("bottom_sheet_container", "id", pkg);
                     sheetInnerId = r.getIdentifier("layout_container_bottom_sheet", "id", pkg);
+                    assetPickerId = r.getIdentifier("asset_picker", "id", pkg);
                     profileTabsId = r.getIdentifier("profile_tabs_container", "id", pkg);
                     profileBarId = r.getIdentifier("profile_action_bar", "id", pkg);
                     searchIds = new int[]{
@@ -428,7 +429,9 @@ public class IgThemeHook {
                     || v instanceof android.widget.ImageView || v.getClass().getName().startsWith("ps.reso.")) return;
             if (ps.reso.instaeclipse.mods.ui.GlassTopBarHook.isInboxHeader(v)) return;
             int id = v.getId();
-            if (id != View.NO_ID && (id == sheetOuterId || id == sheetInnerId || id == profileTabsId || id == profileBarId)) {
+            if (id != View.NO_ID && (id == sheetOuterId || id == sheetInnerId
+                    || (id == assetPickerId && assetPickerId != 0 && FeatureFlags.glassSheets)
+                    || id == profileTabsId || id == profileBarId)) {
                 return;
             }
             if (FeatureFlags.themeOledSurfaces && isSearchPillId(id)

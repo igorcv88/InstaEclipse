@@ -785,6 +785,7 @@ public final class GlassChatHook {
                         }
                         if (FeatureFlags.themeOledSurfaces && !IgThemeEngine.isActive() && IgThemeEngine.isNightNow()
                                 && !GlassTopBarHook.isInboxHeader(v) && !isHeaderCompose(v)
+                                && !GlassSheetHook.isInsideGlassSheet(v)
                                 && v.getRootView() != null && v.getWidth() >= v.getRootView().getWidth() * 0.8f
                                 && v.getHeight() >= Math.round(24f * v.getResources().getDisplayMetrics().density)) {
                             inbox = v;

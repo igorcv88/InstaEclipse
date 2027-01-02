@@ -140,4 +140,19 @@ public class GlassPinnedBarTest {
         assertEquals(45.5f, GlassDrops.radius(new float[]{800, 900}, 1080, 200, 3), 0.01f);
         assertEquals("too close for glass each", 0, GlassDrops.radius(new float[]{850, 900}, 1080, 200, 3), 0);
     }
+
+    @Test public void restoredPaddingGapClosesStatusBarDrop() {
+        assertEquals("exact status bar drop when returning from own photo",
+                128, GlassPinnedBar.restoredPaddingGap(424, 296, 128));
+        assertEquals("within small rounding slack",
+                132, GlassPinnedBar.restoredPaddingGap(428, 296, 128));
+        assertEquals("already pinned flush under header",
+                0, GlassPinnedBar.restoredPaddingGap(296, 296, 128));
+        assertEquals("already tucked under header",
+                0, GlassPinnedBar.restoredPaddingGap(200, 296, 128));
+        assertEquals("unscrolled profile with full bio/highlights left untouched",
+                0, GlassPinnedBar.restoredPaddingGap(900, 296, 128));
+        assertEquals("zero added padding does nothing",
+                0, GlassPinnedBar.restoredPaddingGap(424, 296, 0));
+    }
 }

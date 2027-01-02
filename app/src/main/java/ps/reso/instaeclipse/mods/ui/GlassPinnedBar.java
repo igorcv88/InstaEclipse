@@ -148,6 +148,60 @@ final class GlassPinnedBar {
         bar.getViewTreeObserver().addOnGlobalLayoutListener(once[0]);
     }
 
+    /**
+     * When status-bar top padding is added to an already-scrolled profile {@code AppBarLayout}
+     * (e.g. returning from a post on your own profile), the tabs drop by that padding and expose
+     * the highlights above them. Advance the nested scroll by the added height once laid out, and
+     * re-check one frame later in case Instagram's own state restore overwrote the offset.
+     */
+    static void absorbHeaderPadding(View appBar, View bar, int delta) {
+        if (delta <= 0 || appBar == null || !appBar.isAttachedToWindow()
+                || !(appBar.getParent() instanceof ViewGroup page)) return;
+        if (scrolled(appBar, page) <= 0) return;
+        int before = appBar.getBottom();
+        android.view.ViewTreeObserver.OnGlobalLayoutListener[] once =
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener[1];
+        once[0] = () -> {
+            if (appBar.getViewTreeObserver().isAlive())
+                appBar.getViewTreeObserver().removeOnGlobalLayoutListener(once[0]);
+            if (!appBar.isAttachedToWindow() || appBar.getParent() != page) return;
+            int dropped = appBar.getBottom() - before;
+            if (dropped > 0 && scrolled(appBar, page) > 0) {
+                scrollOn(page, Math.min(delta, dropped));
+            }
+            appBar.post(() -> settleRestoredTabs(appBar, page, bar, delta));
+            appBar.postOnAnimationDelayed(() -> settleRestoredTabs(appBar, page, bar, delta), 32);
+        };
+        appBar.getViewTreeObserver().addOnGlobalLayoutListener(once[0]);
+    }
+
+    /**
+     * One-shot post-restore check: if Instagram restored {@code appBar} to its unpadded offset
+     * after our layout pass, the tabs sit exactly {@code delta} px below {@code bar}. Close that
+     * gap when the user is not touching the page and {@code appBar} still has collapse range left.
+     */
+    static void settleRestoredTabs(View appBar, ViewGroup page, View bar, int delta) {
+        if (delta <= 0 || bar == null || !appBar.isAttachedToWindow() || appBar.getParent() != page
+                || !bar.isAttachedToWindow() || page.getNestedScrollAxes() != View.SCROLL_AXIS_NONE) return;
+        if (scrolled(appBar, page) <= 0 || !(appBar instanceof ViewGroup g)) return;
+        int tabsId = appBar.getResources().getIdentifier("profile_tabs_container", "id",
+                appBar.getContext().getPackageName());
+        View tabs = tabsId != 0 ? g.findViewById(tabsId) : null;
+        if (tabs == null || !tabs.isShown() || tabs.getHeight() <= 0) return;
+        int[] at = new int[2];
+        bar.getLocationInWindow(at);
+        int barEnd = at[1] + bar.getHeight();
+        tabs.getLocationInWindow(at);
+        int gap = restoredPaddingGap(at[1], barEnd, delta);
+        if (gap > 0) scrollOn(page, gap);
+    }
+
+    /** True-to-pixel check: only close a gap up to the padding just added (plus small rounding slack). */
+    static int restoredPaddingGap(int tabsY, int barEnd, int addedPadding) {
+        int gap = tabsY - barEnd;
+        return addedPadding > 0 && gap > 0 && gap <= addedPadding + 8 ? gap : 0;
+    }
+
     private static View appBarOf(View v) {
         for (Object p = v.getParent(); p instanceof View q; p = q.getParent()) if (isAppBar(q)) return q;
         return null;

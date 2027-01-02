@@ -210,6 +210,45 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         return v instanceof String s && !s.isEmpty() ? s : v instanceof Number n ? String.valueOf(n.longValue()) : null;
     }
 
+    static void traceStory(String message) {
+        if (ps.reso.instaeclipse.BuildConfig.VERSION_NAME.contains("-pr.")) {
+            ps.reso.instaeclipse.utils.log.Logging.append("IEStoryPhoto " + message);
+            android.util.Log.i("IEStoryPhoto", message);
+        }
+    }
+
+    private static final String[] STORY_ALT_KEYS = {
+            "original_image_url", "original_media_download_url", "original_media_image_url",
+            "original_media", "ig_original_images", "source_media", "raw_media"
+    };
+
+    private static void traceStoryKeys(Object media) {
+        if (!ps.reso.instaeclipse.BuildConfig.VERSION_NAME.contains("-pr.") || media == null) return;
+        StringBuilder present = new StringBuilder();
+        for (String key : STORY_ALT_KEYS) {
+            try {
+                Object value = ps.reso.instaeclipse.utils.core.IgModels.read(media, key);
+                if (value == null) continue;
+                if (present.length() > 0) present.append(',');
+                present.append(key).append('=');
+                if (value instanceof List<?> list) present.append("list:").append(list.size());
+                else if (value instanceof String s) present.append("str:").append(s.length());
+                else present.append(value.getClass().getSimpleName());
+            } catch (Throwable ignored) { }
+        }
+        traceStory("alt_keys=" + (present.length() == 0 ? "none" : present));
+    }
+
+    private static boolean isStoryBuild460(Context context) {
+        if (context == null) return false;
+        try {
+            return context.getPackageManager().getPackageInfo("com.instagram.android", 0)
+                    .getLongVersionCode() == 386612072L;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     static SelectedMediaSnapshot capture(Object media) throws Exception {
         return capture(null, media, "post");
     }
@@ -224,9 +263,47 @@ public final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access 
         if (!adapter.mediaClass.isInstance(media)) throw new IllegalStateException("Selected media is unresolved");
         boolean story = "story".equals(type);
         if (context != null) note(context, adapter, media);
+        boolean story460 = story && isStoryBuild460(context);
+        if (story) {
+            traceStory("capture build460=" + story460);
+            traceStoryKeys(media);
+        }
         SelectedMediaSnapshot.Access access = new SelectedMediaSnapshot.Access() {
             @Override public SelectedMediaSnapshot.Value read(Object receiver, String property) throws Exception {
+                if (story460 && receiver != null) {
+                    String name = receiver.getClass().getName();
+                    String getter = null;
+                    if (name.equals("com.instagram.model.mediasize.ImageInfoImpl")
+                            || name.equals("com.instagram.model.mediasize.ImmutablePandoImageInfo")) {
+                        if ("candidates".equals(property)) getter = "BLp";
+                        if ("spins_underlying_media_candidates".equals(property)) getter = "DVW";
+                    } else if (name.equals("com.instagram.model.mediasize.ExtendedImageUrl")) {
+                        getter = switch (property) {
+                            case "url" -> "getUrl";
+                            case "width" -> "getWidth";
+                            case "height" -> "getHeight";
+                            default -> null;
+                        };
+                    }
+                    if (getter != null) {
+                        try {
+                            Object value = receiver.getClass().getMethod(getter).invoke(receiver);
+                            if ("BLp".equals(getter) || "DVW".equals(getter)) {
+                                traceStory(property + " count=" + (value instanceof List<?> list ? list.size() : -1));
+                            } else if ("width".equals(property) || "height".equals(property)) {
+                                traceStory(property + "=" + (value instanceof Number size ? size.intValue() : 0));
+                            }
+                            return SelectedMediaSnapshot.Value.of(value);
+                        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                            traceStory("getter unavailable=" + getter);
+                        }
+                    }
+                }
                 return adapter.read(receiver, property);
+            }
+
+            @Override public boolean storyBaseEnabled() {
+                return story460;
             }
 
             @Override public String originalVideo(Object receiver) {

@@ -1971,12 +1971,28 @@ public final class GlassTopBarHook {
             if (drawn && drops != null && row != null && row.isAttachedToWindow()) {
                 try {
                     int base = themed(color) | 0xFF000000;
-                    drops.draw(c, v, row, base, GlassLook.luminance(base) < 0.5f, GlassConfig.resolve(surface));
+                    GlassPane.Behind source = (live != null && Build.VERSION.SDK_INT >= 31)
+                            ? edgeDropsSource(v, base) : null;
+                    drops.draw(c, v, row, base, GlassLook.luminance(base) < 0.5f,
+                            GlassConfig.resolve(surface), source);
                 } catch (Throwable t) {
                     drops = null;
                     ModuleLog.error(TAG + "⚠️ buttons: " + t);
                 }
             }
+        }
+
+        @android.annotation.TargetApi(31)
+        private GlassPane.Behind edgeDropsSource(View v, int base) {
+            return (rc, ox, oy, w, h) -> {
+                recording++;
+                try {
+                    rc.drawColor(base);
+                    sampleEdge(rc, v, ox, oy, Math.round(GlassLook.MARGIN_DP * density), v.getHeight());
+                } finally {
+                    recording--;
+                }
+            };
         }
 
         private final GlassLook.Cache cache = new GlassLook.Cache();
